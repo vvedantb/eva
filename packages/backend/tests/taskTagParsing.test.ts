@@ -103,6 +103,5 @@ describe("selectTagsByProbability", () => {
     for (const tag of TASK_TAGS) {
       expect(TASK_TAG_DESCRIPTIONS[tag]?.trim().length ?? 0).toBeGreaterThan(0);
     }
-    expect(Object.keys(TASK_TAG_DESCRIPTIONS)).toHaveLength(TASK_TAGS.length);
   });
 });

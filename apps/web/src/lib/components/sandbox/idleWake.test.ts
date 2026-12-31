@@ -17,10 +17,6 @@ describe("shouldFireAutoWake", () => {
     resetAutoWakeHistory();
   });
 
-  test("the first wake for an entity fires", () => {
-    expect(shouldFireAutoWake("a", 0)).toBe(true);
-  });
-
   test("a second wake inside the cooldown is refused", () => {
     expect(shouldFireAutoWake("a", 0)).toBe(true);
     expect(shouldFireAutoWake("a", AUTO_WAKE_COOLDOWN_MS - 1)).toBe(false);

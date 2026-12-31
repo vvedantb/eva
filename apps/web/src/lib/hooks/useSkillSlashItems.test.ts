@@ -14,22 +14,14 @@ const skills = [
   {
     title: "review",
     sourcePath: ".agents/skills/review/SKILL.md",
-    available: true,
   },
   {
     title: "review",
     sourcePath: ".claude/skills/review/SKILL.md",
-    available: true,
   },
   {
     title: "claude-only",
     sourcePath: ".claude/skills/claude-only/SKILL.md",
-    available: true,
-  },
-  {
-    title: "disabled",
-    sourcePath: ".agents/skills/disabled/SKILL.md",
-    available: false,
   },
 ];
 

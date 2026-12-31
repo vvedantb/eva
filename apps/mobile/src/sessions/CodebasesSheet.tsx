@@ -7,9 +7,11 @@ import {
   type CodebaseGroup,
   type CodebaseRepoRow,
 } from "@eva/shared/codebases";
+import { useComputerApps } from "@eva/shared/computerApps";
+import { COMPUTER_COPY } from "@eva/shared/computers";
 import { repoDisplayLabel } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconBrandGithub, IconStack2, IconX } from "@tabler/icons-react-native";
+import { IconBrandGithub, IconDeviceLaptop, IconStack2, IconX } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { ConfirmDialog, Input, MenuDivider, SectionLabel, SheetRow } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -79,6 +81,7 @@ export function CodebasesSheet({
   codebases: Codebases;
 }) {
   const [groupName, setGroupName] = useState("");
+  const [isSavingGroup, setIsSavingGroup] = useState(false);
   const [deleting, setDeleting] = useState<CodebaseGroup | null>(null);
   const [renaming, setRenaming] = useState<{ id: CodebaseGroup["_id"]; name: string } | null>(null);
   const createGroup = useMutation(api.repoGroups.create);
@@ -86,11 +89,13 @@ export function CodebasesSheet({
   const removeGroup = useMutation(api.repoGroups.remove);
   const ownGroups = primary ? codebases.groups.filter((group) => group.primaryRepoId === primary._id) : [];
   const foreignGroups = primary ? codebases.groups.filter((group) => group.primaryRepoId !== primary._id) : [];
-  const linkable = primary ? pickableCodebaseRepos(repos, primary) : [];
+  const linkable = primary && primary.computerId === undefined ? pickableCodebaseRepos(repos, primary) : [];
+  const computers = useComputerApps();
 
   const saveGroup = () => {
     const name = groupName.trim();
-    if (!primary || !name || codebases.linkedRepoIds.length === 0) return;
+    if (!primary || !name || isSavingGroup || codebases.linkedRepoIds.length === 0) return;
+    setIsSavingGroup(true);
     createGroup({
       name,
       primaryRepoId: primary._id,
@@ -98,10 +103,14 @@ export function CodebasesSheet({
       installDependencies: codebases.installDependencies,
     }).then(
       (id) => {
+        setIsSavingGroup(false);
         setGroupName("");
         codebases.bindToGroup(id);
       },
-      () => toast.error("Couldn't save codebase group", { id: "repo-group-create" }),
+      () => {
+        setIsSavingGroup(false);
+        toast.error("Couldn't save codebase group", { id: "repo-group-create" });
+      },
     );
   };
 
@@ -109,7 +118,7 @@ export function CodebasesSheet({
     const name = renaming?.name.trim();
     if (!renaming || !name) return;
     updateGroup({ id: renaming.id, name }).then(
-      () => setRenaming(null),
+      () => setRenaming((current) => (current === renaming ? null : current)),
       () => toast.error("Couldn't rename codebase group", { id: "repo-group-rename" }),
     );
   };
@@ -195,6 +204,26 @@ export function CodebasesSheet({
           }}
         />
       ))}
+      {computers.length > 0 ? (
+        <>
+          <MenuDivider />
+          <SectionLabel className="px-4 pb-1 pt-2">{COMPUTER_COPY.pickerSection}</SectionLabel>
+          {computers.map((computer) => (
+            <SheetRow
+              key={computer.repoId}
+              icon={IconDeviceLaptop}
+              title={computer.name}
+              detail={computer.blocked ?? undefined}
+              active={computer.repoId === primary?._id}
+              disabled={computer.blocked !== null}
+              onPress={() => {
+                onPickPrimary(computer.repoId);
+                onOpenChange(false);
+              }}
+            />
+          ))}
+        </>
+      ) : null}
       {linkable.length > 0 ? (
         <>
           <MenuDivider />
@@ -225,9 +254,9 @@ export function CodebasesSheet({
           {codebases.repoGroupId === null ? (
             <View className="flex-row items-center gap-2 px-4 pb-2">
               <View className="flex-1">
-                <Input value={groupName} onChangeText={setGroupName} placeholder="Save as group…" onSubmitEditing={saveGroup} returnKeyType="done" />
+                <Input value={groupName} editable={!isSavingGroup} onChangeText={setGroupName} placeholder="Save as group…" onSubmitEditing={saveGroup} returnKeyType="done" />
               </View>
-              <Button size="sm" variant="secondary" fullWidth={false} disabled={!groupName.trim()} onPress={saveGroup}>
+              <Button size="sm" variant="secondary" fullWidth={false} disabled={!groupName.trim() || isSavingGroup} onPress={saveGroup}>
                 Save
               </Button>
             </View>

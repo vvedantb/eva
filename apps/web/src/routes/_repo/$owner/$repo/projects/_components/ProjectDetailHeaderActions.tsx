@@ -6,7 +6,7 @@ import {
   DropdownMenuContent,
 } from "@vvedantb/ui";
 import type { Id } from "@eva/backend";
-import { IconDots } from "@tabler/icons-react";
+import { IconDots } from "@vvedantb/ui/icons";
 import { SandboxStartStopButton } from "@/lib/components/sandbox/SandboxStartStopButton";
 import { PrMergeConfetti } from "@/lib/components/celebration/PrMergeConfetti";
 import { useNavigate } from "@tanstack/react-router";
@@ -15,8 +15,6 @@ import { entityPathSegment } from "@/lib/numId";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { ProjectCardMenuItems } from "@/lib/components/projects/_components/ProjectCardMenuItems";
 import { useProjectMenu } from "@/lib/components/projects/_components/useProjectMenu";
-import { useRecapChat } from "@/lib/components/chat/useRecapChat";
-import { RecapChatMenuItem } from "@/lib/components/chat/RecapChatMenuItem";
 import { ArchivedLabel } from "@/lib/components/ArchivedLabel";
 import { useChatTurnOpen } from "@/lib/components/chat/useChatTurnOpen";
 import { useTaskDetail } from "@/lib/components/tasks/useTaskDetail";
@@ -37,7 +35,6 @@ interface ProjectDetailHeaderActionsProps {
   project: ProjectDetailProject;
   repoId: Id<"githubRepos">;
   sandbox: ProjectSandboxState;
-  chatId: Id<"sessionChats"> | undefined;
   chatTurnOpen: boolean | undefined;
   shownChat: ProjectShownChat;
 }
@@ -47,7 +44,6 @@ export function ProjectDetailHeaderActions({
   project,
   repoId,
   sandbox,
-  chatId,
   chatTurnOpen,
   shownChat,
 }: ProjectDetailHeaderActionsProps) {
@@ -58,7 +54,6 @@ export function ProjectDetailHeaderActions({
     handleStartSandbox,
     handleStopSandbox,
   } = sandbox;
-  const recapChat = useRecapChat(chatId);
   const { basePath } = useRepo();
   const navigate = useNavigate();
   const projectsPath = `${basePath}/projects`;
@@ -72,9 +67,10 @@ export function ProjectDetailHeaderActions({
     projectId,
     title: project.title,
     description: project.description,
+    creatorId: project.userId,
+    personal: project.personal,
     projectLead: project.projectLead,
     href: segment ? `${projectsPath}/${segment}` : undefined,
-    branchName: project.branchName,
     archived: isArchived,
     completed: project.completedAt !== undefined,
     onArchive: () => projectArchive.requestSingle(projectId, project.title),
@@ -96,11 +92,6 @@ export function ProjectDetailHeaderActions({
               <ProjectCardMenuItems
                 variant="dropdown"
                 {...projectMenu.menuProps}
-                leading={
-                  recapChat ? (
-                    <RecapChatMenuItem onSelect={recapChat} />
-                  ) : undefined
-                }
               />
             </DropdownMenuContent>
           </DropdownMenu>

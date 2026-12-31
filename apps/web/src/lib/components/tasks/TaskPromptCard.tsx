@@ -3,7 +3,7 @@ import { taskScheduledAt, type Id } from "@eva/backend";
 import dayjs from "@eva/shared/dates";
 import { WITH_COORDINATOR_LABEL } from "@eva/shared/projectView";
 import { promptCardAction } from "@eva/shared/quickTaskSessionPage";
-import { IconCalendarClock } from "@tabler/icons-react";
+import { IconCalendarClock } from "@vvedantb/ui/icons";
 import { Button, Surface } from "@vvedantb/ui";
 import { SchedulePopover } from "./SchedulePopover";
 import { TaskAttachments } from "./_components/TaskAttachments";
@@ -52,7 +52,6 @@ export function TaskPromptCard({ taskId }: { taskId: Id<"sessions"> }) {
           description={task.description}
           canEditTaskText={canEditTaskText}
           taskId={taskId}
-          inline={true}
         />
         <TaskAttachments taskId={taskId} readOnly={isArchived} />
         {executionError !== null ? (

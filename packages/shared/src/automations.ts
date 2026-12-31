@@ -1,17 +1,24 @@
 import {
+  type api,
+  CHANGELOG_AUTOMATION_TITLE,
   DEFAULT_ISSUE_LABEL,
   REPO_EVENT_LABELS,
   triggerHasEvent,
   USER_REPO_EVENTS,
   type AutomationTrigger,
+  type Doc,
   type RunEmail,
   type RepoEventKind,
 } from "@eva/backend";
+import type { FunctionReturnType } from "convex/server";
 import cronstrue from "cronstrue";
 
 export { canResendRunEmail, canRunByHand, type RunEmail } from "@eva/backend";
 
 export const CRON_TRIGGER: AutomationTrigger = { kind: "cron" };
+
+export const AUTO_MERGE_DESCRIPTION =
+  "Merges without a person's approval once every check passes. You merge fixes that touch the schema, migrations, CI, tests that were removed or skipped, or a check and its limits.";
 
 export function automationTriggerOf(automation: { trigger?: AutomationTrigger }): AutomationTrigger {
   return automation.trigger ?? CRON_TRIGGER;
@@ -35,7 +42,12 @@ export function withTriggerEvent(
 }
 
 export function createsTasks(trigger: AutomationTrigger): boolean {
-  return triggerHasEvent(trigger, "issue_labeled") || triggerHasEvent(trigger, "production_alert");
+  return (
+    triggerHasEvent(trigger, "issue_labeled") ||
+    triggerHasEvent(trigger, "production_alert") ||
+    triggerHasEvent(trigger, "deploy_failed") ||
+    triggerHasEvent(trigger, "main_ci_failed")
+  );
 }
 
 export function repoEventTitle(event: RepoEventKind): string {
@@ -108,6 +120,39 @@ export function isAutomationRunActive(status: string): boolean {
   return status === "running" || status === "queued";
 }
 
+export type AutomationRun = FunctionReturnType<typeof api.automations.listRuns>["page"][number];
+
+export const MAKE_VIDEO_DESCRIPTION =
+  "After each successful run, an agent records the app and makes a video of the report, with titles and music.";
+
+export type RunVideoView =
+  | { kind: "none" }
+  | { kind: "missing" }
+  | { kind: "making" }
+  | { kind: "failed"; error: string }
+  | { kind: "shown"; url: string; whatsNew: "add" | "added" | null };
+
+export function runVideoView(
+  automation: Pick<Doc<"automations">, "title" | "makeVideo">,
+  run: AutomationRun,
+): RunVideoView {
+  const { video, videoUrl } = run;
+  if (video === undefined) {
+    return automation.makeVideo === true && run.status === "success" && run.resultSummary
+      ? { kind: "missing" }
+      : { kind: "none" };
+  }
+  if (video.status === "making") return { kind: "making" };
+  if (video.status === "failed") return { kind: "failed", error: video.error };
+  if (videoUrl === undefined) return { kind: "failed", error: "The video file is gone" };
+  if (video.status === "published") return { kind: "shown", url: videoUrl, whatsNew: "added" };
+  return {
+    kind: "shown",
+    url: videoUrl,
+    whatsNew: automation.title === CHANGELOG_AUTOMATION_TITLE ? "add" : null,
+  };
+}
+
 export function runEmailStatusLabel(email: RunEmail): string {
   switch (email.status) {
     case "draft":
@@ -123,4 +168,52 @@ export function runEmailStatusLabel(email: RunEmail): string {
     case "discarded":
       return "Email discarded";
   }
+}
+
+export interface AutomationGroup<T> {
+  key: string;
+  title: string;
+  members: [T, ...T[]];
+}
+
+/**
+ * The same automation across apps as one group: built-ins by their system key,
+ * the rest by title. Groups and their members keep the order of `automations`.
+ */
+export function groupAutomations<T extends { title: string; systemKey?: string }>(
+  automations: readonly T[],
+): AutomationGroup<T>[] {
+  const groups = new Map<string, AutomationGroup<T>>();
+  for (const automation of automations) {
+    const key =
+      automation.systemKey !== undefined
+        ? `system:${automation.systemKey}`
+        : `title:${automation.title.trim().toLowerCase()}`;
+    const group = groups.get(key);
+    if (group) group.members.push(automation);
+    else groups.set(key, { key, title: automation.title, members: [automation] });
+  }
+  return [...groups.values()];
+}
+
+export interface HubAutomation<App, Entry> {
+  entry: Entry;
+  installs: { app: App; entry: Entry }[];
+  missing: App[];
+}
+
+/** The built-in automations of several apps as one catalog, in the first app's order. */
+export function mergeSystemAutomations<App, Entry extends { key: string; installed: boolean }>(
+  perApp: readonly { app: App; entries: readonly Entry[] }[],
+): HubAutomation<App, Entry>[] {
+  const hub = new Map<string, HubAutomation<App, Entry>>();
+  for (const { app, entries } of perApp) {
+    for (const entry of entries) {
+      const found = hub.get(entry.key) ?? { entry, installs: [], missing: [] };
+      hub.set(entry.key, found);
+      if (entry.installed) found.installs.push({ app, entry });
+      else found.missing.push(app);
+    }
+  }
+  return [...hub.values()];
 }

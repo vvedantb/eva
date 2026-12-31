@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@vvedantb/ui";
-import { type Icon as TablerIcon } from "@tabler/icons-react";
+import type { Icon as IconComponent } from "@vvedantb/ui/icons";
 
 type StatusTone = "top" | "positive" | "warning" | "risk" | "neutral";
 
@@ -18,7 +18,7 @@ export function StatusChip({
   children,
 }: {
   tone: StatusTone;
-  icon?: TablerIcon;
+  icon?: IconComponent;
   children: ReactNode;
 }) {
   return (

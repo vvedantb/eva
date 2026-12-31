@@ -11,7 +11,7 @@
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
     "test:babel": "node --test babel.config.test.mjs metro.config.test.mjs",
     "test:logging": "node --test src/logging/unhandledRejections.test.mjs",
-    "test": "pnpm test:logging && pnpm test:babel",
+    "test": "node --test src/logging/unhandledRejections.test.mjs babel.config.test.mjs metro.config.test.mjs src/env/profile.test.mjs src/env/tokenCache.test.mjs src/env/convexClient.test.mjs",
     "web:export": "expo export --platform web"
   },
   "dependencies": {
@@ -29,13 +29,12 @@
     "@rn-primitives/select": "^1.5.2",
     "@rn-primitives/slot": "^1.5.2",
     "@rn-primitives/switch": "^1.5.2",
-    "@tabler/icons-react-native": "^3.52.0",
-    "@vvedantb/native-ui": "1.1.2",
-    "@vvedantb/server": "0.26.1",
+    "@vvedantb/native-ui": "^1.8.0",
+    "@vvedantb/server": "^0.32.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "convex": "^1.40.0",
-    "cron-parser": "^5.5.0",
+    "convex": "^1.52.0",
+    "cron-parser": "^5.10.7",
     "cronstrue": "^3.13.0",
     "dayjs": "^1.11.13",
     "expo": "^58.0.0",
@@ -60,7 +59,6 @@
     "expo-system-ui": "~58.0.7",
     "expo-video": "~58.0.14",
     "expo-web-browser": "~58.1.0",
-    "lucide-react-native": "^1.62.0",
     "nativewind": "^4.2.7",
     "prism-react-renderer": "^2.4.1",
     "react": "19.3.0",
@@ -85,9 +83,9 @@
     "@babel/plugin-transform-react-jsx": "^7.29.7",
     "@types/node": "^22.18.5",
     "@types/react": "19.3.0",
-    "@vvedantb/config": "^0.30.5",
+    "@vvedantb/config": "^0.35.0",
     "babel-preset-expo": "~57.0.16",
     "tailwindcss": "^3.4.19",
-    "typescript": "^5.9.0"
+    "typescript": "7.1.2"
   }
 }

@@ -1,6 +1,7 @@
 import { test, expect } from "bun:test";
 import { convexTest } from "convex-test";
-import { transcriptTailArgs } from "@eva/shared/chatTranscript";
+import { transcriptOpenArgs } from "@eva/shared/chatTranscript";
+import { MAX_COORDINATOR_RETRIES } from "@eva/shared/projectStatus";
 import { percentiles } from "@eva/shared/performanceMetrics";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
@@ -40,19 +41,29 @@ test("Eva task mutations and queries with 10k tasks and 100k messages", async ()
       for (let i = start; i < start + 1000; i++) {
         if (i < 10000) await db.insert("sessions", {
           repoId, projectId, userId, status: "closed", createdBy: userId, createdAt: i, updatedAt: i, title: "Task " + i,
-          workStatus: i === 9999 ? "in_progress" : "done", prState: i === 9999 ? "open" : undefined,
+          workStatus: i === 9999 ? "todo" : "done", coordinatorRetries: i === 9999 ? MAX_COORDINATOR_RETRIES : undefined,
         });
         await db.insert("messages", { parentId, role: i % 2 ? "assistant" : "user", timestamp: i, content: "Message " + i });
       }
     });
   }
+  await t.run(async ({ db }) => {
+    const failed = await db.query("sessions").withIndex("by_project_workStatus_deleted_retries", (q) =>
+      q.eq("projectId", projectId).eq("workStatus", "todo")).unique();
+    if (!failed) throw new Error("Failed task not seeded");
+    await db.insert("turns", {
+      entityId: failed._id, sessionId: failed._id, streamingEntityId: String(failed._id), repoId, model: "claude:opus",
+      state: "error", open: false, turnStartedAt: 1, finishedAt: 2, leaseExpiresAt: 2, leaseGeneration: 1,
+      taskRun: { mode: "implementation" },
+    });
+  });
+  const openAfterHistory = transcriptOpenArgs(parentId, Date.now() + 120_000);
   for (let i = 0; i <= 5; i++) {
     const rows = await measure("needsYou", () => user.query(api.needsYou.list, {}));
     expect(rows.map(row => row.title)).toContain("Task 9999");
-    const inbox = await measure("inbox", () => user.query(api.inbox.list, {}));
-    expect(inbox.length).toBeGreaterThan(0);
-    const messages = await measure("transcript", () => user.query(api.messages.listByParent, transcriptTailArgs(parentId)));
-    expect(JSON.stringify(messages)).toContain("Message 99999");
+    const messages = await measure("transcript", () => user.query(api.messages.listByParent, openAfterHistory));
+    expect(messages).toHaveLength(openAfterHistory.tail);
+    expect(messages.at(-1)?.content).toBe("Message 99999");
   }
   for (const [name, values] of samples) {
     const stats = percentiles(values.slice(1));

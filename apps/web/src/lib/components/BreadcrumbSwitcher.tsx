@@ -1,11 +1,13 @@
+import type { ReactNode } from "react";
 import {
+  CenteredSpinner,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@vvedantb/ui";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
-import { IconCheck, IconChevronDown } from "@tabler/icons-react";
+import { IconCheck, IconChevronDown } from "@vvedantb/ui/icons";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 
 export interface BreadcrumbSwitcherItem {
@@ -28,28 +30,33 @@ function capItems(items: BreadcrumbSwitcherItem[]): BreadcrumbSwitcherItem[] {
 }
 
 export interface BreadcrumbSwitcherProps {
+  leading?: ReactNode;
   label: string;
   ariaLabel: string;
   emptyLabel: string;
-  items: BreadcrumbSwitcherItem[];
+  items: BreadcrumbSwitcherItem[] | undefined;
+  onOpenChange?: (open: boolean) => void;
 }
 
 export function BreadcrumbSwitcher({
+  leading,
   label,
   ariaLabel,
   emptyLabel,
   items,
+  onOpenChange,
 }: BreadcrumbSwitcherProps) {
-  const visible = capItems(items);
+  const visible = items && capItems(items);
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
           aria-label={ariaLabel}
-          className="motion-press -ml-1.5 flex min-w-0 max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-left font-semibold hover:bg-surface-secondary active:scale-[0.98] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="motion-press -ml-1.5 flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left font-semibold hover:bg-surface-secondary active:scale-[0.98] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40"
         >
+          {leading}
           <MarqueeOnHover className="min-w-0">{label}</MarqueeOnHover>
           <IconChevronDown
             size={14}
@@ -61,7 +68,9 @@ export function BreadcrumbSwitcher({
         align="start"
         className="max-h-80 w-72 overflow-y-auto"
       >
-        {visible.length === 0 ? (
+        {visible === undefined ? (
+          <CenteredSpinner label="Loading options" className="p-2" />
+        ) : visible.length === 0 ? (
           <div className="px-2.5 py-2 text-sm text-muted-foreground">
             {emptyLabel}
           </div>

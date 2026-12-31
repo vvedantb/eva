@@ -6,7 +6,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@vvedantb/ui";
-import { IconCalendar } from "@tabler/icons-react";
+import { IconCalendar } from "@vvedantb/ui/icons";
 import {
   TIME_RANGES,
   TIME_RANGE_LABELS,

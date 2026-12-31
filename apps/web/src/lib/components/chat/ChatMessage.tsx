@@ -5,8 +5,9 @@ import {
   formatModelDisplayLabel,
   Message as AIMessage,
   MessageContent,
-  tokenTransition,
   ProviderIcon,
+  toast,
+  tokenTransition,
   Markdown,
 } from "@vvedantb/ui";
 import type { ReactNode } from "react";
@@ -24,6 +25,7 @@ import {
 import { PreviewCommentPage } from "@/lib/components/chat/PreviewCommentPage";
 import { formatMessageMeta } from "@eva/shared/dayLabel";
 import { useMutation } from "convex/react";
+import { useQuery } from "convex-helpers/react/cache/hooks";
 import {
   api,
   findAIModelOption,
@@ -33,6 +35,9 @@ import {
 import { AgentMedia } from "@/lib/components/AgentMedia";
 import { ReviewCommentMessage } from "@/lib/components/chat/ReviewCommentMessage";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
+import { canReactTo } from "@eva/shared/messageReactions";
+import { useMessageReactions } from "@eva/shared/messageReactionMutations";
+import { MessageReactions } from "@/lib/components/chat/MessageReactions";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
 import { isPlainTextReply } from "@eva/shared/evaReply";
 import {
@@ -40,22 +45,13 @@ import {
   type ChatMessageActionItem,
 } from "@/lib/components/chat/ChatMessageContextMenu";
 import {
-  useTurnCheckpointActions,
-  type TurnCheckpointContext,
-} from "@/lib/components/chat/_components/useTurnCheckpointActions";
-import {
   StreamingActivityDisplay,
   ActivityLogDisplay,
 } from "@/lib/components/StreamingActivityDisplay";
 import { SystemAlertMessage } from "@/lib/components/SystemAlertMessage";
 import { UserMessageAttachments } from "@/lib/components/chat/imageAttachments";
 import { IconEva } from "@vvedantb/ui/brand";
-import {
-  IconGitFork,
-  IconMessages,
-  IconLink,
-  IconPlayerStop,
-} from "@tabler/icons-react";
+import { IconGitFork, IconMessages, IconLink, IconQuote, IconPlayerStop } from "@vvedantb/ui/icons";
 import {
   copyMessageLink,
   useShowMessage,
@@ -75,8 +71,9 @@ import {
   turnErrorTitle as getTurnErrorTitle,
 } from "@/lib/components/chat/chatBodyUtils";
 import { AssistantQuestionCards } from "@/lib/components/chat/_components/AssistantQuestionCards";
-import { ScopeCheckChip } from "@/lib/components/chat/_components/ScopeCheckChip";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
+import { parseActivityLog } from "@eva/shared/activityTrace";
+import { compactionLines } from "@eva/shared/contextCompaction";
 import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import { PreviewCommentContent } from "@/lib/components/previewComments/PreviewCommentContent";
@@ -144,26 +141,22 @@ interface ChatMessageProps {
   taskThread?: TaskThread<ChatBodyMessage>;
   animateIn?: boolean;
   repo?: ChatRepo;
-  showScopeCheck?: boolean;
   isOtherUser?: boolean;
   senderFirstName?: string;
   sender?: UserInitialsFields;
   bubbleChat?: BubbleChat;
   joinsNext?: boolean;
   joinsPrevious?: boolean;
-  isHandoffBoundary?: boolean;
   turnModel?: string;
   turnReasoningLevel?: string;
   turnCredentialSourceLabel?: string;
   streamingActivity?: string;
   streamingContent?: string;
   onOpenFile?: (path: string) => void;
-  onViewDiff?: (repoRelativePath?: string) => void;
-  sandboxRunning?: boolean;
-  turnCheckpoint?: TurnCheckpointContext;
   citeHighlight?: boolean;
   linkHighlight?: boolean;
   onFork?: (messageId: string) => void;
+  onQuoteReply?: (message: ChatBodyMessage) => void;
   onReply?: (messageId: string) => void;
   onRetryTurn?: (
     content: string,
@@ -186,26 +179,22 @@ export function ChatMessage({
   taskThread,
   animateIn = true,
   repo,
-  showScopeCheck = false,
   isOtherUser = false,
   senderFirstName,
   sender,
   bubbleChat,
   joinsNext = false,
   joinsPrevious = false,
-  isHandoffBoundary = false,
   turnModel,
   turnReasoningLevel,
   turnCredentialSourceLabel,
   streamingActivity,
   streamingContent,
   onOpenFile,
-  onViewDiff,
-  sandboxRunning,
-  turnCheckpoint,
   citeHighlight = false,
   linkHighlight = false,
   onFork,
+  onQuoteReply,
   onReply,
   onRetryTurn,
   precedingUser,
@@ -216,11 +205,10 @@ export function ChatMessage({
   feedbackComment,
 }: ChatMessageProps) {
   const rateTurn = useMutation(api.feedback.rateTurn);
-  const checkpoint = useTurnCheckpointActions({
-    message,
-    context: turnCheckpoint,
-    sandboxRunning: sandboxRunning === true,
-  });
+  const viewerId = useQuery(api.auth.me) ?? undefined;
+  const reactionsFor = useMessageReactions(viewerId, () =>
+    toast.error("Could not save the reaction"),
+  );
   if (message.isSystemAlert) {
     return (
       <SystemAlertMessage
@@ -228,6 +216,7 @@ export function ChatMessage({
         errorDetail={message.errorDetail}
         alertTone={message.alertTone}
         timestamp={message.timestamp}
+        handoff={message.handoff}
       />
     );
   }
@@ -238,8 +227,8 @@ export function ChatMessage({
   const rowActions = [
     streaming ? undefined : buildLinkAction(message._id),
     buildForkAction(onFork, message._id),
+    streaming ? undefined : buildQuoteReplyAction(onQuoteReply, message),
     streaming ? undefined : buildReplyAction(onReply, message._id),
-    ...checkpoint.items,
   ].filter((action): action is ChatMessageActionItem => action !== undefined);
   const rating =
     message.role === "assistant" && canRate && !streaming
@@ -257,6 +246,11 @@ export function ChatMessage({
             }),
         }
       : undefined;
+  const reactions =
+    canReactTo(message) && !streaming
+      ? reactionsFor(message._id, message.reactions)
+      : undefined;
+  const hasReactions = reactions !== undefined && reactions.groups.length > 0;
   const threadControl =
     onReply && (message.replyCount ?? 0) > 0 ? (
       <ThreadSummary
@@ -264,6 +258,7 @@ export function ChatMessage({
         replyCount={message.replyCount ?? 0}
         replierIds={message.replierIds ?? []}
         lastReplyAt={message.lastReplyAt}
+        showAnswer={message.annotation !== undefined}
         onOpen={() => onReply(message._id)}
       />
     ) : null;
@@ -276,12 +271,12 @@ export function ChatMessage({
     isPlainTextReply({
       content: message.content,
       activityLog: message.activityLog,
+      stepsFolded: message.stepsFolded,
       errorType: message.errorType,
       hasMedia: (message.media?.length ?? 0) > 0,
       hasCards:
         belowContent !== undefined ||
-        artifacts !== undefined ||
-        (showScopeCheck && message.scopeCheck !== undefined),
+        artifacts !== undefined,
     });
   const sideTurn = isOtherUser || evaTeammate;
   const senderModel =
@@ -297,8 +292,10 @@ export function ChatMessage({
     <>
       <ChatMessageContextMenu
         content={copySource}
+        menuButton={systemSent ? "none" : "floating"}
         extraItems={rowActions}
         rating={rating}
+        reactions={reactions}
         meta={
           streaming ? undefined : (
             <MessageMetaLine message={message} model={senderModel} />
@@ -338,7 +335,6 @@ export function ChatMessage({
                   senderFirstName={senderFirstName}
                   sender={sender}
                   joinsNext={joinsNext}
-                  isHandoffBoundary={isHandoffBoundary}
                   belowContent={belowContent}
                   artifacts={artifacts}
                   bubble={bubbleChat}
@@ -357,7 +353,6 @@ export function ChatMessage({
                 <AssistantTurn
                   message={message}
                   turnState={turnState}
-                  showScopeCheck={showScopeCheck}
                   bubble={bubbleChat}
                   joinsPrevious={joinsPrevious}
                   joinsNext={joinsNext}
@@ -366,7 +361,6 @@ export function ChatMessage({
                   streamingActivity={streamingActivity}
                   streamingContent={streamingContent}
                   onOpenFile={onOpenFile}
-                  onViewDiff={onViewDiff}
                   onRetryTurn={onRetryTurn}
                   precedingUser={precedingUser}
                   belowContent={belowContent}
@@ -375,7 +369,7 @@ export function ChatMessage({
               )}
             </AIMessage>
           )}
-          {threadControl ? (
+          {threadControl || hasReactions ? (
             <div
               className={cn(
                 "mt-1 flex flex-wrap items-center gap-2",
@@ -389,12 +383,12 @@ export function ChatMessage({
                       ),
               )}
             >
+              {reactions ? <MessageReactions reactions={reactions} /> : null}
               {threadControl}
             </div>
           ) : null}
         </m.div>
       </ChatMessageContextMenu>
-      {checkpoint.dialogs}
     </>
   );
 }
@@ -413,6 +407,21 @@ function buildForkAction(
         label: messageMenuLabel("fork"),
         icon: <IconGitFork className="size-4" />,
         onClick: () => onFork(messageId),
+      }
+    : undefined;
+}
+
+function buildQuoteReplyAction(
+  onQuoteReply: ChatMessageProps["onQuoteReply"],
+  message: ChatBodyMessage,
+): ChatMessageActionItem | undefined {
+  return onQuoteReply
+    ? {
+        key: "quote-reply",
+        label: messageMenuLabel("quote-reply"),
+        icon: <IconQuote className="size-4" />,
+        onClick: () => onQuoteReply(message),
+        movesFocus: true,
       }
     : undefined;
 }
@@ -478,7 +487,6 @@ function UserTurn({
   senderFirstName,
   sender,
   joinsNext,
-  isHandoffBoundary,
   belowContent,
   artifacts,
   bubble,
@@ -489,7 +497,6 @@ function UserTurn({
   isOtherUser: boolean;
   senderFirstName?: string;
   sender?: UserInitialsFields;
-  isHandoffBoundary: boolean;
   belowContent?: ReactNode;
   artifacts?: ReactNode;
   bubble: BubbleChat | undefined;
@@ -514,12 +521,6 @@ function UserTurn({
         joinsNext={joinsNext}
         bubble={bubble}
       />
-      {isHandoffBoundary && message.model !== undefined ? (
-        <HandoffModelChip
-          model={message.model}
-          className={isOtherUser ? "ml-8" : undefined}
-        />
-      ) : null}
       {belowContent ? (
         <div className="mt-1 flex w-full flex-col gap-2">{belowContent}</div>
       ) : null}
@@ -595,7 +596,6 @@ function UserTurnBubble({
 interface AssistantTurnProps {
   message: ChatBodyMessage;
   turnState: ReturnType<typeof getAssistantTurnState>;
-  showScopeCheck: boolean;
   bubble: BubbleChat | undefined;
   joinsPrevious: boolean;
   joinsNext: boolean;
@@ -604,7 +604,6 @@ interface AssistantTurnProps {
   streamingActivity?: string;
   streamingContent?: string;
   onOpenFile?: (path: string) => void;
-  onViewDiff?: (repoRelativePath?: string) => void;
   onRetryTurn?: ChatMessageProps["onRetryTurn"];
   precedingUser?: ChatMessageProps["precedingUser"];
   belowContent?: ReactNode;
@@ -614,7 +613,6 @@ interface AssistantTurnProps {
 function AssistantTurn({
   message,
   turnState,
-  showScopeCheck,
   bubble,
   joinsPrevious,
   joinsNext,
@@ -623,13 +621,11 @@ function AssistantTurn({
   streamingActivity,
   streamingContent,
   onOpenFile,
-  onViewDiff,
   onRetryTurn,
   precedingUser,
   belowContent,
   artifacts,
 }: AssistantTurnProps) {
-  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const turnErrorTitle = getTurnErrorTitle({
     errorType: message.errorType,
     turnModel,
@@ -654,14 +650,6 @@ function AssistantTurn({
       {artifacts ? (
         <div className="mt-1 flex flex-col gap-2">{artifacts}</div>
       ) : null}
-      {showScopeCheck && message.scopeCheck ? (
-        <div className="mt-1">
-          <ScopeCheckChip
-            check={message.scopeCheck}
-            {...(!simpleSandboxTabs && onViewDiff ? { onViewDiff } : {})}
-          />
-        </div>
-      ) : null}
       {belowContent ? (
         <div className="mt-2 flex flex-col gap-2">{belowContent}</div>
       ) : null}
@@ -684,7 +672,7 @@ function AssistantTurnContent({
   senderModel,
 }: Omit<
   AssistantTurnProps,
-  "showScopeCheck" | "turnModel" | "artifacts" | "belowContent"
+  "turnModel" | "artifacts" | "belowContent"
 > & {
   turnErrorTitle: string | null;
 }) {
@@ -732,9 +720,15 @@ function AssistantTurnContent({
       ) : (
         <>
           {message.replyQuote ? <ReplyQuote quote={message.replyQuote} /> : null}
+          {bubble === "coordinator"
+            ? null
+            : compactionLines(parseActivityLog(message.activityLog)).map((line, index) => (
+                <SystemAlertMessage key={`${index}:${line}`} content={line} />
+              ))}
           {message.activityLog && !bubble && (
             <ActivityLogDisplay
               activityLog={message.activityLog}
+              stepsFolded={message.stepsFolded}
               messageId={message._id}
               name="Eva"
               icon={EVA_ICON}
@@ -891,29 +885,5 @@ function UserMessageText({ text, repo }: { text: string; repo?: ChatRepo }) {
     <CollapsibleUserMessageBody text={text}>
       <ReviewCommentMessage text={text} repo={repo} />
     </CollapsibleUserMessageBody>
-  );
-}
-
-function HandoffModelChip({
-  model,
-  className,
-}: {
-  model: string;
-  className?: string;
-}) {
-  const option = findAIModelOption(model);
-  return (
-    <m.span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-md bg-surface-secondary px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground",
-        className,
-      )}
-      initial={{ opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={tokenTransition.fast}
-    >
-      <ProviderIcon provider={option.provider} size={10} />
-      {formatModelDisplayLabel(option.provider, option.label)}
-    </m.span>
   );
 }

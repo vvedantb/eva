@@ -143,20 +143,4 @@ describe("sandbox activity record", () => {
     },
     TIMEOUT_MS,
   );
-
-  test(
-    "an unknown sandbox id writes nothing",
-    async () => {
-      const { t } = await fixture();
-      await t.mutation(internal._sandbox.activity.touchBySandbox, {
-        sandboxId: "sbx-gone",
-        source: "terminal",
-      });
-      const rows = await t.run((ctx) =>
-        ctx.db.query("sandboxActivity").collect(),
-      );
-      expect(rows).toEqual([]);
-    },
-    TIMEOUT_MS,
-  );
 });

@@ -73,6 +73,11 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
         description: "Show a button in the preview toolbar that floats the preview in a mini player.",
       },
       {
+        key: "floatingAgentBrowser",
+        title: "Floating agent browser",
+        description: "On the web, show the agent's browser in a small window while it browses and the Browser tab is out of view.",
+      },
+      {
         key: "hideChatJumpRail",
         title: "Hide message jump rail",
         description: "Remove the message ticks at the side of every chat on the web.",
@@ -102,7 +107,7 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
         key: "composerPredictions",
         title: "Composer predictions",
         description:
-          "Suggest your next message when Eva finishes a turn. Press Tab to put it in the composer. It never sends on its own.",
+          "Suggest your next message when Eva finishes a turn. To put it in the composer, press Tab on the web or Space in the phone app. It never sends on its own.",
       },
       {
         key: "draftReadiness",
@@ -148,12 +153,6 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
         title: "Ask teammates",
         description:
           "Let the agent route design and product questions to teammates through Manager Ave. Also shows your work profile and the waiting-on-teammates banner above the composer.",
-      },
-      {
-        key: "scopeCheck",
-        title: "Scope check",
-        description:
-          "After a reply that changes code, check each change against your request. A chip under the reply flags changes you did not ask for or were not told about (new turns only).",
       },
     ],
   },

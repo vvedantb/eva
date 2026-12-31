@@ -2,16 +2,16 @@ import { errorMessage } from "@vvedantb/server";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   MAX_COORDINATOR_RETRIES,
-  maxOpusTasksLabel,
   projectTaskStage,
   tasksToStart,
   type ProjectTaskFacts,
   type TaskStageFacts,
 } from "@eva/shared/projectStatus";
-import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
+import { reviewFromAsks } from "@eva/shared/taskMeta";
+import { projectChatReview } from "../_sessions/review";
+import { patchTaskState, reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { ChatSettingsSource } from "../_sessionChats/helpers";
-import { isOpusModel } from "../validators";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { isEntityArchived } from "../numId";
 import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
@@ -31,7 +31,6 @@ import {
 import { asWorkSessions, loadWorkSession, type WorkSession } from "../_sessions/record";
 import { batchWakeKey, requestCoordinatorWake } from "./coordinatorWake";
 import { findMainChat } from "../_sessionChats/helpers";
-import { projectMaxOpusTasks, projectTaskModel } from "./modelBudget";
 import { askFiledDuring, findOpenAsk } from "./reports";
 
 /** A project's live sessions (not deleted), lowest number first. */
@@ -107,21 +106,11 @@ function openAskHolder(
   return passed ? "person" : "coordinator";
 }
 
-function nextRunModel(
-  context: ProjectFactsContext,
-  own: ChatSettingsSource | undefined,
-  usageLimited: boolean,
-): string {
-  const eva = usageLimited ? context.evaChat?.lastModel : undefined;
-  return eva ?? own?.lastModel ?? projectTaskModel(context.project);
-}
-
 export async function projectTaskFacts(
   db: DatabaseReader,
   context: ProjectFactsContext,
   session: WorkSession,
   knownAsk?: Doc<"projectTaskReports"> | null,
-  displayOnly = false,
 ): Promise<ProjectTaskFacts> {
   const stage = projectTaskStage(sessionStageFacts(session));
   if (stage === "launched") {
@@ -132,9 +121,7 @@ export async function projectTaskFacts(
   const [{ latest, active, turnOpen }, ask, own] = await Promise.all([
     run,
     knownAsk === undefined ? findOpenAsk(db, session._id) : knownAsk,
-    displayOnly
-      ? run.then(({ latest }) => latest?.usageLimited ? findMainChat(db, session._id) : null)
-      : findMainChat(db, session._id),
+    run.then(({ latest }) => latest?.usageLimited ? findMainChat(db, session._id) : null),
   ]);
   const scheduled = taskScheduledAt(session) !== undefined;
   const runPending = active;
@@ -163,15 +150,37 @@ export async function projectTaskFacts(
     turnOpen,
     scheduled,
     openAsk: openAskHolder(ask, context),
-    opus: isOpusModel(
-      nextRunModel(context, own ?? undefined, latest?.usageLimited === true),
-    ),
   };
 }
 
+type DisplayTask = WorkSession | (Pick<WorkSession, "_id" | "numId" | "prState" | "review"> & {
+  workStatus: "in_progress";
+});
+
+/** Combine projected active tasks with older rows, which remain readable during backfill. */
+export async function displayTasks(db: DatabaseReader, project: Doc<"projects">): Promise<DisplayTask[]> {
+  if (project.doneTaskCount === undefined) return listProjectTasks(db, project._id);
+  const [active, ...groups] = await Promise.all([
+    readAllPages(cursor => pagedReader(db).query("projectTaskActivity")
+      .withIndex("by_project", q => q.eq("projectId", project._id))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE })),
+    ...(["draft", "todo", "in_progress"] as const).map(status =>
+      readAllPages(cursor => pagedReader(db).query("sessions")
+        .withIndex("by_project_activity", q => q.eq("projectId", project._id)
+          .eq("workStatus", status).eq("deletedAt", undefined).eq("projectActivityId", undefined))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }))),
+  ] as const);
+  const tasks: DisplayTask[] = asWorkSessions(groups.flat());
+  for (const { sessionId, numId, prState, review } of active) {
+    tasks.push({ _id: sessionId, numId, prState, review, workStatus: "in_progress" });
+  }
+  return tasks.sort((a, b) => (a.numId ?? 0) - (b.numId ?? 0));
+}
+
 export async function projectDisplayFacts(db: DatabaseReader, project: Doc<"projects">) {
-  const [sessions, activity, asks] = await Promise.all([
-    listProjectTasks(db, project._id),
+  const [sessions, chatReview, activity, asks] = await Promise.all([
+    displayTasks(db, project),
+    projectChatReview({ db }, project._id),
     ownedSessionActivity(db, { kind: "project", projectId: project._id }),
     readAllPages(cursor => pagedReader(db).query("projectTaskReports")
       .withIndex("by_project_state_kind", q => q.eq("projectId", project._id).eq("state", "open").eq("kind", "ask"))
@@ -192,7 +201,7 @@ export async function projectDisplayFacts(db: DatabaseReader, project: Doc<"proj
   };
   const facts = await Promise.all(sessions.map(async (session): Promise<ProjectTaskFacts> => {
     const ask = bySession.get(session._id) ?? null;
-    if (session.workStatus === "todo") return await projectTaskFacts(db, context, session, ask, true);
+    if (session.workStatus === "todo") return await projectTaskFacts(db, context, session, ask);
     const openAsk = openAskHolder(ask, context);
     const mayWork = session.workStatus === "in_progress" && session.prState !== "closed" && openAsk !== "person";
     const run = mayWork ? await taskRunState(db, session, false) : undefined;
@@ -203,10 +212,18 @@ export async function projectDisplayFacts(db: DatabaseReader, project: Doc<"proj
       turnOpen: run?.turnOpen === true,
       scheduled: false,
       usageLimited: false,
-      opus: false,
     };
   }));
-  return { facts, coordinatorTurnOpen: activity.turnOpen };
+  const review =
+    project.completedAt === undefined
+      ? reviewFromAsks([
+          ...(chatReview?.waitingOn ?? []),
+          ...sessions.flatMap((session) =>
+            session.workStatus === "done" ? [] : (session.review?.waitingOn ?? []),
+          ),
+        ])
+      : undefined;
+  return { facts, review, coordinatorTurnOpen: activity.turnOpen };
 }
 
 export function settledTaskFacts(session: WorkSession, turnOpen: boolean): ProjectTaskFacts {
@@ -216,19 +233,18 @@ export function settledTaskFacts(session: WorkSession, turnOpen: boolean): Proje
     runPending: false,
     turnOpen,
     scheduled: taskScheduledAt(session) !== undefined,
-    opus: false,
   };
 }
 
-function taskOwnFacts(session: WorkSession) {
+function taskOwnFacts(session: DisplayTask) {
   return {
     id: String(session._id),
     numId: session.numId,
     ...sessionStageFacts(session),
-    approved: session.approvedAt !== undefined,
+    approved: "approvedAt" in session && session.approvedAt !== undefined,
     withCoordinator:
       session.workStatus === "todo" && session.handedToCoordinatorAt !== undefined,
-    coordinatorRetries: session.coordinatorRetries,
+    coordinatorRetries: "coordinatorRetries" in session ? session.coordinatorRetries : undefined,
   };
 }
 
@@ -266,7 +282,7 @@ export async function scheduleReadyProjectTasks(
   );
   const byId = new Map(sessions.map((session) => [String(session._id), session]));
   const started: Id<"sessions">[] = [];
-  for (const id of tasksToStart(facts, projectMaxOpusTasks(project))) {
+  for (const id of tasksToStart(facts)) {
     const session = byId.get(id);
     if (session && (await startProjectTask(ctx, session))) started.push(session._id);
   }
@@ -319,18 +335,6 @@ async function requestEventWakes(
       text: `Every task of the batch you created at ${new Date(batch.createdAt).toISOString()} has ended. Update the summary and create the next tasks if the work goes on.`,
     });
   }
-}
-
-async function opusSlotFree(
-  db: DatabaseReader,
-  context: ProjectFactsContext,
-): Promise<boolean> {
-  const sessions = await listProjectTasks(db, context.project._id);
-  const facts = await Promise.all(
-    sessions.map((session) => projectTaskFacts(db, context, session)),
-  );
-  const running = facts.filter((fact) => fact.opus && fact.runPending).length;
-  return running < projectMaxOpusTasks(context.project);
 }
 
 /** How the coordinator's texts name a project session: its number and title. */
@@ -456,7 +460,7 @@ export async function mergeHandedTask(
       "The target task is finished. Pick an open task, or start this one with start_session.",
     );
   }
-  await ctx.db.patch(session._id, {
+  await patchTaskState(ctx, session._id, {
     workStatus: "done",
     mergedIntoSessionId: into._id,
     handedToCoordinatorAt: undefined,
@@ -488,12 +492,8 @@ export async function retryFailedTask(
   if (facts.halted !== "failed") {
     throw new Error("Only a task whose last run failed can be retried");
   }
-  if (facts.opus && !(await opusSlotFree(ctx.db, context))) {
-    throw new Error(
-      `${maxOpusTasksLabel(projectMaxOpusTasks(project))} in this project. Retry when an Opus task ends, or pass another model.`,
-    );
-  }
   await ctx.db.patch(sessionId, {
+    inboxProjectRepoId: project.repoId,
     coordinatorRetries: (session.coordinatorRetries ?? 0) + 1,
   });
   const trimmed = note.trim();

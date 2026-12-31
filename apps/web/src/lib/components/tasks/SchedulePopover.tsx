@@ -3,7 +3,7 @@ import { Popover, PopoverTrigger, PopoverContent, Button } from "@vvedantb/ui";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import { IconCalendarClock } from "@tabler/icons-react";
+import { IconCalendarClock } from "@vvedantb/ui/icons";
 import dayjs from "@eva/shared/dates";
 import {
   ScheduleDateTimePicker,

@@ -24,6 +24,7 @@ export const protectedResourceMetadata = httpAction(
 
 const handleMcp = createMcpHttpHandler<McpPrincipal, ActionCtx>({
   authenticate: ({ ctx, token }) => authenticateMcpToken(ctx, token),
+  upstreamUser: async ({ clerkUserId }) => ({ clerkUserId }),
   handleRpc: ({ ctx, principal, body, request }) =>
     ctx.runAction(internal.mcp.nodeActions.handleMcpRequest, {
       clerkUserId: principal.clerkUserId,

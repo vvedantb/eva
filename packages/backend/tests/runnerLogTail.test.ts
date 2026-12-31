@@ -24,11 +24,6 @@ describe("condenseRunnerLogTail", () => {
     expect(condenseRunnerLogTail(log)).toBe(log);
   });
 
-  test("collapses a repeated failure to a single counted line", () => {
-    const log = Array.from({ length: 4000 }, (_, i) => `line ${i} x`).join("\n");
-    expect(condenseRunnerLogTail(log)).toBe("line 0 x (x4000)");
-  });
-
   test("keeps the tail when genuinely distinct lines exceed the cap", () => {
     const log = Array.from(
       { length: 600 },

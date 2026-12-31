@@ -3,12 +3,10 @@ import { formatDurationCompactMs } from "@eva/shared/duration";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import dayjs from "@eva/shared/dates";
 import { CHART_SERIES_COLORS, runTypeSeries } from "@eva/shared/statsCharts";
+import { useImpactOverview } from "@eva/shared/impactOverview";
 import {
   DAY_MS,
   HOUR_MS,
-  getBucketSize,
-  getPreviousStartTime,
-  getStartTime,
   HOURS_SAVED_PER_TASK,
   sessionPrRate,
   trendPercent,
@@ -19,20 +17,20 @@ import {
   IconChevronDown,
   IconChecklist,
   IconClockBolt,
-  IconClockHour4,
+  IconClock,
   IconGitMerge,
   IconGitPullRequest,
   IconLayoutGrid,
   IconPercentage,
   IconTargetArrow,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { CenteredSpinner, SheetRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { FooterSheet } from "@/chat/ComposerFooter";
-import { useNow } from "@/ui/clock";
+import { useNow } from "@eva/shared/clock";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { repoName } from "@/ui/RepoPicker";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
@@ -144,16 +142,11 @@ export function StatsSection() {
 
 function ImpactBody({ repoIds, range, now }: { repoIds: Id<"githubRepos">[]; range: TimeRange; now: number }) {
   const theme = EVA_THEME[useScheme()];
-  const startTime = getStartTime(range, now);
-  const stats = useQuery(api.analytics.getImpactStats, { repoIds, startTime, previousStartTime: getPreviousStartTime(range, now) });
-  const leaderboard = useQuery(api.analytics.getLeaderboard, { repoIds, startTime });
-  const timelineStart = startTime ?? now - 90 * DAY_MS;
-  const bucketSizeMs = getBucketSize(range);
-  const timeline = useQuery(api.analytics.getActivityTimeline, { repoIds, startTime: timelineStart, endTime: now, bucketSizeMs });
-  const heatmap = useQuery(api.analytics.getActivityHeatmap, { repoIds, startTime: now - 365 * DAY_MS });
-  if (stats === undefined || leaderboard === undefined || timeline === undefined || heatmap === undefined) {
+  const overview = useImpactOverview(repoIds, range, now);
+  if (!overview) {
     return <CenteredSpinner label="Loading stats" />;
   }
+  const { stats, leaderboard, timeline, heatmap, timelineStart, bucketSizeMs } = overview;
   const runSeries = runTypeSeries(timeline);
   return (
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120, gap: 12 }}>
@@ -198,7 +191,7 @@ function ImpactBody({ repoIds, range, now }: { repoIds: Id<"githubRepos">[]; ran
             />
           </View>
           <Kpi
-            icon={IconClockHour4}
+            icon={IconClock}
             label="Estimated Hours Saved"
             value={`${stats.tasksCompleted * HOURS_SAVED_PER_TASK}h`}
             subtitle={`est. ${HOURS_SAVED_PER_TASK}h saved per completed task · agent worked ${formatDurationCompactMs(stats.agentWorkMs)}`}

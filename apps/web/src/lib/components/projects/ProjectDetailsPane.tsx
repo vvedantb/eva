@@ -1,9 +1,9 @@
 import type { Id } from "@eva/backend";
 import { ProjectDescription } from "./ProjectDescription";
 import { ProjectFieldsPanel } from "./ProjectFieldsPanel";
+import { ProjectLedger } from "./ProjectLedger";
 import { ProjectProgressChart } from "./ProjectProgressChart";
 import { ProjectSummarySection } from "./ProjectSummarySection";
-import { useProjectTaskStatus } from "./useProjectStatus";
 
 export function ProjectDetailsPane({
   projectId,
@@ -22,7 +22,6 @@ export function ProjectDetailsPane({
   onOpenTask: (numId: number) => void;
   readOnly: boolean;
 }) {
-  const { status } = useProjectTaskStatus(projectId, repoId);
   return (
     <div className="@container h-full min-h-0">
       <div className="h-full overflow-y-auto scrollbar @2xl:grid @2xl:grid-cols-[minmax(0,1fr)_15rem] @2xl:grid-rows-1 @2xl:overflow-hidden">
@@ -37,10 +36,14 @@ export function ProjectDetailsPane({
             clamp={false}
             readOnly={readOnly}
           />
+          <ProjectLedger
+            projectId={projectId}
+            repoId={repoId}
+            onOpenTask={onOpenTask}
+          />
           <ProjectProgressChart projectId={projectId} onOpenTask={onOpenTask} />
           <ProjectSummarySection
             projectId={projectId}
-            status={status}
             documentsHref={documentsHref}
           />
         </div>

@@ -1,3 +1,5 @@
+import { latestWaitingEmail } from "./inbox";
+import { updateInboxEmails } from "../_inboxScope";
 import { getEvaBaseUrl } from "../_env/webAppUrl";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
@@ -8,6 +10,7 @@ import {
   internalQuery,
   type DatabaseReader,
   type MutationCtx,
+  type QueryCtx,
 } from "../_generated/server";
 import { internal } from "../_generated/api";
 import {
@@ -18,6 +21,7 @@ import {
 import {
   buildAutomationEmailHtml,
   buildChangelogEmailHtml,
+  type EmailVideo,
 } from "../emailTemplates";
 import { authMutation, authQuery } from "../functions";
 import { createNotification } from "../notifications";
@@ -28,7 +32,9 @@ import {
   collectProductUpdateRecipients,
 } from "../users";
 import { loadRunWithAccess } from "./helpers";
+import { repoDisplayLabel } from "../_githubRepos/helpers";
 import { canResendRunEmail, type RunEmail } from "./emailStatus";
+import { runVideoPosterUrl } from "./video";
 import { resolveAutomationDoc } from "./systemAutomations";
 
 const MAX_SUBJECT_CHARS = 200;
@@ -41,6 +47,7 @@ export function renderAutomationEmail(opts: {
   publishedAt: number;
   appUrl: string;
   recipientName?: string;
+  video: EmailVideo | undefined;
   feedbackUrl: (feedback: ChangelogFeedback) => string;
 }): string {
   const changelog =
@@ -52,6 +59,7 @@ export function renderAutomationEmail(opts: {
       appUrl: opts.appUrl,
       changelog,
       publishedAt: opts.publishedAt,
+      video: opts.video,
       feedbackUrl: opts.feedbackUrl,
     });
   }
@@ -61,7 +69,37 @@ export function renderAutomationEmail(opts: {
     contentHtml: marked.parse(opts.body, { async: false }),
     publishedAt: opts.publishedAt,
     heading: opts.automationTitle,
+    video: opts.video,
   });
+}
+
+async function runVideoPath(
+  db: DatabaseReader,
+  run: Doc<"automationRuns">,
+  automation: Doc<"automations">,
+): Promise<string | undefined> {
+  if (automation.title === CHANGELOG_AUTOMATION_TITLE) {
+    return run.video?.status === "published" ? "/whats-new" : undefined;
+  }
+  const readyOrOnItsWay = run.video
+    ? run.video.status !== "failed"
+    : automation.makeVideo === true;
+  if (!readyOrOnItsWay || automation.numId === undefined) return undefined;
+  const repo = await db.get(automation.repoId);
+  return repo
+    ? `${repoBasePath(repo)}/automations/${automation.numId}/latest`
+    : undefined;
+}
+
+async function emailVideo(
+  ctx: Pick<QueryCtx, "db" | "storage">,
+  run: Doc<"automationRuns">,
+  automation: Doc<"automations">,
+): Promise<EmailVideo | undefined> {
+  const path = await runVideoPath(ctx.db, run, automation);
+  return path === undefined
+    ? undefined
+    : { path, posterUrl: await runVideoPosterUrl(ctx.storage, run) };
 }
 
 async function collectRunEmailRecipients(
@@ -110,14 +148,31 @@ async function countSuccessfulRuns(
   return runs.length;
 }
 
+export async function syncInboxEmail(ctx: MutationCtx, automationId: Id<"automations">) {
+  const [inboxEmail, automation] = await Promise.all([
+    latestWaitingEmail(ctx.db, automationId),
+    ctx.db.get(automationId),
+  ]);
+  if (!automation || (automation.inboxEmail !== undefined &&
+      automation.inboxEmail?.at === inboxEmail?.at && automation.inboxEmail?.status === inboxEmail?.status)) return;
+  await ctx.db.patch(automationId, { inboxEmail });
+  if (automation.sendEmail) await updateInboxEmails(ctx.db, automation.createdBy, automation.repoId);
+}
+
+async function saveEmail(ctx: MutationCtx, run: Doc<"automationRuns">, email: RunEmail) {
+  await ctx.db.patch(run._id, { email });
+  await syncInboxEmail(ctx, run.automationId);
+}
+
 async function sendEmail(
   ctx: MutationCtx,
-  runId: Id<"automationRuns">,
+  run: Doc<"automationRuns">,
   email: RunEmail,
 ): Promise<void> {
+  const runId = run._id;
   const attempt = (email.attempt ?? 0) + 1;
   const reachedSomeone = email.status === "sent";
-  await ctx.db.patch(runId, { email: { ...email, status: "sending", attempt } });
+  await saveEmail(ctx, run, { ...email, status: "sending", attempt });
   await ctx.scheduler.runAfter(
     0,
     internal.automationEmail.sendAutomationEmail,
@@ -150,9 +205,7 @@ export const finishRunEmail = internalMutation({
     if (run?.email?.status !== "sending" || run.email.attempt !== args.attempt) {
       return null;
     }
-    await ctx.db.patch(args.runId, {
-      email: { ...run.email, undeliveredUserIds: undefined, ...args.outcome },
-    });
+    await saveEmail(ctx, run, { ...run.email, undeliveredUserIds: undefined, ...args.outcome });
     return null;
   },
 });
@@ -164,20 +217,23 @@ export async function queueRunEmail(
 ): Promise<void> {
   if (!run.resultSummary || run.email !== undefined) return;
   const title = resolveAutomationDoc(automation).title;
-  const edition = await countSuccessfulRuns(ctx.db, automation._id);
+  const [edition, repo] = await Promise.all([
+    countSuccessfulRuns(ctx.db, automation._id),
+    ctx.db.get(automation.repoId),
+  ]);
+  const app = repo ? `${repoDisplayLabel(repo)}: ` : "";
   const email: RunEmail = {
     status: "draft",
-    subject: `${title} #${edition}`,
+    subject: `${app}${title} #${edition}`,
     body: run.resultSummary,
   };
 
   if (automation.emailAutoSend === true) {
-    await sendEmail(ctx, run._id, email);
+    await sendEmail(ctx, run, email);
     return;
   }
 
-  await ctx.db.patch(run._id, { email });
-  const repo = await ctx.db.get(automation.repoId);
+  await saveEmail(ctx, run, email);
   await createNotification(ctx, {
     userId: automation.createdBy,
     title: `Email draft ready: ${title}`,
@@ -194,31 +250,33 @@ async function loadDraft(
   db: DatabaseReader,
   userId: Id<"users">,
   runId: Id<"automationRuns">,
-): Promise<RunEmail> {
+) {
   const { run } = await loadRunWithAccess(db, userId, runId);
   if (run.email?.status !== "draft") {
     throw new Error("This email is no longer a draft");
   }
-  return run.email;
+  return { run, draft: run.email };
 }
 
+/** Changes only the fields it is given: subject and body save on their own. */
 export const updateRunEmail = authMutation({
   args: {
     runId: v.id("automationRuns"),
-    subject: v.string(),
-    body: v.string(),
+    subject: v.optional(v.string()),
+    body: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const draft = await loadDraft(ctx.db, ctx.userId, args.runId);
-    const subject = args.subject.trim();
+    const { draft } = await loadDraft(ctx.db, ctx.userId, args.runId);
+    const subject = args.subject?.trim() ?? draft.subject;
+    const body = args.body ?? draft.body;
     if (subject.length === 0) throw new Error("The subject is empty");
     if (subject.length > MAX_SUBJECT_CHARS) {
       throw new Error(`The subject is over ${MAX_SUBJECT_CHARS} characters`);
     }
-    if (args.body.trim().length === 0) throw new Error("The body is empty");
+    if (body.trim().length === 0) throw new Error("The body is empty");
     await ctx.db.patch(args.runId, {
-      email: { ...draft, subject, body: args.body },
+      email: { ...draft, subject, body },
     });
     return null;
   },
@@ -228,8 +286,8 @@ export const sendRunEmail = authMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const draft = await loadDraft(ctx.db, ctx.userId, args.runId);
-    await sendEmail(ctx, args.runId, draft);
+    const { run, draft } = await loadDraft(ctx.db, ctx.userId, args.runId);
+    await sendEmail(ctx, run, draft);
     return null;
   },
 });
@@ -243,7 +301,7 @@ export const resendRunEmail = authMutation({
     if (!run.email || !canResendRunEmail(run.email)) {
       throw new Error("This email has nobody left to send to");
     }
-    await sendEmail(ctx, args.runId, run.email);
+    await sendEmail(ctx, run, run.email);
     return null;
   },
 });
@@ -252,10 +310,8 @@ export const discardRunEmail = authMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const draft = await loadDraft(ctx.db, ctx.userId, args.runId);
-    await ctx.db.patch(args.runId, {
-      email: { ...draft, status: "discarded" },
-    });
+    const { run, draft } = await loadDraft(ctx.db, ctx.userId, args.runId);
+    await saveEmail(ctx, run, { ...draft, status: "discarded" });
     return null;
   },
 });
@@ -273,9 +329,10 @@ export const previewRunEmail = authQuery({
       args.runId,
     );
     if (!run.email) return null;
-    const [viewer, recipients] = await Promise.all([
+    const [viewer, recipients, video] = await Promise.all([
       ctx.db.get(ctx.userId),
       collectRunEmailRecipients(ctx.db, automation),
+      emailVideo(ctx, run, automation),
     ]);
     return {
       html: renderAutomationEmail({
@@ -284,6 +341,7 @@ export const previewRunEmail = authQuery({
         publishedAt: run.finishedAt ?? run.startedAt,
         appUrl: getEvaBaseUrl(),
         recipientName: viewer?.firstName ?? viewer?.fullName,
+        video,
         feedbackUrl: () => "#",
       }),
       recipientCount: recipients.length,
@@ -298,6 +356,9 @@ export const getRunForEmail = internalQuery({
       subject: v.string(),
       body: v.string(),
       publishedAt: v.number(),
+      video: v.optional(
+        v.object({ path: v.string(), posterUrl: v.optional(v.string()) }),
+      ),
       automationTitle: v.string(),
       recipients: v.array(
         v.object({
@@ -315,11 +376,15 @@ export const getRunForEmail = internalQuery({
     const automation = await ctx.db.get(run.automationId);
     if (!automation) return null;
     const { undeliveredUserIds } = run.email;
-    const recipients = await collectRunEmailRecipients(ctx.db, automation);
+    const [recipients, video] = await Promise.all([
+      collectRunEmailRecipients(ctx.db, automation),
+      emailVideo(ctx, run, automation),
+    ]);
     return {
       subject: run.email.subject,
       body: run.email.body,
       publishedAt: run.finishedAt ?? run.startedAt,
+      video,
       automationTitle: resolveAutomationDoc(automation).title,
       recipients:
         undeliveredUserIds === undefined

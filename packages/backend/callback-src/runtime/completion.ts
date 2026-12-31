@@ -27,6 +27,7 @@ import { mediaSearchDirs } from "../runtime/sandboxMedia.js";
 import { appendClaimedTurnCompletion } from "../providers/claimedTurnLifecycle.js";
 import { buildEntityMutationArgs } from "./daemonProcess.js";
 import { persistTurnWork } from "./turnPersist.js";
+import { flushSteerAcks } from "./steering.js";
 import { flushStreaming, setFinalizingState } from "./heartbeats.js";
 import { appendTurnCheckpoint } from "../runtime/turnCheckpoint.js";
 import { releaseTurnLeaseForCompletion } from "./turnLease.js";
@@ -634,6 +635,7 @@ export async function sendTurnCompletion(
     const value = args[field];
     if (typeof value === "string") args[field] = redactSecrets(value);
   }
+  await flushSteerAcks();
   appendTurnCheckpoint(args);
   releaseTurnLeaseForCompletion();
   await callConvexWithRetry("mutation", mutation, args);

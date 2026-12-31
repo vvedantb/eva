@@ -118,8 +118,13 @@ export function attachmentExtensionForMimeType(mimeType: string): string {
   return type.startsWith("image/") ? ".png" : ".bin";
 }
 
-export function attachmentSandboxPath(index: number, extension: string): string {
-  return `/tmp/eva-attachment-${index}${extension}`;
+/** `turnId` keeps the files of chats that share one sandbox apart. */
+export function attachmentSandboxPath(
+  turnId: string,
+  index: number,
+  extension: string,
+): string {
+  return `/tmp/eva-attachment-${turnId}-${index}${extension}`;
 }
 
 export function buildAttachmentPromptNote(paths: readonly string[]): string {

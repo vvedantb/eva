@@ -1,11 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { prefetchSessionsBoard } from "@/lib/convexPrefetch";
-import { SessionsBoardClient } from "./sessions-board/SessionsBoardClient";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_global/sessions_/board")({
-  staticData: { title: "Board" },
-  loader: ({ location }) => {
-    void prefetchSessionsBoard(location.searchStr).catch(() => undefined);
+  beforeLoad: ({ search }) => {
+    throw redirect({
+      to: "/board",
+      search: { ...search, show: "sessions" },
+      replace: true,
+    });
   },
-  component: SessionsBoardClient,
 });

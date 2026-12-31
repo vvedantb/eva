@@ -122,7 +122,7 @@ describe("session chat status and queue", () => {
       });
       expect(
         scheduled.filter((name) => name.startsWith("sandbox:kill")),
-      ).toEqual(["sandbox:killSandboxProcess", "sandbox:killSandboxProcess"]);
+      ).toEqual(["sandbox:killEntityRunner", "sandbox:killEntityRunner"]);
     },
     TIMEOUT_MS,
   );

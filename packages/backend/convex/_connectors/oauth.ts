@@ -8,7 +8,7 @@ import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { decryptValue, encryptValue } from "../encryption";
 import { refreshOnce } from "../_shared/tokenRefresh";
-import type { storedTokenValidator } from "./tokens";
+import { readLogin, type storedTokenValidator } from "./tokens";
 import {
   connectorActorValidator,
   connectorProviderValidator,
@@ -19,8 +19,8 @@ import {
   type ConnectorProvider,
 } from "./providers";
 
-const EXPIRY_SKEW_MS = 60 * 1000;
 const DEFAULT_ACCESS_TTL_MS = 24 * 60 * 60 * 1000;
+const USE_UNTIL_REJECTED_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 const TOKEN_REQUEST_TIMEOUT_MS = 15_000;
 
 function orUndefined<T>(value: T | null | undefined): T | undefined {
@@ -35,6 +35,7 @@ const tokenResponseSchema = z.object({
     .union([z.string(), z.array(z.string())])
     .nullish()
     .transform(orUndefined),
+  error: z.string().nullish().transform(orUndefined),
 });
 type TokenResponse = z.infer<typeof tokenResponseSchema>;
 
@@ -58,11 +59,14 @@ function formBody(params: Record<string, string>): string {
   return new URLSearchParams(params).toString();
 }
 
-function parseExpiryMs(expiresIn: number | undefined): number {
+function parseExpiryMs(
+  expiresIn: number | undefined,
+  refreshable: boolean,
+): number {
   if (typeof expiresIn === "number" && Number.isFinite(expiresIn)) {
     return Date.now() + expiresIn * 1000;
   }
-  return Date.now() + DEFAULT_ACCESS_TTL_MS;
+  return Date.now() + (refreshable ? DEFAULT_ACCESS_TTL_MS : USE_UNTIL_REJECTED_MS);
 }
 
 function scopeString(scope: string | string[] | undefined): string | null {
@@ -75,13 +79,14 @@ function clientHeaders(
   clientSecret: string | null,
 ): Record<string, string> {
   const headers: Record<string, string> = {
+    Accept: "application/json",
     "Content-Type": "application/x-www-form-urlencoded",
   };
   if (clientSecret) headers.Authorization = basicAuth(clientId, clientSecret);
   return headers;
 }
 
-/** A non-2xx token endpoint reply. 400 and 401 mean the grant itself is dead. */
+/** A token endpoint refusal. 400 and 401 mean the grant itself is dead. */
 export class TokenEndpointError extends Error {
   constructor(
     readonly status: number,
@@ -102,12 +107,15 @@ async function postToken(
 ): Promise<TokenResponse> {
   const { oauth, clientId, clientSecret } = readOAuthClient(provider);
   const url = oauth[endpoint];
+  const secretInBody =
+    oauth.client.kind === "registeredApp" && oauth.client.secretIn === "body";
   const response = await fetch(url, {
     method: "POST",
-    headers: clientHeaders(clientId, clientSecret),
+    headers: clientHeaders(clientId, secretInBody ? null : clientSecret),
     body: formBody({
       ...body,
       client_id: clientId,
+      ...(secretInBody && clientSecret ? { client_secret: clientSecret } : {}),
       ...oauth.extraParams,
     }),
     signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS),
@@ -119,7 +127,12 @@ async function postToken(
       `${url} failed (${response.status}): ${text.slice(0, 400)}`,
     );
   }
-  return tokenResponseSchema.parse(JSON.parse(text));
+  const token = tokenResponseSchema.parse(JSON.parse(text));
+  const refusedWithHttp200 = token.error;
+  if (refusedWithHttp200) {
+    throw new TokenEndpointError(400, `${url} failed: ${refusedWithHttp200}`);
+  }
+  return token;
 }
 
 async function fetchProfile(
@@ -165,10 +178,10 @@ async function storeToken(
     connectedBy: args.connectedBy,
     provider: args.provider,
     actor: args.actor,
-    accessToken: encryptValue(args.accessToken),
+    accessToken: await encryptValue(args.accessToken),
     accessTokenExpiresAt: args.accessTokenExpiresAt,
     refreshToken:
-      args.refreshToken === null ? null : encryptValue(args.refreshToken),
+      args.refreshToken === null ? null : await encryptValue(args.refreshToken),
     refreshTokenExpiresAt: args.refreshTokenExpiresAt,
     workspaceId: args.workspaceId,
     workspaceName: args.workspaceName,
@@ -207,7 +220,10 @@ export const completeAuthorization = internalAction({
       provider: args.provider,
       actor: args.actor,
       accessToken: token.access_token,
-      accessTokenExpiresAt: parseExpiryMs(token.expires_in),
+      accessTokenExpiresAt: parseExpiryMs(
+        token.expires_in,
+        token.refresh_token !== undefined,
+      ),
       refreshToken: token.refresh_token ?? null,
       refreshTokenExpiresAt: null,
       workspaceId: profile.workspaceId,
@@ -219,38 +235,39 @@ export const completeAuthorization = internalAction({
   },
 });
 
-export async function resolveAccessToken(
+async function resolveAccessToken(
   ctx: ActionCtx,
   teamId: Id<"teams">,
   provider: ConnectorProvider,
-  rejected: string | null = null,
+  rejected: string | null,
 ): Promise<string | null> {
   return await refreshOnce<string | null>(
     ctx,
     `connector:${teamId}:${provider}`,
     async () => {
-      const stored = await ctx.runQuery(
-        internal._connectors.tokens.getStoredToken,
-        { teamId, provider },
-      );
-      if (!stored || stored.status === "needsReconnect") {
-        return { kind: "settled", value: null };
-      }
-      const current = decryptValue(stored.accessToken);
-      const fresh = stored.accessTokenExpiresAt - EXPIRY_SKEW_MS > Date.now();
-      if (fresh && current !== rejected) {
-        return { kind: "settled", value: current };
-      }
+      const login = await readLogin(ctx, teamId, provider, rejected);
+      if (login.kind === "settled") return login;
       return {
         kind: "expired",
         refresh: () =>
-          refreshStoredToken(ctx, provider, stored, () =>
+          refreshStoredToken(ctx, provider, login.stored, () =>
             resolveAccessToken(ctx, teamId, provider, rejected),
           ),
       };
     },
   );
 }
+
+export const renewAccessToken = internalAction({
+  args: {
+    teamId: v.id("teams"),
+    provider: connectorProviderValidator,
+    rejected: v.union(v.string(), v.null()),
+  },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, args): Promise<string | null> =>
+    await resolveAccessToken(ctx, args.teamId, args.provider, args.rejected),
+});
 
 async function refreshStoredToken(
   ctx: ActionCtx,
@@ -270,7 +287,7 @@ async function refreshStoredToken(
   let token: TokenResponse;
   try {
     token = await postToken(provider, "refreshUrl", {
-      refresh_token: decryptValue(stored.refreshToken),
+      refresh_token: await decryptValue(stored.refreshToken),
       grant_type: "refresh_token",
     });
   } catch (error) {
@@ -292,10 +309,10 @@ async function refreshStoredToken(
     {
       id: stored._id,
       expectedRefreshToken: stored.refreshToken,
-      accessToken: encryptValue(token.access_token),
-      accessTokenExpiresAt: parseExpiryMs(token.expires_in),
+      accessToken: await encryptValue(token.access_token),
+      accessTokenExpiresAt: parseExpiryMs(token.expires_in, true),
       refreshToken: token.refresh_token
-        ? encryptValue(token.refresh_token)
+        ? await encryptValue(token.refresh_token)
         : stored.refreshToken,
       scopes: scopeString(token.scope),
     },
@@ -310,11 +327,11 @@ export const revokeAndDelete = internalAction({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const stored = await ctx.runQuery(
-      internal._connectors.tokens.getStoredToken,
+    const accessToken = await ctx.runMutation(
+      internal._connectors.tokens.takeStoredToken,
       { teamId: args.teamId, provider: args.provider },
     );
-    if (!stored) return null;
+    if (accessToken === null) return null;
     const endpoint = CONNECTORS[args.provider].oauth?.revokeUrl;
     if (endpoint) {
       try {
@@ -323,17 +340,13 @@ export const revokeAndDelete = internalAction({
           method: "POST",
           headers: clientHeaders(clientId, clientSecret),
           body: formBody({
-            token: decryptValue(stored.accessToken),
+            token: await decryptValue(accessToken),
             client_id: clientId,
           }),
         });
       } catch {
       }
     }
-    await ctx.runMutation(internal._connectors.tokens.deleteStoredToken, {
-      teamId: args.teamId,
-      provider: args.provider,
-    });
     return null;
   },
 });

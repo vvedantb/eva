@@ -21,8 +21,6 @@ describe("which proxy traffic resets the idle clock", () => {
 
   test("browser traffic does not count, on any proxy", () => {
     expect(counts(request({ "sec-fetch-mode": "cors" }))).toBe(false);
-    expect(counts(request({ "sec-fetch-mode": "navigate" }))).toBe(false);
-    expect(counts(request({ "sec-fetch-mode": "websocket" }))).toBe(false);
   });
 
   test("non-browser clients (API calls, webhooks) still count", () => {

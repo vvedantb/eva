@@ -4,7 +4,7 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { standupEntryHeading } from "@eva/shared";
 import { Button, Surface } from "@vvedantb/ui";
-import { IconSunrise } from "@tabler/icons-react";
+import { IconSunrise } from "@vvedantb/ui/icons";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 

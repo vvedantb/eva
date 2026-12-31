@@ -1,3 +1,4 @@
+import { invalidateInboxScope } from "./_inboxScope";
 import type { GenericDatabaseReader } from "convex/server";
 import { v, type Infer } from "convex/values";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
@@ -8,7 +9,7 @@ import {
   hasRepoAccess,
   requireTeamOwner,
 } from "./functions";
-import { getUserPresenceRow, mergeLastSeen } from "./_users/lastSeen";
+import { getUserPresenceRow } from "./_users/lastSeen";
 import { accentColorValidator, teamMemberRoleValidator } from "./validators";
 import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
 import { LIST_LIMIT } from "./_shared/readLimits";
@@ -30,7 +31,35 @@ async function assertNotLastOwner(
   }
 }
 
-/** Lists all members of a team with their user profiles. Returns empty if the requester isn't a member. */
+async function visibleMembers(
+  db: GenericDatabaseReader<DataModel>,
+  teamId: Id<"teams">,
+  userId: Id<"users">,
+) {
+  if (!(await getTeamMembership(db, teamId, userId))) return [];
+  return db.query("teamMembers")
+    .withIndex("by_team", q => q.eq("teamId", teamId))
+    .take(LIST_LIMIT);
+}
+
+/** Live navigation updates must not invalidate every teammate's profile. */
+export const activity = authQuery({
+  args: { teamId: v.id("teams") },
+  returns: v.array(v.object({
+    userId: v.id("users"),
+    lastSeenAt: v.optional(v.number()),
+    lastSeenPath: v.optional(v.string()),
+  })),
+  handler: async (ctx, { teamId }) => {
+    const members = await visibleMembers(ctx.db, teamId, ctx.userId);
+    return Promise.all(members.map(async ({ userId }) => {
+      const row = await getUserPresenceRow(ctx.db, userId);
+      return { userId, lastSeenAt: row?.lastSeenAt, lastSeenPath: row?.lastSeenPath };
+    }));
+  },
+});
+
+/** Profiles include legacy activity fields for members who predate userPresence. */
 export const list = authQuery({
   args: { teamId: v.id("teams") },
   returns: v.array(
@@ -56,27 +85,12 @@ export const list = authQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    const currentUserMembership = await getTeamMembership(
-      ctx.db,
-      args.teamId,
-      ctx.userId,
-    );
-
-    if (!currentUserMembership) return [];
-
-    const members = await ctx.db
-      .query("teamMembers")
-      .withIndex("by_team", (q) => q.eq("teamId", args.teamId))
-      .take(LIST_LIMIT);
+    const members = await visibleMembers(ctx.db, args.teamId, ctx.userId);
 
     return await Promise.all(
       members.map(async (member) => {
-        const [user, presence] = await Promise.all([
-          ctx.db.get(member.userId),
-          getUserPresenceRow(ctx.db, member.userId),
-        ]);
+        const user = await ctx.db.get(member.userId);
         if (!user) return { ...member, user: null };
-        const seen = mergeLastSeen(presence, user);
         return {
           ...member,
           user: {
@@ -85,8 +99,8 @@ export const list = authQuery({
             fullName: user.fullName,
             firstName: user.firstName,
             lastName: user.lastName,
-            lastSeenAt: seen.lastSeenAt,
-            lastSeenPath: seen.lastSeenPath,
+            lastSeenAt: user.lastSeenAt,
+            lastSeenPath: user.lastSeenPath,
           },
         };
       }),
@@ -186,6 +200,7 @@ export const add = authMutation({
       joinedAt: Date.now(),
     });
 
+    await invalidateInboxScope(ctx, targetUser._id);
     return memberId;
   },
 });
@@ -219,6 +234,7 @@ export const remove = authMutation({
     await assertNotLastOwner(ctx.db, targetMembership, "remove");
 
     await ctx.db.delete(targetMembership._id);
+    await invalidateInboxScope(ctx, targetMembership.userId);
     return null;
   },
 });

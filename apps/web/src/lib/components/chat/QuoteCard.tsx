@@ -1,6 +1,10 @@
 import { cn } from "@vvedantb/ui";
 
-const LINE_CLAMP = { 2: "line-clamp-2", 4: "line-clamp-4" } as const;
+const LINE_CLAMP = {
+  1: "line-clamp-1",
+  2: "line-clamp-2",
+  4: "line-clamp-4",
+} as const;
 
 export function QuoteCard({
   text,

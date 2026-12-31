@@ -1,6 +1,6 @@
 import type { Doc } from "@eva/backend";
 import { isLivePrState } from "./prState";
-import type { TaskStatus } from "./taskMeta";
+import type { BoardColumn, TaskStatus } from "./taskMeta";
 
 type PrState = NonNullable<Doc<"sessions">["prState"]>;
 
@@ -22,15 +22,6 @@ export interface ProjectTaskFacts extends TaskStageFacts {
   scheduled?: boolean;
   coordinatorRetries?: number;
   openAsk?: "coordinator" | "person";
-  opus: boolean;
-}
-
-export const DEFAULT_MAX_OPUS_TASKS = 2;
-
-export const MAX_OPUS_TASK_CHOICES = [1, 2, 3, 4, 5] as const;
-
-export function maxOpusTasksLabel(maxOpusTasks: number): string {
-  return `At most ${maxOpusTasks} Opus task${maxOpusTasks === 1 ? "" : "s"} at once`;
 }
 
 export type ProjectTaskStage =
@@ -39,7 +30,14 @@ export type ProjectTaskStage =
   | "in_progress"
   | "todo";
 
-export type ProjectStage = "done" | "in_progress" | "todo";
+/** A project has the same statuses as a session on the Board. */
+export type ProjectStage = BoardColumn;
+
+/** What the project itself adds to its stage, next to its sessions. */
+export interface ProjectOwnFacts {
+  completedAt?: number;
+  waitsOnPerson?: boolean;
+}
 
 export type NeedsYouReason =
   | "usage_limit"
@@ -108,11 +106,12 @@ export function projectTaskDisplayStatus(
   return task.runPending || task.turnOpen || task.openAsk === "coordinator" ? "working" : "idle";
 }
 
-export type ProjectTone = "todo" | "in_progress" | "done" | "archived" | "warning";
+export type ProjectTone = "todo" | "in_progress" | "in_review" | "done" | "archived" | "warning";
 
 export const PROJECT_STAGE_TONE: Record<ProjectStage, ProjectTone> = {
   todo: "todo",
   in_progress: "in_progress",
+  in_review: "in_review",
   done: "done",
 };
 
@@ -137,11 +136,16 @@ export function projectRunning(coordinatorTurnOpen: boolean): boolean {
   return coordinatorTurnOpen;
 }
 
+/** Done once a person marks it; else In Review while a mentioned person owes a reply in its chat or in an open session. */
 export function projectStage(
   tasks: readonly TaskStageFacts[],
-  completedAt: number | undefined,
+  project: ProjectOwnFacts,
 ): ProjectStage {
-  if (completedAt !== undefined) return "done";
+  if (project.completedAt !== undefined) return "done";
+  const waits =
+    project.waitsOnPerson === true ||
+    tasks.some((task) => task.waitsOnPerson === true && task.status !== "done");
+  if (waits) return "in_review";
   return tasks.every((task) => projectTaskStage(task) === "todo")
     ? "todo"
     : "in_progress";
@@ -149,13 +153,14 @@ export function projectStage(
 
 export function projectStatus(
   tasks: readonly ProjectTaskFacts[],
-  completedAt: number | undefined,
+  project: ProjectOwnFacts,
+  omittedDoneTasks = 0,
 ): ProjectStatus {
   const counts: Record<ProjectTaskDisplayStatus, number> = {
     working: 0,
     blocked: 0,
     idle: 0,
-    archived: 0,
+    archived: omittedDoneTasks,
   };
   const needsYou: ProjectStatus["needsYou"] = [];
   for (const task of tasks) {
@@ -163,15 +168,17 @@ export function projectStatus(
     const reason = projectTaskNeedsYou(task);
     if (reason !== undefined) needsYou.push({ id: task.id, reason });
   }
-  return { stage: projectStage(tasks, completedAt), counts, needsYou };
+  const stage = projectStage(tasks, project);
+  return {
+    stage: omittedDoneTasks > 0 && stage === "todo" ? "in_progress" : stage,
+    counts,
+    needsYou,
+  };
 }
 
-export function tasksToStart(
-  tasks: readonly ProjectTaskFacts[],
-  maxOpusTasks: number,
-): string[] {
+export function tasksToStart(tasks: readonly ProjectTaskFacts[]): string[] {
   if (tasks.some((task) => task.usageLimited)) return [];
-  const ready = tasks
+  return tasks
     .filter(
       (task) =>
         task.status === "todo" &&
@@ -181,17 +188,6 @@ export function tasksToStart(
         !task.runPending &&
         task.scheduled !== true,
     )
-    .sort((a, b) => (a.numId ?? 0) - (b.numId ?? 0));
-  let opusSlots =
-    maxOpusTasks -
-    tasks.filter((task) => task.opus && task.runPending).length;
-  const start: string[] = [];
-  for (const task of ready) {
-    if (task.opus) {
-      if (opusSlots <= 0) continue;
-      opusSlots -= 1;
-    }
-    start.push(task.id);
-  }
-  return start;
+    .sort((a, b) => (a.numId ?? 0) - (b.numId ?? 0))
+    .map((task) => task.id);
 }

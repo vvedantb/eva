@@ -10,7 +10,6 @@ import {
   evaluationReportFields,
 } from "./validators";
 import { LIST_LIMIT } from "./_shared/readLimits";
-import { ensureSubscribed } from "./taskSubscribers";
 
 const reportValidator = v.object({
   _id: v.id("evaluationReports"),
@@ -101,7 +100,6 @@ export const createTasksFromIssues = authMutation({
         workStatus: "todo",
         description: descriptionParts.join(""),
       });
-      await ensureSubscribed(ctx, session._id, ctx.userId);
 
       updatedIssues[i] = { ...issue, sessionId: session._id };
       sessionIds.push(session._id);

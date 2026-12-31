@@ -62,7 +62,7 @@ export function MessageMentionText({
       renderSkill={(match, key) => {
         const navigateToSkills = (e: MouseEvent<HTMLButtonElement>) => {
           e.stopPropagation();
-          navigate({ to: `${repo.basePath}/settings/skills` });
+          void navigate({ to: `${repo.basePath}/settings/skills` });
         };
         if (isHarnessSkillTokenId(match.id)) {
           return (

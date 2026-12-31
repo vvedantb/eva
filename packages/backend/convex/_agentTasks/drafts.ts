@@ -1,4 +1,5 @@
 import { reopenProject } from "../_projects/completion";
+import { patchTaskState } from "./closeTimes";
 import { v, type ObjectType } from "convex/values";
 import { aiModelValidator, priorityValidator } from "../validators";
 import { internal } from "../_generated/api";
@@ -13,7 +14,6 @@ import {
   hasTaskAccess,
   onProjectTasksChanged,
 } from "../functions";
-import { ensureSubscribed } from "../taskSubscribers";
 import {
   workSessionValidator,
   normalizeTaskTags,
@@ -113,7 +113,6 @@ export const saveDraft = authMutation({
       projectId: args.projectId,
     });
     if (args.projectId !== undefined) await reopenProject(ctx, args.projectId);
-    await ensureSubscribed(ctx, draft._id, ctx.userId);
     return draft._id;
   },
 });
@@ -159,11 +158,12 @@ export async function activateDraftTask(
   const { title } = initialTitle(undefined, args.description);
   const tags = normalizeTaskTags(args.tags);
 
-  await ctx.db.patch(draft._id, {
+  await patchTaskState(ctx, draft, {
     title,
     description: args.description,
     baseBranch: resolveNewTaskBaseBranch(args.baseBranch, repo),
     workStatus: "todo",
+    personal: draft.projectId === undefined ? true : undefined,
     approvedAt: approved ? Date.now() : undefined,
     updatedAt: Date.now(),
     tags,
@@ -213,16 +213,10 @@ export async function deleteDraftRow(
   ctx: MutationCtx,
   draftId: Id<"sessions">,
 ): Promise<void> {
-  const [summaries, subscribers, chats, repos] = await Promise.all([
+  const [summaries, chats, repos] = await Promise.all([
     readAllPages((cursor) =>
       pagedReader(ctx.db)
         .query("agentTaskRunSummaries")
-        .withIndex("by_session", (q) => q.eq("sessionId", draftId))
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    ),
-    readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("taskSubscribers")
         .withIndex("by_session", (q) => q.eq("sessionId", draftId))
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     ),
@@ -240,7 +234,6 @@ export async function deleteDraftRow(
     ),
   ]);
   for (const row of summaries) await ctx.db.delete(row._id);
-  for (const row of subscribers) await ctx.db.delete(row._id);
   for (const row of chats) await ctx.db.delete(row._id);
   for (const row of repos) await ctx.db.delete(row._id);
   await ctx.db.delete(draftId);

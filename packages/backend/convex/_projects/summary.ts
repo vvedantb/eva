@@ -6,6 +6,7 @@ import { allocateNumId, entityVisible, isEntityDeleted } from "../numId";
 import { prosemirrorSync } from "../prosemirrorSync";
 import { markdownToDocJson } from "../_docEditor/markdown";
 import { replaceDocBody } from "../_docs/body";
+import { refreshDocumentEntry } from "../_docs/list";
 import { docValidator } from "../docs";
 
 export async function upsertProjectSummary(
@@ -51,6 +52,7 @@ export async function insertProjectDoc(
     numId: await allocateNumId(ctx.db, project.repoId, "docs"),
   });
   await prosemirrorSync.create(ctx, docId, markdownToDocJson(markdown));
+  await refreshDocumentEntry(ctx.db, docId);
   return docId;
 }
 

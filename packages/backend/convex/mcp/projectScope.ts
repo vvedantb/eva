@@ -71,6 +71,7 @@ export function resolveNewSessionProject(
 
 const COORDINATOR_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "update_project_summary",
+  "update_project_estimate",
   "retry_session",
   "start_session",
   "merge_session_into",

@@ -1,4 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { convexTest } from "convex-test";
+import { joinUsage, usageIntervals } from "@eva/shared/usageOverview";
+import { api } from "../convex/_generated/api";
+import schema from "../convex/schema";
+import { modules } from "./_helpers/convexModules";
 import {
   DAY_MS,
   HOUR_MS,
@@ -21,6 +26,89 @@ function row(fields: {
 }) {
   return { createdAt: T0, ...fields };
 }
+
+test("historical and live reads reproduce a single summary at local chart boundaries", () => {
+  for (const range of ["24h", "30d", "all"] as const) {
+    for (const tzOffsetMinutes of [-345, 0, 240]) {
+      const { recentStart, bucketMs } = usageIntervals(range, T0, tzOffsetMinutes);
+      const options = { bucketMs, tzOffsetMs: tzOffsetMinutes * 60_000 };
+      expect(bucketStartFor(T0, bucketMs, options.tzOffsetMs)).toBe(recentStart);
+      const logs = [
+        row({ createdAt: recentStart - 2, costUsd: 1, model: "a", outputTokens: 2 }),
+        row({ createdAt: recentStart - 1, costUsd: 2, model: "b", inputTokens: 3 }),
+        row({ createdAt: recentStart, costUsd: 4, model: "a", provider: "agent", cacheReadTokens: 1 }),
+        row({ createdAt: recentStart + 1 }),
+      ];
+      const past = summariseUsage(logs.filter(log => log.createdAt < recentStart), options);
+      const live = summariseUsage(logs.filter(log => log.createdAt >= recentStart), options);
+      expect(joinUsage(past, live)).toEqual(summariseUsage(logs, options));
+    }
+  }
+});
+
+test("Usage counts the same unique merged standalone PRs as Impact within the viewer's scope", async () => {
+  const t = convexTest(schema, modules);
+  const repoIds = await t.run(async ({ db }) => {
+    const userId = await db.insert("users", { clerkId: "stats" });
+    const other = await db.insert("users", { clerkId: "other" });
+    const repo = { owner: "app", installationId: 1, connectedBy: userId };
+    const repoId = await db.insert("githubRepos", { ...repo, name: "one" });
+    const second = await db.insert("githubRepos", { ...repo, name: "two" });
+    const hidden = await db.insert("githubRepos", { ...repo, name: "private", connectedBy: other });
+    const session = { repoId, userId, title: "PR", status: "closed" as const, prState: "merged" as const, prUrl: "one" };
+    await db.insert("sessions", session);
+    await db.insert("sessions", { ...session, repoId: second });
+    await db.insert("sessions", { ...session, repoId: second, prUrl: "two" });
+    await db.insert("sessions", { ...session, prUrl: "open", prState: "open" });
+    await db.insert("sessions", { ...session, prUrl: undefined });
+    await db.insert("sessions", { ...session, repoId: hidden, userId: other, prUrl: "private" });
+    return [repoId, second, hidden];
+  });
+  const viewer = t.withIdentity({ subject: "stats" });
+  const report = await viewer.query(api.analytics.getImpactStats, { repoIds, range: "all", now: Date.now() });
+  expect(report.prsMerged).toBe(2);
+  expect(report.prsByBucket.reduce((sum, count) => sum + count, 0)).toBe(4);
+  expect(report.leaderboard).toMatchObject([{ sessionsWithPr: 4, tasksCompleted: 0 }]);
+  expect(await viewer.query(api.analytics.countMergedSessionPrs, { repoIds, startTime: 0 })).toBe(report.prsMerged);
+  expect(await viewer.query(api.analytics.countMergedSessionPrs, { repoIds, startTime: Date.now() + DAY_MS })).toBe(0);
+});
+
+test("Impact separates the comparison period from leaderboard and chart counts", async () => {
+  const t = convexTest(schema, modules);
+  const now = Date.now() + 1000;
+  const repoId = await t.run(async ({ db }) => {
+    const userId = await db.insert("users", { clerkId: "reports" });
+    const repoId = await db.insert("githubRepos", {
+      owner: "stats", name: "reports", installationId: 1, connectedBy: userId,
+    });
+    const task = { repoId, userId, title: "Task", status: "closed" as const, workStatus: "done" as const };
+    const sessionId = await db.insert("sessions", { ...task, updatedAt: now - DAY_MS, prUrl: "current" });
+    await db.insert("sessions", { ...task, updatedAt: now - 9 * DAY_MS });
+    for (const daysAgo of [9, 7, 1]) {
+      const createdAt = now - daysAgo * DAY_MS;
+      await db.insert("pullRequests", {
+        repoId, prUrl: daysAgo === 1 ? "current" : String(daysAgo), prNumber: daysAgo,
+        owner: { kind: "session", sessionId }, origin: "agent", state: "open",
+        primary: daysAgo === 1, createdAt, updatedAt: createdAt,
+      });
+      await db.insert("logs", { repoId, createdAt, entityType: "session", entityId: sessionId, entityTitle: "Task" });
+    }
+    return repoId;
+  });
+  const viewer = t.withIdentity({ subject: "reports" });
+  const args = { repoIds: [repoId], now, range: "7d" as const };
+  const [stats, runs] = await Promise.all([
+    viewer.query(api.analytics.getImpactStats, args),
+    viewer.query(api.analytics.getRunTimeline, args),
+  ]);
+  expect(stats.tasksCompleted).toBe(1);
+  expect(stats.prevTasksCompleted).toBe(1);
+  expect(stats.prsShipped).toBe(2);
+  expect(stats.prevPrsShipped).toBe(1);
+  expect(stats.leaderboard).toMatchObject([{ prsCreated: 2, tasksCompleted: 1, sessionsWithPr: 1 }]);
+  expect(stats.prsByBucket).toEqual([1, 0, 0, 0, 0, 0, 2, 0]);
+  expect(runs.map(bucket => bucket.runsByType[0]?.count ?? 0)).toEqual([1, 0, 0, 0, 0, 0, 1, 0]);
+});
 
 describe("bucketStartFor", () => {
   test("floors to the UTC bucket when the offset is zero", () => {

@@ -4,12 +4,7 @@ import { useSessionStorage } from "usehooks-ts";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { Spinner, Button } from "@vvedantb/ui";
-import {
-  IconRefresh,
-  IconMaximize,
-  IconExternalLink,
-  IconPlayerStop,
-} from "@tabler/icons-react";
+import { IconRefresh, IconMaximize, IconExternalLink, IconPlayerStop } from "@vvedantb/ui/icons";
 import { ensureHttps } from "@/lib/utils/ensureHttps";
 import { stripPreviewGrant } from "@/lib/utils/previewGrant";
 import {
@@ -71,6 +66,7 @@ interface SandboxIframeServiceProps {
   autoStartKey?: number;
   externalHref?: string;
   wake?: SandboxWake;
+  viewOnly?: boolean;
 }
 
 export function SandboxIframeService({
@@ -98,6 +94,7 @@ export function SandboxIframeService({
   autoStartKey,
   externalHref,
   wake,
+  viewOnly = false,
 }: SandboxIframeServiceProps) {
   const [cachedUrl, setCachedUrl] = useSessionStorage<string | null>(
     `eva:${cacheNamespace}:${cacheKey}:${sandboxId ?? "no-sandbox"}`,
@@ -131,6 +128,7 @@ export function SandboxIframeService({
     transform: ((url: string) => string) | undefined,
   ) => {
     const finalUrl = transform ? transform(rawUrl) : rawUrl;
+    handledAutoStartKey.current = autoStartKey;
     setUrl(finalUrl);
     setState("running");
     setCachedUrl(stripPreviewGrant(finalUrl));
@@ -171,7 +169,7 @@ export function SandboxIframeService({
       }
     };
 
-    check();
+    void check();
   };
 
   const start = async () => {
@@ -225,6 +223,7 @@ export function SandboxIframeService({
 
   const stop = async () => {
     if (!sandboxId) return;
+    handledAutoStartKey.current = autoStartKey;
     generation.current += 1;
     stopPolling();
     setState("idle");
@@ -245,7 +244,6 @@ export function SandboxIframeService({
         autoStartKey !== undefined &&
         handledAutoStartKey.current !== autoStartKey
       ) {
-        handledAutoStartKey.current = autoStartKey;
         void start();
         return;
       }
@@ -286,10 +284,10 @@ export function SandboxIframeService({
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
     if (document.fullscreenElement) {
-      document.exitFullscreen();
+      void document.exitFullscreen();
       setIsFullscreen(false);
     } else {
-      containerRef.current.requestFullscreen();
+      void containerRef.current.requestFullscreen();
       setIsFullscreen(true);
     }
   };
@@ -328,7 +326,7 @@ export function SandboxIframeService({
 
   return (
     <div className="h-full flex flex-col" ref={containerRef}>
-      {url && state === "running" && (
+      {url && state === "running" && !viewOnly && (
         <div className="flex items-center justify-end gap-1 pb-1 mb-1 px-2 py-1">
           <Button
             size="icon"
@@ -393,6 +391,7 @@ export function SandboxIframeService({
             src={ensureHttps(url)}
             className="absolute inset-0 w-full h-full border-0"
             allow={iframeAllow}
+            inert={viewOnly}
           />
         )}
       </div>

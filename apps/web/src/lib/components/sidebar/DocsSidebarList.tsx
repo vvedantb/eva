@@ -5,7 +5,7 @@ import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import { isListedDoc } from "@eva/shared/docList";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   Button,
   ContextMenu,
@@ -20,14 +20,13 @@ import {
   Spinner,
   useRequestConfirm,
 } from "@vvedantb/ui";
-import { AppLogo } from "@/lib/components/AppLogo";
+import { SidebarAppIcon } from "@/lib/components/sidebar/_components/SidebarAppIcon";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { ChatSourceBadge } from "@/lib/components/sandbox/ChatSourceBadge";
 import {
   repoBasePaths,
   repoSubPathMatches,
 } from "@/lib/components/sidebar/_utils/repoSessionPaths";
-import { SESSIONS_LEADING_SLOT } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import {
   SharedLayoutNav,
   SharedLayoutNavSurface,
@@ -38,13 +37,16 @@ import {
   useShowChatDocs,
 } from "@/lib/components/sidebar/_components/DocsSidebarOptionsMenu";
 import { DocMenuItems } from "@/lib/components/sidebar/_components/DocMenuItems";
-import { RenameDialog } from "@/lib/components/RenameDialog";
+import {
+  RenamePopover,
+  useRenamePopover,
+} from "@/lib/components/rename/RenamePopover";
 import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
 import { entityPathSegment } from "@/lib/numId";
 import { DOC_VIEWER_DEFAULT_TAB } from "@/lib/search-params";
 import { mutationError } from "@/lib/utils/mutationToast";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
-import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
+import { type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 type DocRow = FunctionReturnType<typeof api.docs.list>[number];
 type DocWithApp = { doc: DocRow; repo: RepoWithLogo; segment: string };
@@ -75,8 +77,8 @@ export function DocsSidebarList({
   onNavigate,
 }: DocsSidebarListProps) {
   const docs = usePerAppRows<DocRow>(
-    api.docs.list,
-    "docs",
+    section === "documents" ? api.docs.listDocuments : api.docs.list,
+    section === "documents" ? "documents" : "docs",
     repos.map((repo) => repo._id),
   );
   const [showChatDocs] = useShowChatDocs(section);
@@ -161,9 +163,7 @@ function DocRowLink({
           onClick={onNavigate}
           className={sidebarNavLinkClass(isSelected)}
         >
-          <span className={SESSIONS_LEADING_SLOT} title={repoDisplayLabel(repo)}>
-            <AppLogo repo={repo} size={14} />
-          </span>
+          <SidebarAppIcon repo={repo} />
           <span className="min-w-0 flex-1">
             <MarqueeOnHover className="block min-w-0">{doc.title}</MarqueeOnHover>
             {section === "documents" && doc.source ? (
@@ -178,6 +178,55 @@ function DocRowLink({
   );
 }
 
+function DocumentRow({
+  row,
+  pathname,
+  onNavigate,
+  onDelete,
+}: {
+  row: DocWithApp;
+  pathname: string;
+  onNavigate?: () => void;
+  onDelete: () => void;
+}) {
+  const { doc } = row;
+  const rename = useRenamePopover();
+  const updateDoc = useMutation(api.docs.update);
+  return (
+    <ContextMenu>
+      <RenamePopover
+        noun="document"
+        title={doc.title}
+        rename={rename}
+        onSave={(title) => updateDoc({ id: doc._id, title })}
+      >
+        <ContextMenuTrigger asChild>
+          <div>
+            <DocRowLink
+              row={row}
+              section="documents"
+              pathname={pathname}
+              onNavigate={onNavigate}
+            />
+          </div>
+        </ContextMenuTrigger>
+      </RenamePopover>
+      <ContextMenuContent
+        onClick={(e) => e.stopPropagation()}
+        onCloseAutoFocus={rename.onMenuCloseAutoFocus}
+      >
+        <DocMenuItems
+          doc={doc}
+          href={docHref(row, "documents")}
+          onNavigate={onNavigate}
+          onRenameRequest={rename.request}
+          onDeleteRequest={onDelete}
+        />
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
 function DocumentRows({
   rows,
   pathname,
@@ -189,18 +238,17 @@ function DocumentRows({
 }) {
   const navigate = useNavigate();
   const { request: requestConfirm } = useRequestConfirm();
+  const router = useRouter();
   const [docToDelete, setDocToDelete] = useState<DeleteTarget | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [docToRename, setDocToRename] = useState<DocRow | null>(null);
-  const updateDoc = useMutation(api.docs.update);
   const removeDoc = useMutation(api.docs.remove).withOptimisticUpdate(
     (localStore, args) => {
       for (const { args: queryArgs, value } of localStore.getAllQueries(
-        api.docs.list,
+        api.docs.listDocuments,
       )) {
         if (value === undefined) continue;
         localStore.setQuery(
-          api.docs.list,
+          api.docs.listDocuments,
           queryArgs,
           value.filter((doc) => doc._id !== args.id),
         );
@@ -209,11 +257,6 @@ function DocumentRows({
   );
 
   const handleDelete = async (target: DeleteTarget) => {
-    const isViewing = repoSubPathMatches(
-      target.repo,
-      pathname,
-      `/documents/${target.segment}`,
-    );
     setIsDeleting(true);
     try {
       await removeDoc({ id: target.id });
@@ -224,6 +267,11 @@ function DocumentRows({
     }
     setIsDeleting(false);
     setDocToDelete(null);
+    const isViewing = repoSubPathMatches(
+      target.repo,
+      router.state.location.pathname,
+      `/documents/${target.segment}`,
+    );
     if (isViewing) {
       void navigate({
         to: toInternalRepoHref(`${repoBasePaths(target.repo)[0]}/documents`),
@@ -240,24 +288,11 @@ function DocumentRows({
           const { doc } = row;
           return (
             <ListEnter key={doc._id} index={index} fast>
-              <ContextMenu>
-                <ContextMenuTrigger asChild>
-                  <div>
-                    <DocRowLink
-                      row={row}
-                      section="documents"
-                      pathname={pathname}
-                      onNavigate={onNavigate}
-                    />
-                  </div>
-                </ContextMenuTrigger>
-                <ContextMenuContent onClick={(e) => e.stopPropagation()}>
-                  <DocMenuItems
-                    doc={doc}
-                    href={docHref(row, "documents")}
-                    onNavigate={onNavigate}
-                    onRenameRequest={() => setDocToRename(doc)}
-                    onDeleteRequest={() => {
+              <DocumentRow
+                row={row}
+                pathname={pathname}
+                onNavigate={onNavigate}
+                onDelete={() => {
                       const target = {
                         id: doc._id,
                         title: doc.title,
@@ -271,28 +306,16 @@ function DocumentRows({
                         },
                       );
                     }}
-                  />
-                </ContextMenuContent>
-              </ContextMenu>
+              />
             </ListEnter>
           );
         })}
       </SharedLayoutNav>
 
-      <RenameDialog
-        noun="document"
-        title={docToRename?.title ?? ""}
-        open={docToRename !== null}
-        onClose={() => setDocToRename(null)}
-        onSave={async (title) =>
-          docToRename ? updateDoc({ id: docToRename._id, title }) : null
-        }
-      />
-
       <Dialog
         open={docToDelete !== null}
         onOpenChange={(open) => {
-          if (!open) setDocToDelete(null);
+          if (!open && !isDeleting) setDocToDelete(null);
         }}
       >
         <DialogContent>
@@ -308,7 +331,11 @@ function DocumentRows({
             deleted.
           </p>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setDocToDelete(null)}>
+            <Button
+              variant="ghost"
+              onClick={() => setDocToDelete(null)}
+              disabled={isDeleting}
+            >
               Cancel
             </Button>
             <Button

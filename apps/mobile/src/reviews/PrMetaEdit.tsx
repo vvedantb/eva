@@ -1,6 +1,7 @@
 import { api, type Id } from "@eva/backend";
+import { readableServerError } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconPencil } from "@tabler/icons-react-native";
+import { IconPencil } from "@vvedantb/native-ui/icons";
 import {
   Button,
   Dialog,
@@ -42,9 +43,7 @@ const FIELD: Record<MetaField, { title: string; error: string; empty: string }> 
 
 export function usePrMetaEdit(repoId: Id<"githubRepos">, prNumber: number, onSaved: () => void) {
   const listCandidates = useAction(api.github.listPullRequestCandidates);
-  const setReviewers = useAction(api.github.setPullRequestReviewers);
-  const setAssignees = useAction(api.github.setPullRequestAssignees);
-  const setLabels = useAction(api.github.setPullRequestLabels);
+  const setMeta = useAction(api.github.setPullRequestMeta);
   const [candidates, setCandidates] = useState<Candidates | "loading" | null>(null);
   const [saving, setSaving] = useState<MetaField | null>(null);
 
@@ -53,26 +52,20 @@ export function usePrMetaEdit(repoId: Id<"githubRepos">, prNumber: number, onSav
     setCandidates("loading");
     listCandidates({ repoId }).then(setCandidates, (cause: Error) => {
       setCandidates(null);
-      toast.error(cause.message || "Couldn't load the candidates");
+      toast.error(readableServerError(cause, "Couldn't load the candidates"));
     });
   };
 
-  const save = (field: MetaField, next: string[]) => {
+  const save = (field: MetaField, value: string, selected: boolean) => {
     setSaving(field);
-    const request =
-      field === "reviewers"
-        ? setReviewers({ repoId, prNumber, logins: next })
-        : field === "assignees"
-          ? setAssignees({ repoId, prNumber, logins: next })
-          : setLabels({ repoId, prNumber, names: next });
-    request.then(
+    setMeta({ repoId, prNumber, field, value, selected }).then(
       () => {
         setSaving(null);
         onSaved();
       },
       (cause: Error) => {
         setSaving(null);
-        toast.error(cause.message || FIELD[field].error);
+        toast.error(readableServerError(cause, FIELD[field].error));
       },
     );
   };
@@ -107,7 +100,7 @@ export function PrMetaEditButton({
         }));
   const shown = options.filter((option) => option.value.toLowerCase().includes(query));
   const toggle = (value: string) =>
-    edit.save(field, selected.includes(value) ? selected.filter((entry) => entry !== value) : [...selected, value]);
+    edit.save(field, value, !selected.includes(value));
 
   return (
     <>
@@ -186,7 +179,7 @@ function usePrEdit(repoId: Id<"githubRepos">, prNumber: number, onSaved: () => v
       },
       (cause: Error) => {
         setSaving(false);
-        setError(cause.message || "Couldn't save the change");
+        setError(readableServerError(cause, "Couldn't save the change"));
       },
     );
   };

@@ -34,6 +34,9 @@ const TOOL_TYPES: ActivityStep["type"][] = [
   "write",
   "read",
   "tool",
+  "notebook",
+  "subtask",
+  "todos",
 ];
 
 describe("aveLogoState", () => {
@@ -60,7 +63,6 @@ describe("aveLogoState", () => {
     ["an empty payload", "[]"],
     ["legacy plain text", "Working..."],
     ["a thinking step", activity(step("thinking"))],
-    ["a reasoning step", activity(step("reasoning"))],
     [
       "a finished tool and nothing after it",
       activity(step("bash", "complete")),
@@ -69,19 +71,23 @@ describe("aveLogoState", () => {
     expect(aveLogoState({ ...running, currentActivity })).toBe("thinking");
   });
 
-  it.each(SEARCH_TYPES)("searches during %s", (type) => {
-    expect(
-      aveLogoState({
-        ...running,
-        currentActivity: activity(step("bash", "complete"), step(type)),
-      }),
-    ).toBe("searching");
+  it("searches during every search step", () => {
+    for (const type of SEARCH_TYPES) {
+      expect(
+        aveLogoState({
+          ...running,
+          currentActivity: activity(step("bash", "complete"), step(type)),
+        }),
+      ).toBe("searching");
+    }
   });
 
-  it.each(TOOL_TYPES)("uses tools during %s", (type) => {
-    expect(
-      aveLogoState({ ...running, currentActivity: activity(step(type)) }),
-    ).toBe("tools");
+  it("uses tools during every tool step", () => {
+    for (const type of TOOL_TYPES) {
+      expect(
+        aveLogoState({ ...running, currentActivity: activity(step(type)) }),
+      ).toBe("tools");
+    }
   });
 
   it("prefers tools over a search running alongside", () => {

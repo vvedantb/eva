@@ -8,7 +8,6 @@ import {
   buildPrecedingUserTurns,
   collectQuestionSteps,
   findTurnWindowStart,
-  findHandoffBoundaryIds,
   findStreamingTargetMessage,
   isChatTurnExecuting,
   visibleChatMessages,
@@ -16,7 +15,6 @@ import {
   readableSendError,
   stripErrorPrefix,
   turnErrorTitle,
-  type ChatBodyMessage,
 } from "./chatBodyUtils";
 import { findDayBoundaryIds } from "@eva/shared/dayLabel";
 import { sandboxComposerState, SANDBOX_CHAT_COPY, SILENT_REPLY } from "@eva/shared";
@@ -116,11 +114,6 @@ describe("findStreamingTargetMessage", () => {
     ).toBeUndefined();
   });
 
-  test("single placeholder is the target", () => {
-    const messages = [user("u1"), placeholder("a1")];
-    expect(findStreamingTargetMessage(messages)?.label).toBe("a1");
-  });
-
   test("a queued turn's newer placeholder does not steal a still-streaming older turn", () => {
     const messages = [
       user("u1"),
@@ -218,43 +211,6 @@ describe("visibleChatMessages", () => {
   });
 });
 
-describe("findHandoffBoundaryIds", () => {
-  const sent = (_id: string, model?: ChatBodyMessage["model"]) => ({
-    _id,
-    role: "user" as const,
-    ...(model !== undefined ? { model } : {}),
-  });
-  const reply = (_id: string) => ({ _id, role: "assistant" as const });
-  const handoffAlert = (_id: string) => ({
-    _id,
-    role: "assistant" as const,
-    isSystemAlert: true,
-  });
-
-  test("marks the provider switch, not model changes inside one provider", () => {
-    const boundaries = findHandoffBoundaryIds([
-      sent("one", "claude:sonnet"),
-      reply("reply-one"),
-      sent("two", "claude:opus"),
-      reply("reply-two"),
-      handoffAlert("alert"),
-      sent("three", "codex:gpt-5.6-sol"),
-    ]);
-
-    expect([...boundaries]).toEqual(["three"]);
-  });
-
-  test("unstamped legacy history followed by a stamped turn marks nothing", () => {
-    const boundaries = findHandoffBoundaryIds([
-      sent("legacy"),
-      reply("legacy-reply"),
-      sent("first-stamped", "codex:gpt-5.6-sol"),
-    ]);
-
-    expect([...boundaries]).toEqual([]);
-  });
-});
-
 const me = "user-me";
 const mine = (_id: string, timestamp: number) => ({
   _id,
@@ -274,26 +230,6 @@ describe("findNewMessageIds", () => {
     expect(findNewMessageIds([timedReply("a", 10, 20)], undefined, me)).toEqual(
       [],
     );
-  });
-
-  test("skips own user messages after the anchor and picks the reply", () => {
-    expect(
-      findNewMessageIds(
-        [timedReply("a", 1, 2), mine("b", 10), timedReply("c", 11, 30)],
-        5,
-        me,
-      ),
-    ).toEqual(["c"]);
-  });
-
-  test("picks a teammate's message after the anchor", () => {
-    expect(
-      findNewMessageIds(
-        [{ _id: "a", role: "user", timestamp: 10, userId: "user-other" }],
-        5,
-        me,
-      ),
-    ).toEqual(["a"]);
   });
 
   test("counts a reply by its finish time", () => {
@@ -413,7 +349,6 @@ describe("turnErrorTitle", () => {
 
   test.each([
     ["claude:opus", "Claude usage limit reached"],
-    ["cursor:composer-2.5", "Cursor usage limit reached"],
     ["codex:gpt-5.6", "GPT usage limit reached"],
     ["opencode:openai/gpt-5.2", "Opencode usage limit reached"],
   ])("%s reports its own provider", (model, expected) => {
@@ -574,11 +509,10 @@ describe("sandboxComposerState", () => {
   });
 
   test("an awake, idle chat is open for a normal send", () => {
-    expect(sandboxComposerState(base)).toEqual({
+    expect(sandboxComposerState(base)).toMatchObject({
       isInputDisabled: false,
       queuesSends: false,
       placeholder: SANDBOX_CHAT_COPY.activePlaceholder,
-      disabledReason: SANDBOX_CHAT_COPY.switchingAccountPlaceholder,
     });
   });
 });

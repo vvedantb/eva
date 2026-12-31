@@ -16,6 +16,15 @@ export function entityDaemonPaths(
   };
 }
 
+/** The spawn lock that allows one callback runner per entity. */
+export function runnerLockPath(entityIdField: string, entityId: string): string {
+  return `/tmp/eva-runner.${entityIdField}-${entityId}.lock`;
+}
+
+export function runnerPidPath(entityIdField: string, entityId: string): string {
+  return `/tmp/eva-runner.${entityIdField}-${entityId}.pid`;
+}
+
 function shellQuote(value: string): string {
   return JSON.stringify(value);
 }
@@ -80,20 +89,41 @@ export function buildDaemonAliveCheckCmd(
   return `${DAEMON_PID_LIVE_FN}; if ${condition}; then ${branchBody}; else echo cold; fi`;
 }
 
-export function buildKillEntityDaemonCmd(
+/**
+ * Stops the callback runner of ONE entity, warm daemon or one-shot, and waits
+ * until its whole process tree is gone: any survivor keeps the inherited spawn
+ * lock and fails the next launch. Never match by process name here, because a
+ * person can run their own agent CLI in the sandbox terminal.
+ *
+ * `opencode serve` is left alone. It stays warm across turns, and the callback
+ * asks it to stop the turn on SIGTERM.
+ *
+ * `launchedBefore` (epoch ms) spares a runner launched after the stop that
+ * scheduled this command, so a late kill cannot hit the next turn.
+ */
+export function buildKillEntityRunnerCmd(
   entityIdField: string,
   entityId: string,
+  launchedBefore?: number,
 ): string {
+  const paths = entityDaemonPaths(entityIdField, entityId);
+  const runnerPid = runnerPidPath(entityIdField, entityId);
   const parts = [
     DAEMON_PID_LIVE_FN,
-    `kill_tree() { kids="$(pgrep -P "$1" 2>/dev/null)"; kill -"$2" "$1" 2>/dev/null || true; for c in $kids; do kill_tree "$c" "$2"; done; }`,
-    `reap() { eva_pid_live "$1" || return 0; pid="$(cat "$1" 2>/dev/null)"; kill_tree "$pid" TERM; for i in $(seq 1 15); do kill -0 "$pid" 2>/dev/null || return 0; sleep 0.2; done; kill_tree "$pid" KILL; }`,
+    `tree() { echo "$1"; for c in $(pgrep -P "$1" 2>/dev/null); do tr '\\0' ' ' < "/proc/$c/cmdline" 2>/dev/null | grep -q 'opencode serve ' || tree "$c"; done; }`,
+    `any_alive() { ps -o stat= -p "$(echo $1 | tr ' ' ',')" 2>/dev/null | grep -qv '^Z'; }`,
+    `reap() { eva_pid_live "$1" || return 0; pids="$(tree "$(cat "$1")")"; kill -TERM $pids 2>/dev/null; for i in $(seq 1 15); do any_alive "$pids" || return 0; sleep 0.2; done; kill -KILL $pids 2>/dev/null; }`,
+    `owns_lock() { tr '\\0' '\\n' < "/proc/$(cat "$1" 2>/dev/null)/cmdline" 2>/dev/null | grep -qxF "$2"; }`,
   ];
-
-  const paths = entityDaemonPaths(entityIdField, entityId);
+  if (launchedBefore !== undefined) {
+    parts.push(
+      `for f in ${shellQuote(runnerPid)} ${shellQuote(paths.pid)}; do [ "$(stat -c %Y "$f" 2>/dev/null || echo 0)" -gt ${Math.floor(launchedBefore / 1000)} ] && exit 0; done`,
+    );
+  }
   parts.push(
+    `owns_lock ${shellQuote(runnerPid)} ${shellQuote(runnerLockPath(entityIdField, entityId))} && reap ${shellQuote(runnerPid)}`,
     `reap ${shellQuote(paths.pid)}`,
-    `rm -f ${shellQuote(paths.pid)} ${shellQuote(paths.opts)} ${shellQuote(paths.entity)}`,
+    `rm -f ${shellQuote(runnerPid)} ${shellQuote(paths.pid)} ${shellQuote(paths.opts)} ${shellQuote(paths.entity)}`,
     "true",
   );
   return parts.join("; ");

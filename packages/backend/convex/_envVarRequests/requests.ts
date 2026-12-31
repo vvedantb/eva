@@ -6,11 +6,12 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import {
   assertMessageParentAccess,
+  assertMessageReadAccess,
   authMutation,
   internalAuthMutation,
   getRepoWithAccess,
   hasTeamAccess,
-  authQuery,
+  scopedListQuery,
 } from "../functions";
 import { envVarRequestFields, messageFields } from "../validators";
 import { latestChatMessageId, resolveChatParent } from "../_chat/chatParent";
@@ -51,11 +52,11 @@ export const create = internalMutation({
   },
 });
 
-export const listByParent = authQuery({
+export const listByParent = scopedListQuery({
   args: { parentId: messageFields.parentId },
   returns: v.array(requestValidator),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     return await ctx.db
       .query("envVarRequests")
       .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))

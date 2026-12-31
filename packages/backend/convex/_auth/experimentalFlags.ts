@@ -36,13 +36,13 @@ export function resolveExperimentalFlags(
     askTeammates: flags?.askTeammates ?? false,
     claudeStyleActivity: flags?.claudeStyleActivity ?? false,
     openPrsOnGithub: flags?.openPrsOnGithub ?? false,
-    scopeCheck: flags?.scopeCheck ?? false,
     manualSideBranchPublish: flags?.manualSideBranchPublish ?? false,
     draftReadiness: flags?.draftReadiness ?? false,
     skillSuggestions: flags?.skillSuggestions ?? false,
     workspaceTabs: flags?.workspaceTabs ?? false,
     viewPrsChip: flags?.viewPrsChip ?? false,
     popOutPreview: flags?.popOutPreview ?? false,
+    floatingAgentBrowser: flags?.floatingAgentBrowser ?? false,
     hideChatJumpRail: flags?.hideChatJumpRail ?? false,
   };
 }

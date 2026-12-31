@@ -6,16 +6,11 @@ import { displayStatus, type WorkSession } from "@eva/shared";
 import { patchLoadedQuery } from "@vvedantb/server";
 import type { FunctionReturnType } from "convex/server";
 import type { TaskStatus } from "../TaskStatusBadge";
-import {
-  FIELD_ROW_CLASS,
-  FIELD_TEXT_CLASS,
-  FieldsSection,
-} from "@/lib/components/fields/FieldsSection";
-import { ModelSelectWithTraits } from "@/lib/components/ModelSelectWithTraits";
-import { useTaskChatBinding } from "../TaskSandboxChatPanel";
+import { FieldsSection } from "@/lib/components/fields/FieldsSection";
 import { LabelsField } from "@/lib/components/labels/LabelsField";
 import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
 import { useViewVercelDeployment } from "@/lib/hooks/useViewVercelDeployment";
+import { ComputerRow } from "@/lib/components/computers/ComputerRow";
 import {
   BaseBranchRow,
   DeploymentRow,
@@ -81,21 +76,27 @@ export function StatusFieldsSection({
           disabled={readOnly}
         />
 
-        <TaskModelRow taskId={taskId} disabled={readOnly} />
+        {task?.controlsComputer === true ? null : (
+          <BaseBranchRow
+            taskId={taskId}
+            hasProject={Boolean(task?.projectId)}
+            status={status}
+            baseBranch={baseBranch}
+            updateTask={updateTask}
+            disabled={readOnly}
+          />
+        )}
 
-        <BaseBranchRow
-          taskId={taskId}
-          hasProject={Boolean(task?.projectId)}
-          status={status}
-          baseBranch={baseBranch}
-          updateTask={updateTask}
-          disabled={readOnly}
-        />
+        {task?.computerId === undefined ? null : (
+          <ComputerRow computerId={task.computerId} />
+        )}
 
-        <DeploymentRow
-          viewVercelDeployment={viewVercelDeployment}
-          deploymentStatus={deploymentStatus}
-        />
+        {task?.controlsComputer === true ? null : (
+          <DeploymentRow
+            viewVercelDeployment={viewVercelDeployment}
+            deploymentStatus={deploymentStatus}
+          />
+        )}
       </FieldsSection>
 
       <FieldsSection title="Labels">
@@ -107,51 +108,23 @@ export function StatusFieldsSection({
         />
       </FieldsSection>
 
-      <FieldsSection title="Project">
-        <ProjectSelectField
-          taskId={taskId}
-          projectId={task?.projectId}
-          projectOptions={projectOptions}
-          onCreateProject={() => setIsCreatingProject(true)}
-          updateTask={updateTask}
-          disabled={readOnly}
-        />
-        <NewProjectModal
-          isOpen={isCreatingProject}
-          onClose={() => setIsCreatingProject(false)}
-          onCreated={(id) => updateTask({ id: taskId, projectId: id })}
-        />
-      </FieldsSection>
-    </div>
-  );
-}
-
-function TaskModelRow({
-  taskId,
-  disabled,
-}: {
-  taskId: Id<"sessions">;
-  disabled: boolean;
-}) {
-  const binding = useTaskChatBinding(taskId);
-  return (
-    <div className={FIELD_ROW_CLASS}>
-      <ModelSelectWithTraits
-        value={binding.model}
-        options={binding.modelOptions}
-        onValueChange={binding.setModel}
-        accounts={binding.accounts}
-        accountId={binding.providerAccountId ?? null}
-        onAccountChange={(next) =>
-          void binding.switchProviderAccount(
-            binding.resolveAccountId(next) ?? null,
-          )
-        }
-        traits={binding.displayTraits}
-        onTraitsChange={binding.onTraitsChange}
-        disabled={disabled || binding.isSwitchingAccount}
-        className={`px-0 ${FIELD_TEXT_CLASS}`}
-      />
+      {task?.computerId === undefined ? (
+        <FieldsSection title="Project">
+          <ProjectSelectField
+            taskId={taskId}
+            projectId={task?.projectId}
+            projectOptions={projectOptions}
+            onCreateProject={() => setIsCreatingProject(true)}
+            updateTask={updateTask}
+            disabled={readOnly}
+          />
+          <NewProjectModal
+            isOpen={isCreatingProject}
+            onClose={() => setIsCreatingProject(false)}
+            onCreated={(id) => updateTask({ id: taskId, projectId: id })}
+          />
+        </FieldsSection>
+      ) : null}
     </div>
   );
 }

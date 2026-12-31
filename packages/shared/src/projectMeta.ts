@@ -38,7 +38,7 @@ export interface SearchableProject {
   _creationTime: number;
 }
 
-export function searchProjects<T extends SearchableProject>(
+function searchProjects<T extends SearchableProject>(
   projects: readonly T[],
   q: string,
 ): T[] {
@@ -83,22 +83,14 @@ export function toggleHiddenProjectPhase<C extends string>(
 
 export type ProjectFilterKey = "phases" | "sortField" | "sortDir";
 
-export function sameHiddenPhases<C extends string>(
-  a: readonly C[],
-  b: readonly C[],
-): boolean {
-  return a.length === b.length && a.every((phase) => b.includes(phase));
-}
-
 export function projectFilterChips<C extends string>(
   filters: Omit<ProjectListFilters, "hiddenPhases"> & {
     hiddenPhases: readonly C[];
   },
   allPhases: readonly C[],
-  defaultHidden: readonly C[] = [],
 ): Array<{ key: ProjectFilterKey; label: string }> {
   const chips: Array<{ key: ProjectFilterKey; label: string }> = [];
-  if (!sameHiddenPhases(filters.hiddenPhases, defaultHidden)) {
+  if (filters.hiddenPhases.length > 0) {
     const visible = allPhases.filter(
       (phase) => !filters.hiddenPhases.includes(phase),
     ).length;

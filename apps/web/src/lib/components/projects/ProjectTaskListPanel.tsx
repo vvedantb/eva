@@ -22,7 +22,7 @@ import {
   ListEnter,
   useFirstPaintGate,
 } from "@vvedantb/ui";
-import { IconChevronRight } from "@tabler/icons-react";
+import { IconChevronRight } from "@vvedantb/ui/icons";
 import type { RepoAppMarkRepo } from "@/lib/components/RepoLogo";
 import { ProjectTaskRow } from "./_components/ProjectTaskRow";
 import { ProjectTaskPrRow } from "./_components/ProjectTaskPrRow";

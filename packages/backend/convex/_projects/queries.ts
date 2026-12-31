@@ -1,8 +1,8 @@
-import { boardColumn, type BoardColumn } from "@eva/shared/taskMeta";
+import { boardColumn, reviewAskFor, type BoardColumn } from "@eva/shared/taskMeta";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { findLivePullRequestOnBranch } from "../_pullRequests/store";
-import { authQuery, hasRepoAccess } from "../functions";
+import { authQuery, hasRepoAccess, scopedListQuery } from "../functions";
 import { internalQuery } from "../_generated/server";
 import { filterUnarchived } from "../numId";
 import {
@@ -20,17 +20,15 @@ import { resolveProjectBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { unreadLookupForList } from "../chatReads";
 import { awaitingAnswerEntityIdsForRepo } from "../_chat/turnProjection";
 import { projectRunning, projectStatus } from "@eva/shared/projectStatus";
-import { listProjectTasks, projectDisplayFacts } from "./scheduler";
+import { displayTasks, listProjectTasks, projectDisplayFacts } from "./scheduler";
 import type { WorkSession } from "../_sessions/record";
+import { projectChatReview } from "../_sessions/review";
+import { projectStageValidator } from "../_validators/enums";
+import { workReviewValidator } from "../_validators/tableFields";
 import {
-  chatSeedSettings,
   liveOwnedSessionStatuses,
   projectSandboxStatus,
-  type OwnerEntity,
 } from "../_sessions/ownedSession";
-import { findWorkChat } from "../_sessions/ownerState";
-import { aiModelValidator, normalizeAIModel } from "../validators";
-import { projectMaxOpusTasks, projectTaskModel } from "./modelBudget";
 
 function projectsForRepo(
   db: GenericDatabaseReader<DataModel>,
@@ -73,16 +71,16 @@ async function toProjectListItems(
   );
 }
 
-export const list = authQuery({
+export const list = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(projectListItemValidator),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    if (!(await ctx.canAccessRepo(args.repoId))) return [];
     return toProjectListItems(ctx.db, ctx.userId, args.repoId, false);
   },
 });
 
-export const listAwakeProjectOwners = authQuery({
+export const listAwakeProjectOwners = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(
     v.object({
@@ -91,7 +89,7 @@ export const listAwakeProjectOwners = authQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    if (!(await ctx.canAccessRepo(args.repoId))) return [];
     const sessionStatuses = await liveOwnedSessionStatuses(
       ctx.db,
       [args.repoId],
@@ -111,11 +109,11 @@ export const listAwakeProjectOwners = authQuery({
   },
 });
 
-export const listArchived = authQuery({
+export const listArchived = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(projectListItemValidator),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    if (!(await ctx.canAccessRepo(args.repoId))) return [];
     return toProjectListItems(ctx.db, ctx.userId, args.repoId, true);
   },
 });
@@ -127,34 +125,38 @@ const displayStatusCountsValidator = v.object({
   archived: v.number(),
 });
 
-export const listStatusesForRepo = authQuery({
+export const listStatusesForRepo = scopedListQuery({
   args: { repoId: v.id("githubRepos"), archived: v.optional(v.boolean()) },
   returns: v.array(
     v.object({
       projectId: v.id("projects"),
-      stage: v.union(
-        v.literal("done"),
-        v.literal("in_progress"),
-        v.literal("todo"),
-      ),
+      stage: projectStageValidator,
       counts: displayStatusCountsValidator,
       needsYouCount: v.number(),
       running: v.boolean(),
+      review: v.optional(workReviewValidator),
+      asksYou: v.boolean(),
     }),
   ),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    if (!(await ctx.canAccessRepo(args.repoId))) return [];
     const projects = await projectsForRepo(ctx.db, args.repoId, args.archived);
     return await Promise.all(
       projects.map(async (project) => {
-        const { facts, coordinatorTurnOpen } = await projectDisplayFacts(ctx.db, project);
-        const status = projectStatus(facts, project.completedAt);
+        const { facts, review, coordinatorTurnOpen } = await projectDisplayFacts(ctx.db, project);
+        const status = projectStatus(
+          facts,
+          { completedAt: project.completedAt, waitsOnPerson: review !== undefined },
+          project.doneTaskCount,
+        );
         return {
           projectId: project._id,
           stage: status.stage,
           counts: status.counts,
           needsYouCount: status.needsYou.length,
           running: projectRunning(coordinatorTurnOpen),
+          ...(review !== undefined ? { review } : {}),
+          asksYou: reviewAskFor(review, ctx.userId) !== undefined,
         };
       }),
     );
@@ -174,34 +176,14 @@ export const get = authQuery({
   },
 });
 
-/**
- * The project's model budget as its fields show it: Eva's model (her chat's,
- * or the model her chat will start on), the default task model and the Opus
- * cap, each with its default applied. Null without access.
- */
-export const getModelBudget = authQuery({
+/** True while a mentioned person owes a reply in the project's own chat. */
+export const waitsOnPerson = authQuery({
   args: { id: v.id("projects") },
-  returns: v.union(
-    v.object({
-      coordinatorModel: aiModelValidator,
-      taskModel: aiModelValidator,
-      maxOpusTasks: v.number(),
-    }),
-    v.null(),
-  ),
+  returns: v.boolean(),
   handler: async (ctx, args) => {
     const project = await ctx.db.get(args.id);
-    if (!project) return null;
-    if (!(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) return null;
-    const entity: OwnerEntity = { kind: "project", project };
-    const eva = await findWorkChat(ctx.db, entity);
-    const coordinatorModel =
-      eva?.chat.lastModel ?? (await chatSeedSettings(ctx.db, entity)).model;
-    return {
-      coordinatorModel: normalizeAIModel(coordinatorModel),
-      taskModel: projectTaskModel(project),
-      maxOpusTasks: projectMaxOpusTasks(project),
-    };
+    if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) return false;
+    return (await projectChatReview(ctx, args.id)) !== undefined;
   },
 });
 
@@ -223,15 +205,14 @@ export const getByNumId = authQuery({
   },
 });
 
-export const getTaskCount = authQuery({
+export const getTaskCount = scopedListQuery({
   args: { projectId: v.id("projects") },
   returns: v.number(),
   handler: async (ctx, args) => {
     const project = await ctx.db.get(args.projectId);
-    if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
-      return 0;
-    const sessions = await listProjectTasks(ctx.db, args.projectId);
-    return sessions.length;
+    if (!project || !(await ctx.canAccessRepo(project.repoId))) return 0;
+    const sessions = await displayTasks(ctx.db, project);
+    return sessions.length + (project.doneTaskCount ?? 0);
   },
 });
 
@@ -294,45 +275,40 @@ export const getProjectPrCreationData = internalQuery({
   },
 });
 
-function computeTaskProgress(sessions: readonly WorkSession[]) {
+function computeTaskProgress(sessions: readonly Pick<WorkSession, "workStatus" | "review">[], completed = 0) {
   const count = (column: BoardColumn) =>
     sessions.filter((session) => boardColumn(session) === column).length;
   return {
-    total: sessions.length,
+    total: sessions.length + completed,
     todo: count("todo"),
     in_progress: count("in_progress"),
     in_review: count("in_review"),
-    done: count("done"),
+    done: count("done") + completed,
   };
 }
 
-export const getTaskProgress = authQuery({
+export const getTaskProgress = scopedListQuery({
   args: { projectId: v.id("projects") },
   returns: taskProgressValidator,
   handler: async (ctx, args) => {
     const project = await ctx.db.get(args.projectId);
-    if (
-      !project ||
-      !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))
-    ) {
-      return computeTaskProgress([]);
-    }
-    return computeTaskProgress(await listProjectTasks(ctx.db, args.projectId));
+    if (!project || !(await ctx.canAccessRepo(project.repoId))) return computeTaskProgress([]);
+    return computeTaskProgress(await displayTasks(ctx.db, project), project.doneTaskCount);
   },
 });
 
-export const listTaskProgress = authQuery({
+export const listTaskProgress = scopedListQuery({
   args: { repoId: v.id("githubRepos"), archived: v.optional(v.boolean()) },
   returns: v.array(
     v.object({ projectId: v.id("projects"), ...taskProgressFields }),
   ),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    if (!(await ctx.canAccessRepo(args.repoId))) return [];
     const projects = await projectsForRepo(ctx.db, args.repoId, args.archived);
     return await Promise.all(
       projects.map(async (project) => {
-        const sessions = await listProjectTasks(ctx.db, project._id);
-        return { projectId: project._id, ...computeTaskProgress(sessions) };
+        const sessions = await displayTasks(ctx.db, project);
+        return { projectId: project._id, ...computeTaskProgress(sessions, project.doneTaskCount) };
       }),
     );
   },

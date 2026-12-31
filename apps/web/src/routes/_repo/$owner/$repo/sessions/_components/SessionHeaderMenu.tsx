@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useLocation, useNavigate } from "@tanstack/react-router";
-import type { Doc, Id } from "@eva/backend";
+import { useNavigate } from "@tanstack/react-router";
+import type { Doc } from "@eva/backend";
 import {
   Button,
   DropdownMenu,
@@ -8,78 +8,67 @@ import {
   DropdownMenuTrigger,
   useRequestConfirm,
 } from "@vvedantb/ui";
-import { IconDots } from "@tabler/icons-react";
+import { IconDots } from "@vvedantb/ui/icons";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { sessionHrefForRow } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import {
   SessionMenuItems,
-  useIsRegeneratingTitle,
 } from "@/lib/components/sidebar/SessionMenuItems";
 import {
-  SessionDialogs,
+  MarkDoneDialog,
   type SessionMarkDoneTarget,
-  type SessionRenameTarget,
-} from "@/lib/components/sidebar/SessionDialogs";
+} from "@/lib/components/sidebar/MarkDoneDialog";
+import { useRenamePopover } from "@/lib/components/rename/RenamePopover";
+import { SessionRenamePopover } from "@/lib/components/rename/SessionRenamePopover";
 import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
-import { useRecapChat } from "@/lib/components/chat/useRecapChat";
 import { useGroupIntoProjectDialog } from "@/lib/components/sidebar/GroupIntoProjectDialog";
 import { useSessionWorkMenu } from "./useSessionWorkMenu";
 
 interface SessionHeaderMenuProps {
   session: Doc<"sessions">;
   isExecuting: boolean;
-  chatId: Id<"sessionChats">;
-  canRecap: boolean;
   onOpenReviewModal?: () => void;
 }
 
 export function SessionHeaderMenu({
   session,
   isExecuting,
-  chatId,
-  canRecap,
   onOpenReviewModal,
 }: SessionHeaderMenuProps) {
-  const recapChat = useRecapChat(chatId);
   const { repo, basePath } = useRepo();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   const { request: requestConfirm } = useRequestConfirm();
   const { markDone, reopen } = useMarkSessionDone();
-  const isRegeneratingTitle = useIsRegeneratingTitle(session);
-  const [renameTarget, setRenameTarget] = useState<SessionRenameTarget | null>(
-    null,
-  );
-  const [renameValue, setRenameValue] = useState("");
+  const rename = useRenamePopover();
   const [markDoneTarget, setMarkDoneTarget] =
     useState<SessionMarkDoneTarget | null>(null);
   const isArchived = session.archive !== undefined;
   const pathSegment = entityPathSegment(session);
   const groupDialog = useGroupIntoProjectDialog(session);
-  const work = useSessionWorkMenu(session._id);
+  const workItems = useSessionWorkMenu(session._id);
 
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button size="icon-sm" variant="secondary" aria-label="More">
-            <IconDots size={14} />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {work.items}
+        <SessionRenamePopover session={session} rename={rename} align="end">
+          <DropdownMenuTrigger asChild>
+            <Button size="icon-sm" variant="secondary" aria-label="More">
+              <IconDots size={14} />
+            </Button>
+          </DropdownMenuTrigger>
+        </SessionRenamePopover>
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={rename.onMenuCloseAutoFocus}
+        >
+          {workItems}
           <SessionMenuItems
             variant="dropdown"
             session={{ ...session, isExecuting }}
             href={sessionHrefForRow(repo, session)}
-            isRegeneratingTitle={isRegeneratingTitle}
-            onRecapRequest={canRecap ? recapChat : undefined}
-            onRenameRequest={() => {
-              setRenameTarget({ session });
-              setRenameValue(session.title);
-            }}
+            onRenameRequest={rename.request}
             onForkNavigate={(segment) => {
               void navigate({
                 to: toInternalRepoHref(`${basePath}/sessions/${segment}`),
@@ -95,7 +84,7 @@ export function SessionHeaderMenu({
                     requestConfirm(
                       () => setMarkDoneTarget(target),
                       () => {
-                        void markDone(target, pathname);
+                        void markDone(target);
                       },
                     );
                   }
@@ -109,15 +98,9 @@ export function SessionHeaderMenu({
         </DropdownMenuContent>
       </DropdownMenu>
       {groupDialog.dialog}
-      {work.dialog}
-      <SessionDialogs
-        pathname={pathname}
-        renameTarget={renameTarget}
-        renameValue={renameValue}
-        onRenameValueChange={setRenameValue}
-        onCloseRename={() => setRenameTarget(null)}
-        markDoneTarget={markDoneTarget}
-        onCloseMarkDone={() => setMarkDoneTarget(null)}
+      <MarkDoneDialog
+        target={markDoneTarget}
+        onClose={() => setMarkDoneTarget(null)}
       />
     </>
   );

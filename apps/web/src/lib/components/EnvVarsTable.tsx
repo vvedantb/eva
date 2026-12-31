@@ -9,7 +9,7 @@ import {
   Spinner,
   Textarea,
 } from "@vvedantb/ui";
-import { IconClipboard, IconPlus } from "@tabler/icons-react";
+import { IconClipboard, IconPlus } from "@vvedantb/ui/icons";
 import { groupEnvVars } from "@eva/shared/envVars";
 import { EnvVarProviderSlots } from "@/lib/components/EnvVarProviderSlots";
 import { EnvVarRows } from "@/lib/components/EnvVarRows";
@@ -237,7 +237,7 @@ export function EnvVarsTable({
       <Dialog
         open={showBulkPaste}
         onOpenChange={(open) => {
-          if (!open) {
+          if (!open && !bulkSaving) {
             setShowBulkPaste(false);
             setBulkText("");
           }
@@ -272,6 +272,7 @@ export function EnvVarsTable({
             <Button
               variant="outline"
               size="sm"
+              disabled={bulkSaving}
               onClick={() => {
                 setShowBulkPaste(false);
                 setBulkText("");

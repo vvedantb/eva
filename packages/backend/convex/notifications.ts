@@ -3,10 +3,12 @@ import {
   internalQuery,
   internalMutation,
 } from "./_generated/server";
+import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v, type Infer } from "convex/values";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { entityHref, projectEvaPath, projectTaskPath, repoBasePath } from "@eva/shared";
 import { asWorkSession } from "./_sessions/record";
+import { shareWork } from "./_sessions/personal";
 import { syncReviewsOf, withdrawAsks } from "./_sessions/review";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
@@ -23,7 +25,7 @@ import {
   notificationEmailFor,
   notificationPushes,
   resolveNotificationPrefs,
-  waitsForReply,
+  outlastsReading,
   type RoutableNotification,
 } from "@eva/shared/notificationRouting";
 
@@ -32,6 +34,7 @@ const DIGEST_NOTIFICATION_LIMIT = 50;
 const CONTEXT_LABEL_TYPES: ReadonlySet<string> = new Set([
   "mention",
   "routed_question",
+  "decision",
   "thread_reply",
   "thread_answer",
 ]);
@@ -156,6 +159,7 @@ export async function createNotification(
       contextLabel = session.title;
     }
   }
+  if (type === "mention") await shareWork(ctx, session, project);
   const chatTarget = session?._id ?? project?._id;
   const notificationId = await ctx.db.insert("notifications", {
     userId: params.userId,
@@ -259,27 +263,6 @@ export async function remindNotification(
   if (notificationEmail(routable) === "instant") {
     await scheduleInstantEmail(ctx, notification.userId, EMAIL_SEND_DELAY_MS);
   }
-}
-
-/**
- * Fans one notification out to `userIds`, skipping the actor and anyone in
- * `alreadyNotified` (e.g. reached by a higher-signal mention). Returns the
- * running set of notified ids so callers can chain their own dedup set.
- */
-export async function notifyUsers(
-  ctx: MutationCtx,
-  userIds: Iterable<Id<"users">>,
-  notification: Omit<Parameters<typeof createNotification>[1], "userId">,
-  opts: { actorId?: Id<"users">; alreadyNotified?: Set<string> } = {},
-): Promise<Set<string>> {
-  const notified = opts.alreadyNotified ?? new Set<string>();
-  for (const userId of userIds) {
-    if (opts.actorId && userId === opts.actorId) continue;
-    if (notified.has(userId)) continue;
-    await createNotification(ctx, { ...notification, userId });
-    notified.add(userId);
-  }
-  return notified;
 }
 
 export function truncateNotificationText(content: string): string | null {
@@ -401,45 +384,36 @@ export async function ownedNotifications(
  * filter, so a run of archived rows shortens it rather than paging past them.
  */
 export const list = authQuery({
-  args: {
-    history: v.optional(v.boolean()),
-  },
+  args: {},
   returns: v.array(notificationValidator),
-  handler: async (ctx, args) => {
+  handler: async (ctx) => {
     const recent = await ctx.db
       .query("notifications")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
       .order("desc")
       .take(100);
-    return args.history === true
-      ? recent
-      : recent.filter((n) => n.archivedAt === undefined);
+    return recent.filter((n) => n.archivedAt === undefined);
   },
 });
 
-/**
- * Returns the number of unread notifications for the current user (capped at
- * 100). Archived rows are excluded — archiving marks a notification read, so
- * they should never sit behind the inbox badge.
- */
-export const countUnread = authQuery({
-  args: {},
-  returns: v.number(),
-  handler: async (ctx) => {
-    const unread = await ctx.db
+/** The current user's mentions, newest first, a page at a time, archived ones included. */
+export const listMentions = authQuery({
+  args: { paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(notificationValidator),
+  handler: async (ctx, args) =>
+    ctx.db
       .query("notifications")
-      .withIndex("by_user_and_read", (q) =>
-        q.eq("userId", ctx.userId).eq("read", false),
+      .withIndex("by_user_and_type", (q) =>
+        q.eq("userId", ctx.userId).eq("type", "mention"),
       )
-      .take(100);
-    return unread.filter((n) => n.archivedAt === undefined).length;
-  },
+      .order("desc")
+      .paginate(args.paginationOpts),
 });
 
 /**
- * Marks a single notification as read (its toast was opened). A mention stays
- * unread: it waits until the person posts where they were mentioned, or
- * presses Done (`waitsForReply`).
+ * Marks a single notification as read (its toast was opened). An ask stays
+ * unread: it waits until the person answers the asker or dismisses it
+ * (`outlastsReading`).
  */
 export const markAsRead = authMutation({
   args: { id: v.id("notifications") },
@@ -448,7 +422,7 @@ export const markAsRead = authMutation({
     const notification = await ctx.db.get(args.id);
     if (!notification || notification.userId !== ctx.userId)
       throw new Error("Not found");
-    if (!notification.read && !waitsForReply(notification)) {
+    if (!notification.read && !outlastsReading(notification)) {
       await ctx.db.patch(args.id, { read: true });
     }
     return null;
@@ -476,9 +450,8 @@ export const archiveMany = authMutation({
 });
 
 /**
- * Puts archived notifications back in the inbox. Read state is left as it is —
- * archiving marked them read, and undoing the archive should not resurface
- * them as unread.
+ * Undoes `archiveMany`: the notifications go back in the inbox, unread, and an
+ * ask among them waits on its person again. Only unread ones can be dismissed.
  */
 export const unarchiveMany = authMutation({
   args: { ids: v.array(v.id("notifications")) },
@@ -487,8 +460,9 @@ export const unarchiveMany = authMutation({
     const owned = await ownedNotifications(ctx, ctx.userId, args.ids);
     for (const n of owned) {
       if (n.archivedAt === undefined) continue;
-      await ctx.db.patch(n._id, { archivedAt: undefined });
+      await ctx.db.patch(n._id, { archivedAt: undefined, read: false });
     }
+    await syncReviewsOf(ctx, owned);
     return null;
   },
 });

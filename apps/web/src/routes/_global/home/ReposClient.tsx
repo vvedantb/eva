@@ -23,11 +23,7 @@ import {
   skipConfirmTitle,
   useRequestConfirm,
 } from "@vvedantb/ui";
-import {
-  IconDots,
-  IconEye,
-  IconPlus,
-} from "@tabler/icons-react";
+import { IconDots, IconEye, IconPlus } from "@vvedantb/ui/icons";
 import { WelcomeBanner } from "./_components/WelcomeBanner";
 import { EmptyOnboarding } from "./_components/EmptyOnboarding";
 import { RepoGroup } from "./_components/RepoGroup";
@@ -165,7 +161,7 @@ export function ReposClient() {
                       disabled={syncing}
                       onClick={() => {
                         setSyncConfirmOpen(false);
-                        handleSync();
+                        void handleSync();
                       }}
                     >
                       <RefreshSpinIcon busy={syncing} />

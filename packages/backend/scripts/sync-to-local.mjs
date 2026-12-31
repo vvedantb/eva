@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { loadSandboxEnv, resolveSandboxEnv } from "./sandbox-env.mjs";
@@ -10,6 +11,10 @@ const APPS = {
   backend: ".",
 };
 const DROPPED_COMPONENTS = ["workflow"];
+const IMPORT_TRIES = 3;
+const IMPORT_PAUSE_MS = 15_000;
+const SCHEMA_CHANGE_LIMIT_MS = 10 * 60_000;
+const DAEMON_CHANGES_SCHEMA = /still backfilling indexes|schema changed/i;
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const rootDir = join(scriptDir, "..");
@@ -253,6 +258,7 @@ function runConvex(args, options) {
     input,
     unset = [],
     allowFailure = false,
+    onError,
   } = options;
 
   let printable = ["convex", ...args].join(" ");
@@ -277,7 +283,7 @@ function runConvex(args, options) {
       stdio: [
         input === undefined ? "inherit" : "pipe",
         capture ? "pipe" : "inherit",
-        "inherit",
+        onError === undefined ? "inherit" : "pipe",
       ],
       input,
       shell: isWindows,
@@ -288,7 +294,12 @@ function runConvex(args, options) {
   if (result.error) {
     fail(`[${label}] could not start npx: ${result.error.message}`);
   }
+  if (onError !== undefined) process.stderr.write(result.stderr);
   if (result.status !== 0) {
+    if (onError !== undefined) {
+      onError(result.stderr);
+      return null;
+    }
     if (allowFailure) {
       return null;
     }
@@ -642,32 +653,35 @@ for (const python of ["python3", "python"]) {
 if (!emptied) {
   fail("python3 or python is required to build the empty snapshot.");
 }
-function importReplacingAll(zip, label) {
+async function importReplacingAll(zip, label) {
   const args = ["import", ...targetFlags, "--replace-all", "--yes", zip];
-  for (let attempt = 1; attempt < 3; attempt++) {
-    if (
-      runConvex(args, {
-        label,
-        secrets: [target.adminKey],
-        allowFailure: true,
-      }) !== null
-    ) {
-      return;
-    }
+  const waitUntil = Date.now() + SCHEMA_CHANGE_LIMIT_MS;
+  let failures = 0;
+  for (;;) {
+    let daemonPushes = false;
+    const done = runConvex(args, {
+      label,
+      secrets: [target.adminKey],
+      onError: (output) => {
+        daemonPushes = DAEMON_CHANGES_SCHEMA.test(output);
+      },
+    });
+    if (done !== null) return;
+    if (!daemonPushes || Date.now() > waitUntil) failures += 1;
+    if (failures === IMPORT_TRIES) fail(`[${label}] failed; aborting.`);
     console.log(
-      `\n[${label}] failed; retrying in 15s (attempt ${attempt + 1} of 3)`,
+      `\n[${label}] ${daemonPushes ? "waits for the backend's own push" : "failed"}; next try in ${IMPORT_PAUSE_MS / 1000}s`,
     );
-    spawnSync("sleep", ["15"]);
+    await pause(IMPORT_PAUSE_MS);
   }
-  runConvex(args, { label: `${label} (last try)`, secrets: [target.adminKey] });
 }
 
-importReplacingAll(emptyZip, `empty ${target.name}`);
+await importReplacingAll(emptyZip, `empty ${target.name}`);
 rmSync(emptyZip, { force: true });
 
 installComponents();
 
-importReplacingAll(zipPath, `import into ${target.name}`);
+await importReplacingAll(zipPath, `import into ${target.name}`);
 
 for (const component of componentZips) {
   const args = [

@@ -1,10 +1,15 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api, type Doc, type Id, type SandboxOwner } from "@eva/backend";
-import { cn } from "@vvedantb/ui";
-import { DESKTOP_PORT, EDITOR_PORT, previewWakeUrl } from "@eva/shared";
+import { cn, useMediaQuery } from "@vvedantb/ui";
+import {
+  DESKTOP_PORT,
+  EDITOR_PORT,
+  isAgentBrowsingActive,
+  previewWakeUrl,
+} from "@eva/shared";
 import { slugifyAppTabName } from "@eva/shared/appTabSlug";
 import { isSandboxVmTab } from "@/lib/search-params";
 import { SandboxPresenceBeacon } from "./SandboxPresenceBeacon";
@@ -14,6 +19,7 @@ import { CustomTabPanel } from "./CustomTabPanel";
 import { WebPreviewPanel } from "@/routes/_repo/$owner/$repo/sessions/WebPreviewPanel";
 import { EditorPanel } from "@/routes/_repo/$owner/$repo/sessions/EditorPanel";
 import { DesktopPanel } from "@/routes/_repo/$owner/$repo/sessions/DesktopPanel";
+import { AgentBrowserWindow } from "./AgentBrowserWindow";
 import { LazyPrPanel, LazyTerminalPanel } from "./lazySandboxPanes";
 import { SandboxPaneBoundary } from "./SandboxPaneBoundary";
 import { PreviewPaneTabs } from "@/routes/_repo/$owner/$repo/sessions/_components/PreviewPaneTabs";
@@ -27,6 +33,7 @@ import type { PreviewAnnotationTarget } from "./annotationSend";
 import {
   useIsHiddenSandboxTab,
 } from "@/lib/hooks/simpleViewHidden";
+import { useFloatingAgentBrowser } from "@/lib/hooks/useFloatingAgentBrowser";
 import { useUserEngaged } from "@/lib/hooks/useUserEngaged";
 
 interface SandboxPaneSlotsProps {
@@ -53,6 +60,7 @@ interface SandboxPaneSlotsProps {
   presenceEnabled?: boolean;
   onScreen?: boolean;
   autoWakeEligible?: boolean;
+  onShowBrowserTab: (() => void) | undefined;
 }
 
 export type SandboxViewState = FunctionReturnType<
@@ -108,11 +116,25 @@ export function SandboxPaneSlots({
   presenceEnabled = true,
   onScreen = true,
   autoWakeEligible,
+  onShowBrowserTab,
 }: SandboxPaneSlotsProps) {
   const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const wake = { onStartSandbox, isSandboxStarting };
   const isHiddenTab = useIsHiddenSandboxTab();
   const resolvedTab = isHiddenTab(activeTab) ? "preview" : activeTab;
+  const floatingBrowserEnabled = useFloatingAgentBrowser();
+  const isDesktop = useMediaQuery("(min-width: 768px)");
+  const [closedBrowsingAt, setClosedBrowsingAt] = useState<number>();
+  const desktopTabActive =
+    resolvedTab === "browser" || resolvedTab === "computer";
+  const browserFloats =
+    floatingBrowserEnabled &&
+    isDesktop &&
+    onShowBrowserTab !== undefined &&
+    isActive &&
+    isAgentBrowsingActive(agentBrowsingAt) &&
+    closedBrowsingAt !== agentBrowsingAt &&
+    !(presenceEnabled && desktopTabActive);
   const entityId = sandboxOwnerParentId(owner);
   const currentUserId = useQuery(api.auth.me);
   const idlePause = useQuery(api.sandboxIdlePause.getSandboxIdlePauseSettings);
@@ -315,8 +337,8 @@ export function SandboxPaneSlots({
         </SandboxPaneBoundary>
       </KeepAlivePane>
       <KeepAlivePane
-        active={resolvedTab === "browser" || resolvedTab === "computer"}
-        discard={!onScreen}
+        active={desktopTabActive}
+        discard={!onScreen || browserFloats}
         className="h-full"
       >
         <SandboxPaneBoundary
@@ -335,6 +357,17 @@ export function SandboxPaneSlots({
           />
         </SandboxPaneBoundary>
       </KeepAlivePane>
+      {onShowBrowserTab ? (
+        <AgentBrowserWindow
+          open={browserFloats}
+          cacheKey={cacheKey}
+          sandboxId={sandboxId}
+          repoId={repoId}
+          agentBrowsingAt={agentBrowsingAt}
+          onOpenTab={onShowBrowserTab}
+          onClose={() => setClosedBrowsingAt(agentBrowsingAt)}
+        />
+      ) : null}
       <KeepAlivePane active={resolvedTab === "review"} className="h-full">
         <SandboxPaneBoundary label="Review">
           <LazyPrPanel

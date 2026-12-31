@@ -5,11 +5,12 @@ import { internal } from "../_generated/api";
 import {
   guarded,
   mcpGetContext,
-  mcpSessionModelArg,
+  mcpStartSessionModelArg,
   type McpCredentials,
 } from "./toolShared";
 import { defineTool, type EvaTool } from "./registry";
 import { ASK_KIND_RULE, REPORT_KIND_RULE } from "../_sessions/sessionPrompt";
+import { PROJECT_SUMMARY_FORMAT } from "../_sessions/coordinatorRules";
 import { projectCallerOf, type ProjectCaller } from "./projectScope";
 
 export const projectSessionRefArgs = {
@@ -87,13 +88,35 @@ export function projectTools(
   tools.push(
     defineTool({
       name: "update_project_summary",
-      description: `Replace this project's summary document (the ledger people read) with new markdown. Coordinator only. Pass the whole text, not a diff. Use these sections: Goal, Launched, In progress, Next, Decisions, Risks. Do not write session counts: the project shows live counts above the summary.`,
+      description: `Update what people read on this project's Details tab. Coordinator only. Pass everything each time, not a diff. headline, now and upNext fill the ledger, a timeline that also lists the tasks, logged decisions and the estimate. markdown replaces the summary document below it. Do not write session counts: the project shows live counts.
+The summary document:
+${PROJECT_SUMMARY_FORMAT}`,
       mutating: true,
       alwaysLoad: true,
       input: {
-        markdown: z.string().describe("The full summary as markdown."),
+        headline: z
+          .string()
+          .min(1)
+          .max(120)
+          .describe(
+            'One plain sentence on where the project stands, e.g. "Both pilots are under way; nothing is ready to try yet."',
+          ),
+        now: z
+          .string()
+          .min(1)
+          .max(1200)
+          .describe(
+            "At most 3 short markdown paragraphs: what is happening, what the person will see next, and anything they can still change.",
+          ),
+        upNext: z
+          .array(z.string().min(1).max(160))
+          .max(6)
+          .describe("The next pieces of work after the open tasks, in order. Empty when nothing is left."),
+        markdown: z
+          .string()
+          .describe("The full summary document as markdown."),
       },
-      handler: async ({ markdown }) =>
+      handler: async ({ headline, now, upNext, markdown }) =>
         guarded(async () => {
           if (caller.role !== "coordinator") {
             return toolErrorResult("Only the project coordinator keeps the summary.");
@@ -101,9 +124,44 @@ export function projectTools(
           const { userId } = await mcpGetContext(ctx, clerkUserId);
           const docId = await ctx.runMutation(
             internal.mcp.projectQueries.updateProjectSummary,
-            { projectId: caller.projectId, userId, markdown },
+            { projectId: caller.projectId, userId, headline, now, upNext, markdown },
           );
           return toolJsonResult({ docId, status: "updated" });
+        }),
+    }),
+  );
+
+  tools.push(
+    defineTool({
+      name: "update_project_estimate",
+      description: `Forecast when this whole project will be finished. Coordinator only. People see it as the bar on the project's Details page, and each change shows in the timeline with your reason. Count elapsed time from now, including review and merge waits, not agent working time. Give an honest range: wide when the work is unclear. Call it once the work is planned, and again only when the finish moves.`,
+      mutating: true,
+      input: {
+        minHoursLeft: z.number().min(0).describe("Hours from now to the earliest likely finish."),
+        maxHoursLeft: z.number().positive().describe("Hours from now to the latest likely finish."),
+        reason: z
+          .string()
+          .min(1)
+          .max(200)
+          .describe(
+            'One short sentence: what the range rests on, or what moved it, e.g. "Two more areas need a migration."',
+          ),
+      },
+      handler: async ({ minHoursLeft, maxHoursLeft, reason }) =>
+        guarded(async () => {
+          if (caller.role !== "coordinator") {
+            return toolErrorResult("Only the project coordinator estimates the project.");
+          }
+          const { userId } = await mcpGetContext(ctx, clerkUserId);
+          const window = await ctx.runMutation(
+            internal.mcp.projectQueries.updateProjectEstimate,
+            { projectId: caller.projectId, userId, minHoursLeft, maxHoursLeft, reason },
+          );
+          return toolJsonResult({
+            earliestFinish: new Date(window.earliestAt).toISOString(),
+            latestFinish: new Date(window.latestAt).toISOString(),
+            status: "updated",
+          });
         }),
     }),
   );
@@ -119,7 +177,7 @@ export function projectTools(
           .string()
           .min(1)
           .describe("What went wrong and what the retry should do differently."),
-        model: mcpSessionModelArg,
+        model: mcpStartSessionModelArg,
       },
       handler: async ({ note, model, ...ref }) =>
         guarded(async () => {
@@ -145,7 +203,7 @@ export function projectTools(
       name: "start_session",
       description: `Start one session that was handed to you, or a scheduled session now (coordinator only). It runs on its own, with its own branch and PR. Use it for an item no open session covers; to add an item to an open session instead, use merge_session_into.`,
       mutating: true,
-      input: { ...projectSessionRefArgs, model: mcpSessionModelArg },
+      input: { ...projectSessionRefArgs, model: mcpStartSessionModelArg },
       handler: async ({ model, ...ref }) =>
         guarded(async () => {
           if (caller.role !== "coordinator") {

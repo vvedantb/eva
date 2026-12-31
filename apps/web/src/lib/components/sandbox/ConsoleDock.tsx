@@ -1,10 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { cn, rubberband } from "@vvedantb/ui";
-import {
-  IconChevronDown,
-  IconChevronUp,
-  IconTerminal2,
-} from "@tabler/icons-react";
+import { IconChevronDown, IconChevronUp, IconTerminal2 } from "@vvedantb/ui/icons";
 import type { ConsoleDockApi } from "./useConsoleDock";
 
 const DEFAULT_PREVIEW_PCT = 60;
@@ -41,6 +37,8 @@ export function ConsoleDock({
   const previewRef = useRef<HTMLDivElement>(null);
   const rawPctRef = useRef(DEFAULT_PREVIEW_PCT);
   const { expanded, previewPct, toggle, setPreviewPct } = controller;
+  const [opened, setOpened] = useState(expanded);
+  if (expanded && !opened) setOpened(true);
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -123,7 +121,7 @@ export function ConsoleDock({
           dragging && "pointer-events-none",
         )}
       >
-        {renderConsole(expanded && !dragging)}
+        {opened ? renderConsole(expanded && !dragging) : null}
       </div>
     </div>
   );

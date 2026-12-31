@@ -1,9 +1,13 @@
 import { v } from "convex/values";
 import { authQuery, authMutation, hasRepoAccess } from "./functions";
 import { appTabFields } from "./validators";
+import { literalUnion } from "./_validators/enums";
+import { APP_TAB_ICON_NAMES } from "@eva/shared/appTabIcons";
 import { RESERVED_APP_TAB_SLUGS, slugifyAppTabName } from "@eva/shared/appTabSlug";
 import type { Doc, Id } from "./_generated/dataModel";
 import { SMALL_SET_LIMIT } from "./_shared/readLimits";
+
+const appTabIconValidator = literalUnion(APP_TAB_ICON_NAMES);
 
 const appTabValidator = v.object({
   _id: v.id("appTabs"),
@@ -52,7 +56,7 @@ export const create = authMutation({
   args: {
     repoId: v.id("githubRepos"),
     name: v.string(),
-    icon: v.string(),
+    icon: appTabIconValidator,
     port: v.number(),
     enabled: v.boolean(),
   },
@@ -79,12 +83,13 @@ export const create = authMutation({
   },
 });
 
+/** Changes only the fields it is given, so two edits of one tab cannot undo each other. */
 export const update = authMutation({
   args: {
     id: v.id("appTabs"),
-    name: v.string(),
-    icon: v.string(),
-    port: v.number(),
+    name: v.optional(v.string()),
+    icon: v.optional(appTabIconValidator),
+    port: v.optional(v.number()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -92,15 +97,17 @@ export const update = authMutation({
     if (!tab) throw new Error("Tab not found");
     if (!(await hasRepoAccess(ctx.db, tab.repoId, ctx.userId)))
       throw new Error("Not authorized");
-    const existing = await ctx.db
-      .query("appTabs")
-      .withIndex("by_repo", (q) => q.eq("repoId", tab.repoId))
-      .take(SMALL_SET_LIMIT);
-    assertUniqueAppTabSlug(args.name, existing, args.id);
+    if (args.name !== undefined) {
+      const existing = await ctx.db
+        .query("appTabs")
+        .withIndex("by_repo", (q) => q.eq("repoId", tab.repoId))
+        .take(SMALL_SET_LIMIT);
+      assertUniqueAppTabSlug(args.name, existing, args.id);
+    }
     await ctx.db.patch(args.id, {
-      name: args.name.trim(),
-      icon: args.icon,
-      port: args.port,
+      ...(args.name !== undefined ? { name: args.name.trim() } : {}),
+      ...(args.icon !== undefined ? { icon: args.icon } : {}),
+      ...(args.port !== undefined ? { port: args.port } : {}),
     });
     return null;
   },

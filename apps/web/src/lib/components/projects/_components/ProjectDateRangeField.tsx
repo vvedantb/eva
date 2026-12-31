@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { Popover, PopoverTrigger, PopoverContent } from "@vvedantb/ui";
-import { IconCalendarEvent } from "@tabler/icons-react";
+import { IconCalendarEvent } from "@vvedantb/ui/icons";
 import dayjs from "@eva/shared/dates";
 import {
   FIELD_ROW_CLASS,

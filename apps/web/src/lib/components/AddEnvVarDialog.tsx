@@ -59,7 +59,12 @@ export function AddEnvVarDialog({
   };
 
   return (
-    <Dialog open={target !== null} onOpenChange={(open) => !open && close()}>
+    <Dialog
+      open={target !== null}
+      onOpenChange={(open) => {
+        if (!open && !saving) close();
+      }}
+    >
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>
@@ -92,7 +97,12 @@ export function AddEnvVarDialog({
           />
         </div>
         <DialogFooter>
-          <Button variant="ghost" size="sm" onClick={close}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={close}
+            disabled={saving}
+          >
             Cancel
           </Button>
           <Button

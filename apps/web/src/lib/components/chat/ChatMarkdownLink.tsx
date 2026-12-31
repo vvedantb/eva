@@ -21,10 +21,10 @@ import {
 import {
   IconCircleCheck,
   IconCircleDot,
-  IconCircleOff,
+  IconBan,
   IconMessageCircle,
-  type Icon as TablerIcon,
-} from "@tabler/icons-react";
+  type Icon as IconComponent,
+} from "@vvedantb/ui/icons";
 import { statusMeta } from "@/lib/components/reviews/_components/prOverviewMeta";
 import { PrDiffStat } from "@/lib/components/reviews/_components/prReviewParts";
 import {
@@ -39,6 +39,7 @@ import {
   useProjectTaskLinkClick,
   useTaskTabLinkClick,
 } from "@/lib/components/chat/ChatTaskLinkContext";
+import { pullRequestCardView } from "@/lib/components/chat/pullRequestCardView";
 import { MentionContentPreview } from "@/lib/components/mentions/MentionContentPreview";
 
 export function ChatMarkdownLink(props: ComponentProps<typeof MarkdownLink>) {
@@ -213,18 +214,42 @@ function PullRequestCardBody({ link }: { link: GithubItemLink }) {
       getCard({ owner: link.owner, name: link.name, prNumber: link.number }),
     staleTime: 60_000,
   });
+  const stored = useConvexQuery(api.pullRequests.getStoredCard, {
+    owner: link.owner,
+    name: link.name,
+    prNumber: link.number,
+  });
+  const view = pullRequestCardView(stored, card);
   const ref = `${link.owner}/${link.name} #${link.number}`;
-  if (card.isPending || card.isError || card.data === null) {
+  if (view.kind !== "stored" && view.kind !== "github") {
     return (
       <GithubCardFallback
         reference={ref}
-        state={card}
+        state={{
+          isPending: view.kind === "loading",
+          isError: view.kind === "failed",
+        }}
         noun="pull request"
       />
     );
   }
-  const data = card.data;
-  const status = statusMeta(data.status, data.draft);
+  const status = statusMeta(view.card.status, view.card.draft);
+  if (view.kind === "stored") {
+    return (
+      <LinkPreviewCard
+        pill={githubPill(status)}
+        reference={ref}
+        updatedAt={null}
+        title={view.card.title}
+        author={null}
+      >
+        <span className="flex h-5 items-center">
+          {view.waitingForGithub ? <Spinner className="size-3.5" /> : null}
+        </span>
+      </LinkPreviewCard>
+    );
+  }
+  const data = view.card;
   return (
     <LinkPreviewCard
       pill={githubPill(status)}
@@ -278,7 +303,7 @@ function IssueCardBody({ link }: { link: GithubItemLink }) {
 
 const ISSUE_STATUS: Record<
   "open" | "completed" | "not_planned",
-  { label: string; className: string; icon: TablerIcon }
+  { label: string; className: string; icon: IconComponent }
 > = {
   open: {
     label: "Open",
@@ -293,14 +318,14 @@ const ISSUE_STATUS: Record<
   not_planned: {
     label: "Not planned",
     className: "bg-surface-secondary/60 text-muted-foreground",
-    icon: IconCircleOff,
+    icon: IconBan,
   },
 };
 
 function githubPill(status: {
   label: string;
   className: string;
-  icon: TablerIcon;
+  icon: IconComponent;
 }) {
   const StatusIcon = status.icon;
   return {

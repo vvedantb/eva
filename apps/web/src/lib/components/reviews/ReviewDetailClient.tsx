@@ -90,7 +90,10 @@ export function ReviewDetailClient({
     );
 
   return (
-    <PendingReviewCommentsProvider onOpenDiffsTab={() => goToTab("diffs")}>
+    <PendingReviewCommentsProvider
+      key={`${repoId}:${prNumber}`}
+      onOpenDiffsTab={() => goToTab("diffs")}
+    >
       <ReviewTabsPanel
         repoId={repoId}
         prUrl={prUrl}
@@ -99,7 +102,6 @@ export function ReviewDetailClient({
         onTabChange={goToTab}
         placeholder={placeholder}
         initialRow={row.data}
-        key={prNumber}
       />
     </PendingReviewCommentsProvider>
   );

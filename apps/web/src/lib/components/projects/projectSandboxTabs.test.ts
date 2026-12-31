@@ -148,12 +148,6 @@ describe("projectTaskTabsTransition", () => {
       expected: { kind: "store", tabs: [2] },
     },
     {
-      fix: "#1991 close on Eva keeps Eva",
-      state: eva({ tabs: [1, 2] }),
-      action: { type: "close", numId: 2 },
-      expected: { kind: "store", tabs: [1] },
-    },
-    {
       fix: "select of the shown chat does nothing",
       state: eva({ tabs: [1], selected: 1 }),
       action: { type: "select", numId: 1 },

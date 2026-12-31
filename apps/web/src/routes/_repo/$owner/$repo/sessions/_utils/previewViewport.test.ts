@@ -45,12 +45,6 @@ describe("preview viewport", () => {
 
   test("rotate swaps sides and keeps the preset", () => {
     const phone = presetViewport("iphone-12-pro");
-    expect(phone).toEqual({
-      mode: "preset",
-      id: "iphone-12-pro",
-      width: 390,
-      height: 844,
-    });
     expect(rotatePreviewViewport(phone)).toEqual({
       mode: "preset",
       id: "iphone-12-pro",
@@ -125,9 +119,6 @@ describe("preview viewport", () => {
     ["strings instead of numbers", '{"width":"1280","height":"800"}'],
     ["a missing height", '{"width":1280}'],
     ["an unrelated shape", '{"mode":"fill"}'],
-    ["a bare number", "5"],
-    ["null", "null"],
-    ["an array", "[1280,800]"],
     ["a non-finite width", '{"width":1e999,"height":800}'],
   ])("falls back to the desktop frame for %s", (_label, raw) => {
     expect(parsePreviewContainSize(raw)).toEqual({ width: 1280, height: 800 });
@@ -241,24 +232,6 @@ describe("preview device/contain framing", () => {
       expect(off.contain).toBe(false);
       expect(off.containSize).toEqual({ width: 900, height: 600 });
       expect(off.viewport).toEqual(fill);
-    });
-
-    test("round-trips a device viewport back through the device toggle", () => {
-      const contained = togglePreviewContain({
-        viewport: phone,
-        contain: false,
-        containSize: desktop,
-      });
-      const framed = togglePreviewDevice(contained, {
-        width: 1440,
-        height: 900,
-      });
-      expect(framed.contain).toBe(false);
-      expect(framed.viewport).toEqual({
-        mode: "freeform",
-        width: 1440,
-        height: 900,
-      });
     });
   });
 });

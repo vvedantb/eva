@@ -61,7 +61,7 @@ async function fixture(workStatus: "in_progress" | "draft" = "in_progress") {
 }
 
 test("a short name reaches the teammate as an urgent mention that opens the chat", async () => {
-  const { notify, sent, matthew, kezia, sessionId } = await fixture();
+  const { notify, sent, zuzanna, matthew, kezia, sessionId } = await fixture();
   expect(await notify(["Matt", "@Kezia"])).toEqual({
     ok: true,
     notified: ["Matthew Wright", "Kezia Badhan"],
@@ -73,6 +73,7 @@ test("a short name reaches the teammate as an urgent mention that opens the chat
     urgency: "high",
     read: false,
     chatTarget: sessionId,
+    askedBy: zuzanna,
     href: "/acme/web/sessions/580",
     title: "Zuzanna Moody asks via Eva: review the rate fix",
   });

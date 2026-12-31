@@ -1,6 +1,8 @@
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
-import { reviewAskFor } from "@eva/shared/taskMeta";
+import type { DatabaseReader, MutationCtx } from "../_generated/server";
+import { syncBoardCounts } from "../_agentTasks/boardCounts";
+import { isAsk } from "@eva/shared/notificationRouting";
+import { reviewAskFor, reviewFromAsks } from "@eva/shared/taskMeta";
 
 type Review = NonNullable<Doc<"sessions">["review"]>;
 
@@ -11,8 +13,8 @@ export function asksPerson(session: Pick<Doc<"sessions">, "review">, userId: Id<
 
 const OPEN_ASKS_LIMIT = 200;
 
-/** Unread mentions in a chat, oldest first. A mention stays unread until the person posts there or presses Done. */
-export async function unreadMentions(ctx: MutationCtx, chatTarget: string): Promise<Doc<"notifications">[]> {
+/** Unread mentions in a chat, oldest first. An ask stays unread until its person answers the asker or dismisses it. */
+export async function unreadMentions(ctx: { db: DatabaseReader }, chatTarget: string): Promise<Doc<"notifications">[]> {
   return await ctx.db
     .query("notifications")
     .withIndex("by_chat_target_type_read", (q) =>
@@ -21,22 +23,38 @@ export async function unreadMentions(ctx: MutationCtx, chatTarget: string): Prom
     .take(OPEN_ASKS_LIMIT);
 }
 
-function isOpenAsk(mention: Doc<"notifications">): boolean {
-  return mention.urgency === "high" && mention.archivedAt === undefined;
+export function isOpenAsk(mention: Doc<"notifications">): boolean {
+  return isAsk(mention) && mention.archivedAt === undefined;
 }
 
 function reviewOf(asks: readonly Doc<"notifications">[]): Review | undefined {
-  const waitingOn: Review["waitingOn"] = [];
-  for (const ask of [...asks].sort((a, b) => a.createdAt - b.createdAt)) {
-    if (waitingOn.some((row) => row.userId === ask.userId)) continue;
-    waitingOn.push({
-      userId: ask.userId,
-      askedAt: ask.createdAt,
-      ...(ask.askedBy !== undefined ? { askedBy: ask.askedBy } : {}),
-    });
-  }
-  const first = waitingOn[0];
-  return first === undefined ? undefined : { askedAt: first.askedAt, waitingOn };
+  return reviewFromAsks(
+    asks.map(({ userId, createdAt, askedBy }) => ({
+      userId,
+      askedAt: createdAt,
+      ...(askedBy !== undefined ? { askedBy } : {}),
+    })),
+  );
+}
+
+/** Who owes a reply in the project's own chat. Worked out on read: projects are few and listed whole. */
+export async function projectChatReview(
+  ctx: { db: DatabaseReader },
+  projectId: Id<"projects">,
+): Promise<Review | undefined> {
+  return reviewOf((await unreadMentions(ctx, projectId)).filter(isOpenAsk));
+}
+
+async function closeAsks(ctx: MutationCtx, asks: readonly Doc<"notifications">[]): Promise<void> {
+  await Promise.all(asks.map((ask) => ctx.db.patch(ask._id, { read: true })));
+}
+
+/** A Done project waits on no one, like a Done session. */
+export async function closeProjectChatAsks(
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+): Promise<void> {
+  await closeAsks(ctx, (await unreadMentions(ctx, projectId)).filter(isOpenAsk));
 }
 
 function sameReview(a: Review | undefined, b: Review | undefined): boolean {
@@ -71,12 +89,12 @@ export async function syncSessionReview(
   if (!session) return;
   const asks = mentions.filter(isOpenAsk);
   const finished = session.workStatus === "done";
-  if (finished) {
-    await Promise.all(asks.map((ask) => ctx.db.patch(ask._id, { read: true })));
-  }
+  if (finished) await closeAsks(ctx, asks);
   const review = finished || session.workStatus === undefined ? undefined : reviewOf(asks);
   if (sameReview(session.review, review)) return;
   await ctx.db.patch(sessionId, { review });
+  await syncBoardCounts(ctx.db, session, { ...session, review });
+  if (session.projectActivityId) await ctx.db.patch(session.projectActivityId, { review });
 }
 
 /** `syncSessionReview` for every session the notifications point at. */

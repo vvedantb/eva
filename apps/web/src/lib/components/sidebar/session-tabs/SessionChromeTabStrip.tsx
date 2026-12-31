@@ -12,6 +12,7 @@ import {
 import { TAB_PREFERRED_WIDTH_REM } from "@/lib/components/sidebar/session-tabs/SessionChromeTab";
 import { SortableSessionTab } from "@/lib/components/sidebar/session-tabs/SortableSessionTab";
 import type { TabGroupColor } from "@/lib/components/sidebar/session-tabs/tabGroupColors";
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 type SessionListItem = FunctionReturnType<typeof api.sessions.list>[number];
 
@@ -22,23 +23,23 @@ export interface ChromeTabEntry {
 }
 
 interface SessionChromeTabStripProps {
+  repo: RepoWithLogo;
   baseUrl: string;
   groupColor: TabGroupColor;
   tabs: ChromeTabEntry[];
   visibleTabs: ChromeTabEntry[];
   onReorder: (orderedSessionIds: string[]) => void;
-  onRenameRequest: (session: SessionListItem) => void;
   onMarkDoneRequest: (session: SessionListItem) => void;
   onClose: (entry: ChromeTabEntry) => void;
 }
 
 export function SessionChromeTabStrip({
+  repo,
   baseUrl,
   groupColor,
   tabs,
   visibleTabs,
   onReorder,
-  onRenameRequest,
   onMarkDoneRequest,
   onClose,
 }: SessionChromeTabStripProps) {
@@ -85,6 +86,7 @@ export function SessionChromeTabStrip({
                 }}
               >
                 <SortableSessionTab
+                  repo={repo}
                   session={entry.session}
                   href={entry.href}
                   isSelected={entry.isSelected}
@@ -94,11 +96,10 @@ export function SessionChromeTabStrip({
                     !visibleTabs[index - 1]?.isSelected
                   }
                   groupColor={groupColor}
-                  onRenameRequest={() => onRenameRequest(entry.session)}
                   onMarkDoneRequest={() => onMarkDoneRequest(entry.session)}
                   onClose={() => onClose(entry)}
                   onForkNavigate={(segment) => {
-                    navigate({ to: `${baseUrl}/${segment}` });
+                    void navigate({ to: `${baseUrl}/${segment}` });
                   }}
                 />
               </m.div>

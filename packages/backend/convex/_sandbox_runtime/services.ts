@@ -131,7 +131,7 @@ export const toggleCodeServer = action({
     } else {
       console.log(`[code-server] Stopping code-server...`);
       try {
-        await execHandle(handle, "pkill -f code-server || true", 10);
+        await execHandle(handle, "pkill -f '[c]ode-server' || true", 10);
         console.log(`[code-server] Stopped`);
         return { success: true, message: "Stopped" };
       } catch (error) {

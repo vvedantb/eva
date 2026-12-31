@@ -1,6 +1,6 @@
 import { cn, Button, tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { IconAlertTriangle, IconX } from "@tabler/icons-react";
+import { IconAlertTriangle, IconX } from "@vvedantb/ui/icons";
 import {
   readinessHints,
   shouldNudge,

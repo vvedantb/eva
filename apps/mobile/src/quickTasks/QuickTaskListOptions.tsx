@@ -5,6 +5,8 @@ import {
   QUICK_TASK_TIME_RANGES,
   QUICK_TASK_TIME_RANGE_LABELS,
   BOARD_COLUMNS,
+  BOARD_SHOWS,
+  BOARD_SHOW_LABELS,
   BOARD_COLUMN_LABELS,
   clearedQuickTaskFilter,
   clearedQuickTaskFilters,
@@ -13,21 +15,22 @@ import {
   toggleQuickTaskStatus,
   type QuickTaskListFilters,
 } from "@eva/shared";
-import type { RailView } from "@eva/shared/railView";
 import {
   IconApps,
   IconClock,
   IconFileImport,
   IconFilter,
   IconSortDescending,
+  IconStack2,
   IconTag,
   IconUser,
   IconX,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { SessionsOptionsTrigger, SessionViewChoices, SessionViewRow } from "@/sessions/SessionListOptions";
+import { OptionsTrigger, WorkViewChoices, WorkViewRow } from "@/work/WorkListOptions";
+import type { WorkView } from "@/work/workViews";
 import { AppChoices, type App } from "@/ui/AppFilter";
 import { FilterChipsBar } from "@/ui/FilterChipsBar";
 import { repoName } from "@/ui/RepoPicker";
@@ -40,7 +43,7 @@ export function userLabel(user: User | undefined): string | undefined {
   return user?.fullName ?? user?.firstName;
 }
 
-type Page = "root" | "view" | "app" | "sort" | "user" | "statuses" | "tags" | "timeRange";
+type Page = "root" | "view" | "show" | "app" | "sort" | "user" | "statuses" | "tags" | "timeRange";
 
 export function QuickTaskOptionsButton({
   filters,
@@ -57,7 +60,7 @@ export function QuickTaskOptionsButton({
   allTags: string[];
   apps: { repos: App[]; selected: App | undefined; onChange: (value: string) => void } | undefined;
   onImport?: () => void;
-  onViewChange: (view: RailView) => void;
+  onViewChange: (view: WorkView) => void;
 }) {
   const scheme = useScheme();
   const [page, setPage] = useState<Page | null>(null);
@@ -76,8 +79,9 @@ export function QuickTaskOptionsButton({
 
   const appLabel = apps?.selected ? repoName(apps.selected) : "All apps";
   const titles: Record<Page, string> = {
-    root: "Sessions options",
+    root: "Board options",
     view: "View",
+    show: "Show",
     app: "App",
     sort: sortLabel,
     user: userFilterLabel,
@@ -92,7 +96,8 @@ export function QuickTaskOptionsButton({
       case "root":
         return (
           <>
-            <SessionViewRow view="board" onPress={() => setPage("view")} />
+            <WorkViewRow view="board" onPress={() => setPage("view")} />
+            <SubmenuRow icon={IconStack2} title="Show" detail={BOARD_SHOW_LABELS[filters.show]} onPress={() => setPage("show")} />
             {apps ? <SubmenuRow icon={IconApps} title="App" detail={appLabel} onPress={() => setPage("app")} /> : null}
             <MenuDivider />
             {onImport ? (
@@ -128,7 +133,7 @@ export function QuickTaskOptionsButton({
         );
       case "view":
         return (
-          <SessionViewChoices
+          <WorkViewChoices
             view="board"
             onPick={(view) => {
               setPage(null);
@@ -136,6 +141,10 @@ export function QuickTaskOptionsButton({
             }}
           />
         );
+      case "show":
+        return BOARD_SHOWS.map((show) => (
+          <SheetRow key={show} title={BOARD_SHOW_LABELS[show]} active={filters.show === show} onPress={() => pick({ show })} />
+        ));
       case "app":
         return apps ? (
           <AppChoices
@@ -218,7 +227,7 @@ export function QuickTaskOptionsButton({
 
   return (
     <>
-      <SessionsOptionsTrigger onPress={() => setPage("root")} />
+      <OptionsTrigger label="Board options" onPress={() => setPage("root")} />
       <MenuSheet
         open={page !== null}
         onOpenChange={(open) => {

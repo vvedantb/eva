@@ -12,7 +12,7 @@ import {
   motionEase,
   RelativeDateTime,
 } from "@vvedantb/ui";
-import { IconX } from "@tabler/icons-react";
+import { IconX } from "@vvedantb/ui/icons";
 import { AnimatePresence, m } from "motion/react";
 import { playNotificationBell } from "@/lib/utils/notificationBell";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
@@ -31,7 +31,7 @@ import {
 import {
   isAwaitingRouting,
   notificationToasts,
-  waitsForReply,
+  outlastsReading,
 } from "@eva/shared/notificationRouting";
 
 const TOAST_LIMIT = 4;
@@ -54,9 +54,6 @@ export function NotificationToastStream() {
     patchLoadedQuery(localStore, api.notifications.list, {}, (current) =>
       current.map((n) => (n._id === args.id ? { ...n, read: true } : n)),
     );
-    patchLoadedQuery(localStore, api.notifications.countUnread, {}, (count) =>
-      Math.max(0, count - 1),
-    );
   });
   const navigate = useNavigate();
   const seenNotificationIdsRef = useRef<Set<Id<"notifications">> | null>(null);
@@ -69,15 +66,15 @@ export function NotificationToastStream() {
   };
 
   const openNotification = (notification: Notification) => {
-    if (!notification.read && !waitsForReply(notification)) {
+    if (!notification.read && !outlastsReading(notification)) {
       markAsRead({ id: notification._id }).catch(() => undefined);
     }
     dismissToast(notification._id);
     if (notification.href && isInternalAppHref(notification.href)) {
-      navigate(hrefToNavigateOptions(notification.href));
+      void navigate(hrefToNavigateOptions(notification.href));
       return;
     }
-    navigate({ to: "/inbox" });
+    void navigate({ to: "/inbox" });
   };
 
   useEffect(() => {

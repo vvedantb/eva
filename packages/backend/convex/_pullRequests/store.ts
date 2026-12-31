@@ -1,6 +1,7 @@
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { Infer } from "convex/values";
 import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
+import { logPrEvent } from "../_agentTasks/taskEvents";
 import {
   combineRepoPrStates,
   isLivePrState,
@@ -107,6 +108,15 @@ export async function findPrimaryPullRequest(
   db: DatabaseReader,
   owner: PrOwnerRef,
 ): Promise<Doc<"pullRequests"> | null> {
+  if (owner.kind === "session") {
+    return await db
+      .query("pullRequests")
+      .withIndex("by_session_primary", q =>
+        q.eq("owner.sessionId", owner.sessionId).eq("primary", true),
+      )
+      .order("desc")
+      .first();
+  }
   const rows = await listOwnerPullRequests(db, owner);
   return rows.find((row) => row.primary) ?? null;
 }
@@ -238,7 +248,10 @@ export function allPullRequestsTerminal(
   return rows.length > 0 && rows.every((row) => !isLivePrState(row.state));
 }
 
-/** Writes an owner's PR summary (`prUrl`, `prState`, `prCount`) onto the session or project row. */
+/**
+ * Writes an owner's PR summary (`prUrl`, `prState`, `prCount`) onto the
+ * session or project row.
+ */
 export async function syncOwnerPrSummary(
   ctx: MutationCtx,
   owner: PrOwnerRef,
@@ -258,6 +271,9 @@ export async function syncOwnerPrSummary(
   }
   if (owner.kind === "session") {
     await ctx.db.patch(owner.sessionId, summary);
+    if ("projectActivityId" in doc && doc.projectActivityId && doc.prState !== summary.prState) {
+      await ctx.db.patch(doc.projectActivityId, { prState: summary.prState });
+    }
     await reconcileTaskCloseTimes(ctx, owner.sessionId);
   } else {
     await ctx.db.patch(owner.projectId, summary);
@@ -330,6 +346,9 @@ export async function recordPullRequest(
       createdAt: now,
       updatedAt: now,
     });
+    if (isLivePrState(args.state)) {
+      await logPrEvent(ctx, args.owner, prNumber, "opened");
+    }
     if (
       isLivePrState(args.state) &&
       (await activePrChat(ctx, args.owner)) !== null
@@ -354,7 +373,7 @@ export async function startPullRequestWatch(
 }
 
 export async function activePrChat(
-  ctx: MutationCtx,
+  ctx: { db: DatabaseReader },
   owner: PrOwner,
 ): Promise<{ kind: "session" | "project"; id: string; user: Doc<"users"> } | null> {
   if (owner.kind === "session") {
@@ -397,6 +416,12 @@ export async function setPullRequestState(
     ...(isLivePrState(patch.state) ? {} : { watch: undefined }),
     updatedAt: Date.now(),
   });
+  const wasLive = isLivePrState(row.state);
+  if (!isLivePrState(patch.state) && patch.state !== row.state) {
+    await logPrEvent(ctx, row.owner, row.prNumber, patch.state);
+  } else if (!wasLive && isLivePrState(patch.state)) {
+    await logPrEvent(ctx, row.owner, row.prNumber, "reopened");
+  }
   await syncRowOwnerPrSummary(ctx, row.owner);
 }
 

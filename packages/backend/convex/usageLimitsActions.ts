@@ -67,7 +67,7 @@ async function accountToken(
     (credential) => credential.key === PROVIDER_PRIMARY_AUTH_KEY[provider],
   );
   if (entry === undefined) return { kind: "missing" };
-  return { kind: "token", token: decryptValue(entry.value) };
+  return { kind: "token", token: await decryptValue(entry.value) };
 }
 
 async function teamToken(
@@ -78,7 +78,7 @@ async function teamToken(
 ): Promise<TokenLookup> {
   const envVars =
     tokenRepoId === undefined
-      ? decryptCredentialMap(
+      ? await decryptCredentialMap(
           await ctx.runQuery(internal.teamEnvVars.getAllInternal, { teamId }),
         )
       : await resolveAllEnvVars(ctx, tokenRepoId);

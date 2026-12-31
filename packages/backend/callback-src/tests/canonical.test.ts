@@ -6,7 +6,7 @@ import {
 } from "../parse/canonical.js";
 import { serializeFinalSteps } from "../parse/stepBudget.js";
 import { toolCallToStep } from "../parse/toolSteps.js";
-import type { ProgressStep } from "../types.js";
+import type { JsonObject, ProgressStep } from "../types.js";
 import { buildStreamingPayload } from "../runtime/heartbeats.js";
 import {
   callbackState as S,
@@ -357,17 +357,6 @@ test("a new assistant message inserts a paragraph break before its first text", 
   resetStateForTests();
 });
 
-test("no leading paragraph break when the streamed buffer is empty", () => {
-  resetStateForTests();
-  applyCanonicalEvents([
-    { kind: "mark_message_start" },
-    { kind: "mark_text_block_start" },
-    { kind: "stream_text_delta", text: "First line" },
-  ]);
-  expect(S.currentStreamedContent).toBe("First line");
-  resetStateForTests();
-});
-
 test("an existing newline boundary is not doubled into a paragraph break", () => {
   resetStateForTests();
   applyCanonicalEvents([{ kind: "append_text", text: "Line one\n" }]);
@@ -491,5 +480,33 @@ test("first runtime text distinguishes a delta from a block and resets on retry"
   applyCanonicalEvents([{ kind: "append_text", text: "three" }]);
   expect(S.firstRuntimeText?.name).toBe("agentFirstBlock");
   S.activeAttemptStartedAt = 0;
+  resetStateForTests();
+});
+
+test("a result without a step of its own leaves a parallel command running and unchanged", () => {
+  resetStateForTests();
+  const lines: JsonObject[] = [
+    {
+      type: "assistant",
+      message: {
+        content: [
+          { type: "tool_use", id: "bash", name: "Bash", input: { command: "sleep 900" } },
+          { type: "tool_use", id: "plan", name: "ExitPlanMode", input: { plan: "p" } },
+        ],
+      },
+    },
+    {
+      type: "user",
+      message: {
+        content: [{ type: "tool_result", tool_use_id: "plan", content: "approved" }],
+      },
+    },
+  ];
+  for (const line of lines) applyCanonicalEvents(parseToCanonical(line, "claude"));
+
+  expect(S.inFlightToolUses).toBe(1);
+  expect(S.accumulatedSteps.map((step) => [step.type, step.status, step.output])).toEqual([
+    ["bash", "active", undefined],
+  ]);
   resetStateForTests();
 });

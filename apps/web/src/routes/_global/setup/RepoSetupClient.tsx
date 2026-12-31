@@ -2,7 +2,7 @@ import { pendingRoots, repoAdditionKey, updateAddition } from "./repoAdditions";
 import { useEffect, useReducer, useState, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
-import { api, GITHUB_AUTH_REQUIRED } from "@eva/backend";
+import { api, isGitHubAuthRequiredError } from "@eva/backend";
 import { Container } from "@/lib/components/ui/Container";
 import { Button, Spinner, toast, userFacingErrorMessage } from "@vvedantb/ui";
 import { RepoSetupList } from "./_components/RepoSetupList";
@@ -58,8 +58,7 @@ export function RepoSetupClient({
         setLoading(false);
       })
       .catch((err) => {
-        const message = err instanceof Error ? err.message : "";
-        if (message.includes(GITHUB_AUTH_REQUIRED)) {
+        if (isGitHubAuthRequiredError(err)) {
           setNeedsGitHubAuth(true);
         } else {
           setError(
@@ -135,14 +134,14 @@ export function RepoSetupClient({
       );
       return;
     }
-    navigate({ to: "/home" });
+    void navigate({ to: "/home" });
   };
 
   /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change, no-effect/no-derived-state */
   useEffect(() => {
     if (!loading && repos.length > 0 && autoSync && !syncedRef.current) {
       syncedRef.current = true;
-      handleAddAll();
+      void handleAddAll();
     }
   }, [loading, repos, autoSync]);
   /* eslint-enable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change, no-effect/no-derived-state */

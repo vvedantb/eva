@@ -1,3 +1,7 @@
+import {
+  CONTEXT_COMPACTED_LABEL,
+  compactionTokenChange,
+} from "@eva/shared/contextCompaction";
 import { callbackState as S } from "../runtime/state.js";
 import { mergeClaudeRateLimitEvent } from "../runtime/usageLimits.js";
 import type { CanonicalEvent, JsonObject, JsonValue } from "../types.js";
@@ -6,6 +10,13 @@ import { isJsonObject, log, trimmedString } from "../utils.js";
 const loggedUnknownKinds = new Set<string>();
 
 const knownBackgroundTaskIds = new Set<string>();
+
+function readCompactionChange(metadata: JsonValue): string | undefined {
+  if (!isJsonObject(metadata)) return undefined;
+  const { pre_tokens: before, post_tokens: after } = metadata;
+  if (typeof before !== "number" || typeof after !== "number") return undefined;
+  return compactionTokenChange(before, after);
+}
 
 function readStringArray(value: JsonValue): string[] {
   if (!Array.isArray(value)) return [];
@@ -277,7 +288,7 @@ export function parseClaudeSdkTaxonomy(event: JsonObject): CanonicalEvent[] {
   completeActiveStatusStep();
 
   if (subtype === "compact_boundary") {
-    return pushNoticeStep("Context compacted");
+    return pushNoticeStep(CONTEXT_COMPACTED_LABEL, readCompactionChange(event.compact_metadata));
   }
 
   if (subtype === "files_persisted") {

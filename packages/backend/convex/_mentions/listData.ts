@@ -1,7 +1,8 @@
+import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
 import { v } from "convex/values";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { authQuery, hasRepoAccess } from "../functions";
+import { authQuery, hasRepoAccess, isPrivateToSomeoneElse } from "../functions";
 import { archivedProjectIds, filterLiveTasks } from "../numId";
 import { listRepoSessionsByArchive } from "../_sessions/archive";
 import { isProjectSession, isStandaloneWork } from "../_sessions/record";
@@ -12,6 +13,7 @@ import {
   gatherAccessibleRepos,
   repoDisplayLabel,
 } from "../_githubRepos/helpers";
+import { resolveLogoUrl } from "../_githubRepos/logo";
 import { OPEN_TASK_STATUSES } from "../_validators/enums";
 import type { TaskStatus } from "@eva/shared/taskMeta";
 import { getUserDisplayName } from "@eva/shared/taskDetail";
@@ -176,6 +178,7 @@ function isListedSession(session: Doc<"sessions">): boolean {
 async function repoMentionItems(
   db: QueryCtx["db"],
   repoId: Id<"githubRepos">,
+  viewerId: Id<"users">,
   cap: number,
 ): Promise<DataMentionItem[]> {
   const [docs, sessions, projects, archivedProjects, ...taskArrays] =
@@ -187,7 +190,7 @@ async function repoMentionItems(
         )
         .order("desc")
         .take(cap),
-      listRepoSessionsByArchive(db, repoId, false, cap),
+      listRepoSessionsByArchive(db, repoId, viewerId, false, cap),
       db
         .query("projects")
         .withIndex("by_repo_and_archived", (q) =>
@@ -216,7 +219,9 @@ async function repoMentionItems(
   return [
     ...docs.map(docItem),
     ...sessions.map(sessionItem),
-    ...projects.map(projectItem),
+    ...projects
+      .filter((project) => !isSomeoneElsesPersonal(project, viewerId))
+      .map(projectItem),
     ...filterLiveTasks(taskArrays.flat(), archivedProjects).map(projectSessionItem),
   ];
 }
@@ -224,6 +229,7 @@ async function repoMentionItems(
 async function searchRepoItems(
   db: QueryCtx["db"],
   repoId: Id<"githubRepos">,
+  viewerId: Id<"users">,
   text: string,
 ): Promise<DataMentionItem[]> {
   const [docs, sessions, projects] = await Promise.all([
@@ -255,9 +261,15 @@ async function searchRepoItems(
       .filter((doc) => doc.deletedAt === undefined)
       .slice(0, SEARCH_PER_KIND)
       .map(docItem),
-    ...sessions.filter(isListedSession).slice(0, SEARCH_PER_KIND).map(sessionItem),
+    ...sessions
+      .filter((session) => isListedSession(session) && !isSomeoneElsesPersonal(session, viewerId))
+      .slice(0, SEARCH_PER_KIND)
+      .map(sessionItem),
     ...projects
-      .filter((project) => project.archivedAt === undefined)
+      .filter(
+        (project) =>
+          project.archivedAt === undefined && !isSomeoneElsesPersonal(project, viewerId),
+      )
       .slice(0, SEARCH_PER_KIND)
       .map(projectItem),
     ...liveTasks.slice(0, SEARCH_PER_KIND).map(projectSessionItem),
@@ -269,7 +281,7 @@ export const listData = authQuery({
   returns: v.array(dataMentionItemValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    return await homeRepoMentionItems(ctx.db, args.repoId);
+    return await homeRepoMentionItems(ctx.db, args.repoId, ctx.userId);
   },
 });
 
@@ -277,8 +289,9 @@ export const listData = authQuery({
 export async function homeRepoMentionItems(
   db: QueryCtx["db"],
   repoId: Id<"githubRepos">,
+  viewerId: Id<"users">,
 ): Promise<DataMentionItem[]> {
-  const items = await repoMentionItems(db, repoId, HOME_REPO_CAP);
+  const items = await repoMentionItems(db, repoId, viewerId, HOME_REPO_CAP);
   return items.sort((a, b) => a.label.localeCompare(b.label));
 }
 
@@ -305,8 +318,8 @@ export const searchOtherRepos = authQuery({
           repoLabel.toLowerCase().includes(needle) ||
           repo.name.toLowerCase().includes(needle);
         const items = namesRepo
-          ? await repoMentionItems(ctx.db, repo._id, SEARCH_PER_KIND)
-          : await searchRepoItems(ctx.db, repo._id, text);
+          ? await repoMentionItems(ctx.db, repo._id, ctx.userId, SEARCH_PER_KIND)
+          : await searchRepoItems(ctx.db, repo._id, ctx.userId, text);
         return items.map((item) => ({ ...item, repoLabel }));
       }),
     );
@@ -322,8 +335,29 @@ export const searchOtherRepos = authQuery({
  */
 export const getEntity = authQuery({
   args: { id: v.string() },
-  returns: v.union(entityValidator, v.null()),
-  handler: (ctx, args) => readableEntity(ctx.db, args.id, ctx.userId),
+  returns: v.union(
+    v.object({
+      ...entityValidator.fields,
+      app: v.object({
+        name: v.string(),
+        logoUrl: v.union(v.string(), v.null()),
+      }),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const entity = await readableEntity(ctx.db, args.id, ctx.userId);
+    if (!entity) return null;
+    const repo = await ctx.db.get(entity.repoId);
+    if (!repo) return null;
+    return {
+      ...entity,
+      app: {
+        name: repoDisplayLabel(repo),
+        logoUrl: await resolveLogoUrl(ctx.storage, repo),
+      },
+    };
+  },
 });
 
 /** `getEntity` for `userId`; `inRepo` limits it to one repo's entities. */
@@ -470,7 +504,9 @@ export const getEntityByPath = authQuery({
       return null;
     }
     const row = await findByNumId(ctx.db, args.section, repo._id, args.numId);
-    return row ? { repoId: repo._id, entityId: row._id } : null;
+    if (!row) return null;
+    if (("computerId" in row || "aveThreadOf" in row) && isPrivateToSomeoneElse(row, ctx.userId)) return null;
+    return { repoId: repo._id, entityId: row._id };
   },
 });
 

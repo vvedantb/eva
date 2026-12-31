@@ -34,7 +34,7 @@ interface MarkdownEditorProps {
   className?: string;
   placeholder?: string;
   minHeight?: string;
-  onBlur?: (markdown: string) => void;
+  onBlur?: (markdown: string, edited: boolean) => void;
   onChange?: (markdown: string) => void;
 }
 
@@ -46,6 +46,7 @@ export const MarkdownEditor = forwardRef<
   ref,
 ) {
   const prevEditable = useRef(editable);
+  const editedFrom = useRef<string | null>(null);
 
   const editor = useEditor({
     extensions: EXTENSIONS,
@@ -65,7 +66,8 @@ export const MarkdownEditor = forwardRef<
       },
     },
     onBlur: ({ editor: e }) => {
-      onBlur?.(e.getMarkdown());
+      const markdown = e.getMarkdown();
+      onBlur?.(markdown, markdown !== editedFrom.current);
     },
     onUpdate: ({ editor: e }) => {
       onChange?.(e.getMarkdown());
@@ -81,6 +83,7 @@ export const MarkdownEditor = forwardRef<
     if (!editor) return;
     editor.setEditable(editable);
     if (!prevEditable.current && editable) {
+      editedFrom.current = editor.getMarkdown();
       editor.commands.focus("end");
     }
     prevEditable.current = editable;

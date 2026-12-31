@@ -1,10 +1,10 @@
 import { useQuery } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "@eva/backend";
-import { ownerLabel } from "@eva/shared";
 import {
   awakeSandboxesTitle,
   keptAwakeLine,
+  sandboxPlaceLine,
   turnOffLabel,
 } from "@eva/shared/sandboxAwake";
 import { Spinner, SettingsToggleRow, SettingsSection } from "@vvedantb/ui";
@@ -54,7 +54,7 @@ export function SandboxStatusClient() {
               }
               description={
                 <>
-                  {`${sandbox.repoLabel} · ${ownerLabel(sandbox.kind)} · `}
+                  {`${sandboxPlaceLine(sandbox)} · `}
                   <span data-pii>{keptAwakeLine(sandbox)}</span>
                 </>
               }

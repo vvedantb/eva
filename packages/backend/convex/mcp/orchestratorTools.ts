@@ -18,6 +18,7 @@ import {
   type RepoInfo,
 } from "./toolShared";
 import { defineTool, type EvaTool } from "./registry";
+import { withSelfDefault, type EntityRef } from "./entityRef";
 import { MCP_ENTITY_KINDS, projectCallerOf } from "./projectScope";
 
 const agentKindArg = z
@@ -106,7 +107,7 @@ export function fleetTools(
           .enum(["project"])
           .optional()
           .describe(
-            'In a project chat (its coordinator or one of its sessions): "project" returns every session of this project with its state, phase, repo, PR state, needs-you reason and open question. Read-only.',
+            'In a project chat (its coordinator or one of its sessions): "project" returns every session of this project with its path (for links), state, phase, repo, PR state and link, needs-you reason and open question. Read-only.',
           ),
       },
       handler: async ({ repoName, app, includeIdle, scope }) => {
@@ -137,6 +138,7 @@ export function fleetTools(
             userId,
             repoIds: repoScope.repos.map((repo) => repo.id),
             includeIdle,
+            seesPrivate: credentials.seesPrivate,
           },
         );
         const agents = sessions
@@ -155,11 +157,11 @@ export function fleetTools(
     defineTool({
       name: "get_agent_state",
       description:
-        'Inspect one agent in depth: status, whether a turn is in flight, what it is doing right now (live activity), the tail of its transcript, how many messages are queued behind it, its preview deployment, and every pull request it holds ("pullRequests", primary first). Long messages are truncated. For a project, "status" is its stage (todo, in_progress; done only once a person marked it Done), and the transcript is its sandbox chat.',
+        'Inspect one agent in depth: status, whether a turn is in flight, what it is doing right now ("currentActivity": the total step count and the newest steps, without their output), the tail of its transcript, how many messages are queued behind it, its preview deployment, and every pull request it holds ("pullRequests", primary first). Long messages are truncated. Name no agent and it reads the chat you are running in. For a project, "status" is its stage (todo, in_progress; done only once a person marked it Done), and the transcript is its sandbox chat.',
       mutating: false,
       input: {
-        kind: agentKindArg,
-        id: agentIdArg,
+        kind: agentKindArg.optional(),
+        id: agentIdArg.optional(),
         transcriptTail: z
           .number()
           .min(0)
@@ -169,11 +171,22 @@ export function fleetTools(
             "How many of the most recent user and assistant messages to return. Sandbox and status alerts are left out.",
           ),
       },
-      handler: async ({ kind, id, transcriptTail }) => {
+      handler: async ({ transcriptTail, ...ref }) => {
+        const own = withSelfDefault<EntityRef>({}, credentials);
+        const { kind, id } = withSelfDefault(ref, credentials);
+        if (kind === undefined || id === undefined) {
+          return toolErrorResult('Name the agent: pass "kind" and "id", as returned by list_agents.');
+        }
         await mcpGetContext(ctx, clerkUserId);
         const state = await ctx.runAction(
           internal.mcp.nodeActions.orchestratorGetAgentState,
-          { clerkUserId, kind, id, transcriptTail },
+          {
+            clerkUserId,
+            kind,
+            id,
+            chatId: id === own.id ? credentials.chatId : undefined,
+            transcriptTail,
+          },
         );
         return toolJsonResult({ agent: state });
       },
@@ -263,6 +276,12 @@ export function fleetTools(
           .describe(
             "Whether linked repos install dependencies on clone. Defaults to true.",
           ),
+        computer: z
+          .string()
+          .optional()
+          .describe(
+            "Name or id of one of the user's own computers, to run the chat there. Use it only when the owner of the computer asks. It is refused in a turn that a teammate, another agent or Eva started. The chat is private to the user and joins no project. Omit for the cloud.",
+          ),
         account: mcpAccountArg(
           "Omit to use your own account for the repo's default model.",
         ),
@@ -276,6 +295,7 @@ export function fleetTools(
         linkedRepos,
         group,
         installDependencies,
+        computer,
         account,
       }) => {
         const { userId } = await mcpGetContext(ctx, clerkUserId);
@@ -343,6 +363,21 @@ export function fleetTools(
           providerAccountId = resolved.providerAccountId;
         }
 
+        let computerId: string | undefined;
+        if (computer !== undefined) {
+          if (!credentials.seesPrivate) {
+            return toolErrorResult(
+              "Only the owner of a computer can have a chat started on it, with their own message to an agent that they started. Ask them to send that message here, or to pick the computer in the New dialog.",
+            );
+          }
+          const resolved = await ctx.runQuery(
+            internal.mcp.privateChats.findComputer,
+            { computer, userId, now: Date.now() },
+          );
+          if (!resolved.ok) return toolErrorResult(resolved.error);
+          computerId = resolved.computerId;
+        }
+
         const created = await ctx.runAction(
           internal.mcp.nodeActions.orchestratorCreateSession,
           {
@@ -356,6 +391,7 @@ export function fleetTools(
             repoGroupId,
             installDependencies,
             providerAccountId,
+            computerId,
             ...(credentials.entityKind === "session" && entityId
               ? { fromSessionId: entityId }
               : {}),
@@ -433,7 +469,7 @@ export function fleetTools(
           },
           z.string(),
         );
-        await ctx.runAction(internal.mcp.nodeActions.orchestratorSetWatch, {
+        await ctx.runAction(internal.mcp.nodeActions.watchCreatedWork, {
           clerkUserId,
           kind: "project",
           id: projectId,

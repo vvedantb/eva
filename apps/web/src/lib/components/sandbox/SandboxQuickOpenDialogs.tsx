@@ -13,9 +13,12 @@ import {
   Dialog,
   DialogContent,
 } from "@vvedantb/ui";
-import { IconFileCode, IconRefresh } from "@tabler/icons-react";
+import { IconFileCode, IconRefresh } from "@vvedantb/ui/icons";
 import { useShortcut, useShortcutBinding } from "@/lib/hotkeys/useShortcut";
-import type { SandboxFileListApi } from "./useSandboxFileList";
+import {
+  useLoadFileListWhileOpen,
+  type SandboxFileListApi,
+} from "./useSandboxFileList";
 import {
   rankSandboxFiles,
   sandboxFileDirectory,
@@ -91,6 +94,8 @@ export function SandboxQuickOpenDialogs({
     },
     { enabled: hotkeysEnabled },
   );
+
+  useLoadFileListWhileOpen(fileList, fileOpen);
 
   const loaded = fileList.state.kind === "loaded" ? fileList.state : null;
   const filePaths = loaded ? loaded.paths : EMPTY_PATHS;

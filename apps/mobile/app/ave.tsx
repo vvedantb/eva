@@ -1,7 +1,7 @@
 import { AVE_COPY } from "@eva/shared/ave";
 import { BUBBLE_CHAT_NAME, isSystemSentMessage, QUEUE_PANEL_LABEL, systemMessageLabel, systemMessageSender } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChevronDown, IconPlayerStop, IconPlus } from "@tabler/icons-react-native";
+import { IconChevronDown, IconPlus } from "@vvedantb/native-ui/icons";
 import {
   Conversation,
   ConversationDock,
@@ -25,7 +25,7 @@ import { AssistantMessage } from "@/chat/AssistantMessage";
 import { UserMessageText } from "@/chat/MentionChip";
 import { MessageDetails } from "@/chat/MessageDetails";
 import { SwipeDetailsProvider, SwipeDetailsRow } from "@/chat/SwipeDetailsRow";
-import { AveReply } from "@/chat/TeammateTurn";
+import { AveReply, markdownFillsRow } from "@/chat/TeammateTurn";
 import { TypingBubble } from "@/chat/TypingIndicator";
 import { chatTypers } from "@eva/shared/typingPresence";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
@@ -106,11 +106,8 @@ export default function AveScreen() {
               onChangeText={chat.setDraft}
               onSubmit={(prompt) => void chat.send(prompt).catch(() => undefined)}
               placeholder={AVE_COPY.placeholder}
-              toolbar={
-                chat.isExecuting ? (
-                  <PromptInputButton variant="destructive" icon={IconPlayerStop} label="Stop Manager Ave" onPress={chat.cancel} />
-                ) : null
-              }
+              status={chat.isExecuting && chat.draft.trim() === "" ? "streaming" : "ready"}
+              onStop={chat.cancel}
             />
           </View>
         </ConversationDock>
@@ -149,7 +146,7 @@ function AveRow({ message, live }: { message: AveMessage; live: boolean }) {
     >
       <Message from={message.role} className={isUser ? "gap-0.5" : "max-w-full gap-0.5"}>
         {isUser ? (
-          <MessageContent bubble="tint">
+          <MessageContent bubble="tint" className={markdownFillsRow(message.content) ? "w-full" : undefined}>
             <UserMessageText content={message.content} />
           </MessageContent>
         ) : live ? (

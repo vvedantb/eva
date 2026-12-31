@@ -15,7 +15,12 @@ import {
 import { prepareRuntimeDirectory } from "./gitCredentials";
 import { writeSandboxFile } from "./sandboxFiles";
 import { streamingHeartbeatHmacMessage } from "./callbackAuth";
-import { DAEMON_PID_LIVE_FN, entityDaemonPaths } from "./daemonPaths";
+import {
+  DAEMON_PID_LIVE_FN,
+  entityDaemonPaths,
+  runnerLockPath,
+  runnerPidPath,
+} from "./daemonPaths";
 import { CLAUDE_CODE_VERSION } from "./claudeCliVersion";
 import { CODEX_CLI_VERSION } from "./codexCliVersion";
 import type { SandboxHandle } from "../_sandbox/provider";
@@ -24,8 +29,9 @@ import {
   CODEX_CLI_INSTALL_DIR,
   EVA_ENV_SOURCE_CMD,
   RUNTIME_DIR,
-} from "../_sandbox/vercelEnvFile";
+} from "../_sandbox/evaEnvFile";
 import { CALLBACK_SCRIPT } from "./callbackScript";
+import { OPENCODE_VERSION } from "./agentTools";
 import { CALLBACK_SCRIPT_FINGERPRINT } from "./callbackScriptFingerprint";
 import { buildLinkedReposEnv, type LinkedRepoEnvRow } from "./linkedReposEnv";
 
@@ -52,7 +58,6 @@ const CODEX_FALLBACK_PACKAGE_ROOT = `${CODEX_FALLBACK_INSTALL_DIR}/lib/node_modu
 const OPENCODE_INSTALL_TIMEOUT_SECONDS = 300;
 const OPENCODE_FALLBACK_INSTALL_DIR = "/tmp/opencode-cli";
 const OPENCODE_FALLBACK_BIN_PATH = `${OPENCODE_FALLBACK_INSTALL_DIR}/bin/opencode`;
-const OPENCODE_FALLBACK_VERSION = "1.19.6";
 const EVA_TOOLING_PREP_TIMEOUT_SECONDS = 30;
 const CALLBACK_READY_POLL_ATTEMPTS = 240;
 const CALLBACK_READY_POLL_INTERVAL_MS = 250;
@@ -226,7 +231,7 @@ async function ensureOpencodeCliAvailable(
 ): Promise<void> {
   await execHandle(
     sandbox,
-    `if ! command -v opencode >/dev/null 2>&1 && [ ! -x ${quote([OPENCODE_FALLBACK_BIN_PATH])} ]; then npm install -g --prefix ${quote([OPENCODE_FALLBACK_INSTALL_DIR])} opencode-ai@${OPENCODE_FALLBACK_VERSION}; fi`,
+    `if ! command -v opencode >/dev/null 2>&1 && [ ! -x ${quote([OPENCODE_FALLBACK_BIN_PATH])} ]; then npm install -g --prefix ${quote([OPENCODE_FALLBACK_INSTALL_DIR])} opencode-ai@${OPENCODE_VERSION}; fi`,
     OPENCODE_INSTALL_TIMEOUT_SECONDS,
   );
 }
@@ -280,10 +285,6 @@ function ensureSharedPnpmStore(sandbox: SandboxHandle): Promise<void> {
       `mkdir -p ${home} && { grep -qs '^store-dir=' ${home}/.npmrc || echo 'store-dir=${storeDir}' >> ${home}/.npmrc; } && rm -rf ${home}/.local/share/pnpm`,
   );
   return execHandle(sandbox, `${perHome.join("; ")}; true`, 30).then(() => {});
-}
-
-function runnerFlockPath(entityIdField: string, entityId: string): string {
-  return `/tmp/eva-runner.${entityIdField}-${entityId}.lock`;
 }
 
 export async function uploadCallbackScriptBundle(
@@ -379,7 +380,11 @@ export async function launchScript(
     );
   }
 
-  await Promise.all([providerPrep, ...uploadTasks]);
+  await Promise.all([
+    providerPrep,
+    prepareRuntimeDirectory(sandbox),
+    ...uploadTasks,
+  ]);
 
   const resolvedCliVersion = await cliVersionPromise;
   const claudeCliVersion =
@@ -474,7 +479,7 @@ export async function launchScript(
   }
   envParts.push(`CALLBACK_SCRIPT_FP=${quote([CALLBACK_SCRIPT_FINGERPRINT])}`);
   const exportLines = envParts.map((part) => `export ${part}`);
-  const runnerLockPath = runnerFlockPath(entityIdField, entityId);
+  const lockPath = runnerLockPath(entityIdField, entityId);
   const runnerLaunchScript = [
     "#!/usr/bin/env bash",
     "set -euo pipefail",
@@ -483,15 +488,14 @@ export async function launchScript(
     ...exportLines,
     'rm -f "$0"',
     "if command -v flock >/dev/null 2>&1; then",
-    `  nohup flock -n -E 217 ${runnerLockPath} node /tmp/run-design.mjs >> /tmp/design.log 2>&1 &`,
+    `  nohup flock -n -E 217 ${lockPath} node /tmp/run-design.mjs >> /tmp/design.log 2>&1 &`,
     "else",
     "  nohup node /tmp/run-design.mjs >> /tmp/design.log 2>&1 &",
     "fi",
-    "echo $! > /tmp/run-design.pid",
+    `echo $! | tee ${runnerPidPath(entityIdField, entityId)} > /tmp/run-design.pid`,
     'echo -600 | sudo -n tee "/proc/$(cat /tmp/run-design.pid)/oom_score_adj" >/dev/null 2>&1 || true',
   ].join("\n");
   const launchPath = `${RUNTIME_DIR}/launch-${randomUUID()}.sh`;
-  await prepareRuntimeDirectory(sandbox);
   await writeSandboxFile(sandbox, launchPath, runnerLaunchScript);
   await execHandle(
     sandbox,
@@ -510,7 +514,7 @@ export async function launchScript(
     },
   );
   await waitForRunnerReady(sandbox, entityId, {
-    runnerLockPath,
+    lockPath,
     daemonPaths: entityDaemonPaths(entityIdField, entityId),
     expectedDaemonOptsSig: opts.extraEnvVars?.EVA_DAEMON_OPTS,
   });
@@ -523,7 +527,7 @@ async function waitForRunnerReady(
   sandbox: SandboxHandle,
   entityId: string,
   fence: {
-    runnerLockPath: string;
+    lockPath: string;
     daemonPaths: { pid: string; opts: string };
     expectedDaemonOptsSig: string | undefined;
   },
@@ -551,7 +555,7 @@ async function waitForRunnerReady(
       const lock = (
         await execHandle(
           sandbox,
-          `if ! command -v flock >/dev/null 2>&1; then echo nolock; elif flock -n ${quote([fence.runnerLockPath])} true 2>/dev/null; then echo free; else echo held; fi`,
+          `if ! command -v flock >/dev/null 2>&1; then echo nolock; elif flock -n ${quote([fence.lockPath])} true 2>/dev/null; then echo free; else echo held; fi`,
           5,
         )
       ).trim();

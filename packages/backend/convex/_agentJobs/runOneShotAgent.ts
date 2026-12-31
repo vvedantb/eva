@@ -32,6 +32,7 @@ type AgentJobAgent = Pick<
   | "fastMode"
   | "runId"
   | "providerAccountId"
+  | "readOnly"
 >;
 
 type RunOneShotAgentSpec = {

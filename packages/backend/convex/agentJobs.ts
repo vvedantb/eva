@@ -7,6 +7,7 @@ import { completionCallbackArgs, turnLeaseFenceArgs } from "./validators";
 import { toWorkflowId, workflow } from "./workflowManager";
 import { settleAgentTurnCompletion } from "./_chat/turnStore";
 import { clearStreamingActivity } from "./streaming";
+import { storeRunActivity } from "./_automations/helpers";
 import { resolveAutomationDoc } from "./_automations/systemAutomations";
 import {
   agentJobCompleteEvent,
@@ -28,6 +29,10 @@ async function jobLogTitle(
       return (await ctx.db.get(owner.id))?.title ?? "Document";
     case "evaluation":
       return "Evaluation Report";
+    case "prReview": {
+      const review = await ctx.db.get(owner.id);
+      return review ? `Review of ${review.prUrl}` : "PR review";
+    }
     case "automation": {
       const run = await ctx.db.get(owner.id);
       const automation = run ? await ctx.db.get(run.automationId) : null;
@@ -40,7 +45,8 @@ async function jobLogTitle(
  * The one completion every one-shot agent posts (`runOneShotAgent`), called
  * by the sandbox via the Convex HTTP API (Clerk JWT). A completion without
  * the current turn lease is dropped. The event goes to the workflow bound to
- * the turn, so a late reply never reaches a newer job on the same owner.
+ * the turn, so a late reply never reaches a newer job on the same owner. It
+ * carries no activity log: only automations show one, and their run owns it.
  */
 export const handleCompletion = authMutation({
   args: {
@@ -66,6 +72,9 @@ export const handleCompletion = authMutation({
     });
     if (!turn || turn.workflowId === undefined) return null;
 
+    if (owner.kind === "automation" && args.activityLog !== null && "automationId" in row) {
+      await storeRunActivity(ctx.db, row, args.activityLog);
+    }
     await clearStreamingActivity(ctx, turn.streamingEntityId);
     await workflow.sendEvent(ctx, {
       ...agentJobCompleteEvent,
@@ -74,7 +83,7 @@ export const handleCompletion = authMutation({
         success: args.success,
         result: args.result,
         error: args.error,
-        activityLog: args.activityLog,
+        activityLog: null,
       },
     });
     await recordCompletionLog(ctx, {

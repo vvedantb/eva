@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { EVA_REACTOR } from "@eva/shared/messageReactions";
 import { deploymentPoll } from "../_deployment/poll";
 import {
   aiModelValidator,
@@ -14,6 +15,7 @@ import {
   chatLogAuthorValidator,
   feedbackAuthorValidator,
   feedbackSentimentValidator,
+  messageReactionKeyValidator,
   docVersionSourceValidator,
   errorTypeValidator,
   evaluationStatusValidator,
@@ -57,7 +59,6 @@ import {
   experimentalFlagsValidator,
   repoShaValidator,
   sandboxGitSyncValidator,
-  scopeCheckValidator,
   terminalPaneValidator,
   previewPanePathValidator,
   usageLimitWindowValidator,
@@ -91,6 +92,9 @@ export const avePageContextValidator = v.object({
   entity: v.optional(avePageEntityValidator),
 });
 
+/** A person's own computer, or "any": Eva then takes the one with the least load. */
+export const computerChoiceValidator = v.union(v.id("computers"), v.literal("any"));
+
 export const userFields = {
   clerkId: v.optional(v.string()),
   email: v.optional(v.string()),
@@ -113,6 +117,7 @@ export const userFields = {
   grokBotWebhookUrl: v.optional(v.string()),
   grokBotWebhookKey: v.optional(v.string()),
   timeZone: v.optional(v.string()),
+  defaultComputerId: v.optional(computerChoiceValidator),
 };
 
 export const userPresenceFields = {
@@ -159,6 +164,7 @@ export const connectorProviderValidator = v.union(
   v.literal("vercel"),
   v.literal("axiom"),
   v.literal("supabase"),
+  v.literal("github"),
 );
 
 export const teamConnectorSettingValidator = v.object({
@@ -295,7 +301,46 @@ export const turnEntityIdValidator = v.union(
   v.id("automationRuns"),
   v.id("docs"),
   v.id("evaluationReports"),
+  v.id("prReviews"),
 );
+
+export const prReviewFindingValidator = v.object({
+  title: v.string(),
+  severity: v.union(v.literal("high"), v.literal("medium"), v.literal("low")),
+  file: v.string(),
+  line: v.union(v.number(), v.null()),
+  failure: v.string(),
+  evidence: v.string(),
+});
+
+/** Eva's one automatic review of a PR. `settled` holds what the author made of the findings. */
+export const prReviewFields = {
+  repoId: v.id("githubRepos"),
+  pullRequestId: v.id("pullRequests"),
+  prUrl: v.string(),
+  headSha: v.string(),
+  model: v.optional(aiModelValidator),
+  state: v.union(
+    v.object({ kind: v.literal("running") }),
+    v.object({ kind: v.literal("skipped"), reason: v.string(), at: v.number() }),
+    v.object({ kind: v.literal("failed"), error: v.string(), at: v.number() }),
+    v.object({ kind: v.literal("clean"), at: v.number() }),
+    v.object({
+      kind: v.literal("reported"),
+      findings: v.array(prReviewFindingValidator),
+      at: v.number(),
+    }),
+    v.object({
+      kind: v.literal("settled"),
+      findings: v.array(prReviewFindingValidator),
+      confirmed: v.number(),
+      rejected: v.number(),
+      at: v.number(),
+    }),
+  ),
+  activeWorkflowId: v.optional(v.string()),
+  createdAt: v.number(),
+};
 
 export const taskRunMarkerValidator = v.object({ mode: runModeValidator });
 
@@ -352,7 +397,16 @@ export const coordinatorTaskArgValidator = v.object({
   sessionId: v.string(),
 });
 
+const foldedActivity = v.optional(v.object({
+  id: v.id("messageActivityLogs"),
+  contextLost: v.optional(v.literal(true)),
+}));
+
 export const turnFields = {
+  daemonPromptId: v.optional(v.id("daemonTurnPrompts")),
+  pendingActivity: foldedActivity,
+  promptKind: v.optional(v.union(v.literal("wake"), v.literal("continue"), v.literal("command"))),
+  activityId: v.optional(v.id("openTurnActivity")),
   entityId: turnEntityIdValidator,
   sessionId: v.optional(v.id("sessions")),
   streamingEntityId: v.string(),
@@ -367,6 +421,7 @@ export const turnFields = {
   placeholderMessageId: v.optional(v.id("messages")),
   replyTo: v.optional(v.id("messages")),
   askedBy: v.optional(v.id("users")),
+  askedInPerson: v.optional(v.boolean()),
   steeredBy: v.optional(v.array(v.id("users"))),
   prompt: v.optional(v.string()),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
@@ -388,8 +443,9 @@ export const coordinatorContextValidator = v.object({
   taskBriefHash: v.optional(v.string()),
 });
 
+/** Only older staged turns and outstanding receipts carry their `prompt` inline. */
 export const pendingTurnFields = {
-  prompt: v.string(),
+  prompt: v.optional(v.string()),
   requestedAt: v.number(),
   turnId: v.optional(v.id("turns")),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
@@ -408,6 +464,23 @@ export const pendingTurnFields = {
 };
 
 export const pendingTurnValidator = v.optional(v.object(pendingTurnFields));
+
+/** What the last claim took from the chat, kept until the next claim shows the reply arrived. */
+export const lastClaimValidator = v.object({
+  claimId: v.string(),
+  stopTaskToolUseIds: v.array(v.string()),
+  cancelRequested: v.boolean(),
+  turn: v.optional(
+    v.object({
+      prompt: v.optional(v.string()),
+      attachmentUrls: v.array(v.string()),
+      turnId: v.id("turns"),
+      leaseGeneration: v.number(),
+    }),
+  ),
+});
+
+export type LastClaim = Infer<typeof lastClaimValidator>;
 
 export const chatDaemonEntityFields = {
   pendingTurn: pendingTurnValidator,
@@ -480,6 +553,20 @@ const prLifecycleTransitionValidator = v.union(
   v.object({ kind: v.literal("draft") }),
 );
 
+/** Eva's own merge of an automation's PR. No value: not tried yet. */
+export const prAutoMergeValidator = v.union(
+  v.object({
+    kind: v.literal("merging"),
+    headSha: v.string(),
+    startedAt: v.number(),
+  }),
+  v.object({
+    kind: v.literal("held"),
+    headSha: v.string(),
+    reason: v.string(),
+  }),
+);
+
 export const pullRequestFields = {
   repoId: v.id("githubRepos"),
   prUrl: v.string(),
@@ -493,6 +580,7 @@ export const pullRequestFields = {
   origin: prOriginValidator,
   owner: prOwnerValidator,
   watch: v.optional(prWatchValidator),
+  autoMerge: v.optional(prAutoMergeValidator),
   lifecycle: v.optional(
     v.object({ wanted: prLifecycleTransitionValidator, startedAt: v.number() }),
   ),
@@ -515,6 +603,8 @@ export const pinnedQuestionValidator = v.object({
 });
 
 export const sessionChatFields = {
+  activityHistoryChecked: v.optional(v.literal(true)),
+  agentRosterId: v.optional(v.id("chatAgentRosters")),
   sessionId: v.id("sessions"),
   repoId: v.id("githubRepos"),
   userId: v.id("users"),
@@ -531,6 +621,7 @@ export const sessionChatFields = {
   lastFastMode: v.optional(v.boolean()),
   claudePersistenceSeed: v.optional(v.string()),
   pinnedQuestion: v.optional(pinnedQuestionValidator),
+  lastClaim: v.optional(lastClaimValidator),
   posterIds: v.optional(v.array(v.id("users"))),
   coordinatorContext: v.optional(
     v.object({ ...coordinatorContextValidator.fields, fromTime: v.number() }),
@@ -544,33 +635,40 @@ export const taskRunValidator = v.object({
   jobId: v.id("_scheduled_functions"),
 });
 
+/** The people a piece of work waits on, oldest ask first. */
+export const workReviewValidator = v.object({
+  askedAt: v.number(),
+  waitingOn: v.array(
+    v.object({
+      userId: v.id("users"),
+      askedAt: v.number(),
+      askedBy: v.optional(v.id("users")),
+    }),
+  ),
+});
+
 /**
  * What a session is, and a work session's record (B14). Every work session
  * (standalone, project task, Draft) has `workStatus`; a project's coordinator
  * chat has `coordinatorOf`, its preview `previewOf`, and a Manager Ave chat
- * `aveThreadOf`. `legacyTaskNumber` is the old task `numId`, kept so old
+ * `aveThreadOf`. `personal`, on a session or a project, keeps it off the
+ * team's Board until someone is mentioned in it, its owner adds it or, for a
+ * session, it is Done.
+ * `legacyTaskNumber` is the old task `numId`, kept so old
  * `/projects/P/<task number>` links redirect. The old `owner` field went
  * after schema-narrowing-ok: sessionOwnerMarkers, and the leftover task ids
  * across tables after schema-narrowing-ok: clearTaskIdFields.
  */
 export const sessionWorkFields = {
+  projectActivityId: v.optional(v.id("projectTaskActivity")),
+  lastReplyFailedRun: v.optional(v.boolean()),
   projectId: v.optional(v.id("projects")),
   coordinatorOf: v.optional(v.id("projects")),
   previewOf: v.optional(v.id("projects")),
   aveThreadOf: v.optional(v.id("aveThreads")),
   workStatus: v.optional(taskStatusValidator),
-  review: v.optional(
-    v.object({
-      askedAt: v.number(),
-      waitingOn: v.array(
-        v.object({
-          userId: v.id("users"),
-          askedAt: v.number(),
-          askedBy: v.optional(v.id("users")),
-        }),
-      ),
-    }),
-  ),
+  review: v.optional(workReviewValidator),
+  personal: v.optional(v.literal(true)),
   description: v.optional(v.string()),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   tags: v.optional(v.array(v.string())),
@@ -583,6 +681,7 @@ export const sessionWorkFields = {
   approvedAt: v.optional(v.number()),
   handedToCoordinatorAt: v.optional(v.number()),
   mergedIntoSessionId: v.optional(v.id("sessions")),
+  inboxProjectRepoId: v.optional(v.id("githubRepos")),
   coordinatorRetries: v.optional(v.number()),
   phaseLabel: v.optional(v.string()),
   legacyTaskNumber: v.optional(v.number()),
@@ -612,6 +711,7 @@ export const sessionFields = {
     v.object({
       archivedAt: v.number(),
       sandboxDeleteAfter: v.optional(v.number()),
+      sandboxDeletedAt: v.optional(v.number()),
     }),
   ),
   createdBy: v.optional(v.id("users")),
@@ -631,7 +731,6 @@ export const sessionFields = {
   lastPersonMessageAt: v.optional(v.number()),
   agentBrowsingAt: v.optional(v.number()),
   sandboxSetupPending: v.optional(v.boolean()),
-  restoringUntil: v.optional(v.number()),
   sandboxServicesPending: v.optional(v.boolean()),
   watchedByAve: v.optional(v.id("aveThreads")),
   sandboxBranch: v.optional(v.string()),
@@ -641,6 +740,9 @@ export const sessionFields = {
   forkedFromSessionId: v.optional(v.id("sessions")),
   forkSourceSandboxId: v.optional(v.string()),
   forkRestartsSource: v.optional(v.boolean()),
+  computerId: v.optional(v.id("computers")),
+  controlsComputer: v.optional(v.boolean()),
+  ownFolder: v.optional(v.string()),
   groupingProjectId: v.optional(v.id("projects")),
 };
 
@@ -756,6 +858,12 @@ export const sandboxSizeValidator = v.union(
   v.literal("large"),
 );
 
+export const sandboxProviderValidator = v.union(
+  v.literal("vercel"),
+  v.literal("agent37"),
+  v.literal("boat"),
+);
+
 export const githubRepoFields = {
   owner: v.string(),
   name: v.string(),
@@ -774,9 +882,9 @@ export const githubRepoFields = {
   defaultFastMode: v.optional(v.boolean()),
   sessionsVncEnabled: v.optional(v.boolean()),
   sessionsVscodeEnabled: v.optional(v.boolean()),
-  sandboxReadExcluded: v.optional(v.boolean()),
   agentMemoryEnabled: v.optional(v.boolean()),
   sandboxSize: v.optional(sandboxSizeValidator),
+  sandboxProvider: v.optional(sandboxProviderValidator),
   hidden: v.optional(v.boolean()),
   deploymentProjectName: v.optional(v.string()),
   domains: v.optional(v.array(v.string())),
@@ -784,6 +892,9 @@ export const githubRepoFields = {
   startupCommands: v.optional(v.array(v.string())),
   backgroundCommands: v.optional(v.array(v.string())),
   stopCommands: v.optional(v.array(v.string())),
+  computerCommands: v.optional(
+    v.object({ build: v.array(v.string()), seed: v.array(v.string()) }),
+  ),
   seededSnapshotName: v.optional(v.string()),
   seededFingerprint: v.optional(v.string()),
   evaConfigReadAt: v.optional(v.number()),
@@ -809,6 +920,7 @@ export const githubRepoFields = {
   logoReadAt: v.optional(v.number()),
   label: v.optional(v.string()),
   connectors: v.optional(v.array(repoConnectorSettingValidator)),
+  computerId: v.optional(v.id("computers")),
 };
 
 export const teamFields = {
@@ -862,12 +974,34 @@ export const projectPreviewSyncModeValidator = v.union(
   v.literal("restart"),
 );
 
+/** The coordinator's words on the project ledger: "Now" and "Up next". */
+export const projectLedgerStatusValidator = v.object({
+  headline: v.string(),
+  now: v.string(),
+  upNext: v.array(v.string()),
+  updatedAt: v.number(),
+});
+
+/** One forecast of a project's finish. Append-only: the newest row counts. */
+export const projectEstimateFields = {
+  projectId: v.id("projects"),
+  earliestAt: v.number(),
+  latestAt: v.number(),
+  reason: v.string(),
+  createdAt: v.number(),
+};
+
 export const projectFields = {
+  doneTaskCount: v.optional(v.number()),
+  hasInboxSources: v.optional(v.boolean()),
+  inboxIndexed: v.optional(v.literal(true)),
   ...entityNumIdFields,
+  personal: v.optional(v.literal(true)),
   archivedAt: v.optional(v.number()),
   completedAt: v.optional(v.number()),
   repoId: v.id("githubRepos"),
   summaryDocId: v.optional(v.id("docs")),
+  ledgerStatus: v.optional(projectLedgerStatusValidator),
   phaseLabels: v.optional(v.array(v.string())),
   userId: v.id("users"),
   title: v.string(),
@@ -891,8 +1025,6 @@ export const projectFields = {
   watchedByAve: v.optional(v.id("aveThreads")),
   preview: v.optional(projectPreviewSyncValidator),
   previewStopped: v.optional(v.boolean()),
-  taskModel: v.optional(aiModelValidator),
-  maxOpusTasks: v.optional(v.number()),
 };
 
 /**
@@ -908,6 +1040,8 @@ export const repoEventKindValidator = v.union(
   v.literal("pr_updated"),
   v.literal("mentioned"),
   v.literal("production_alert"),
+  v.literal("deploy_failed"),
+  v.literal("main_ci_failed"),
 );
 
 export const automationTriggerValidator = v.union(
@@ -920,6 +1054,10 @@ export const automationTriggerValidator = v.union(
 );
 
 export const automationFields = {
+  inboxEmail: v.optional(v.union(v.null(), v.object({
+    status: v.union(v.literal("draft"), v.literal("failed")),
+    at: v.number(),
+  }))),
   ...entityNumIdFields,
   ...softDeleteFields,
   repoId: v.id("githubRepos"),
@@ -939,8 +1077,10 @@ export const automationFields = {
   shared: v.optional(v.boolean()),
   sendEmail: v.optional(v.boolean()),
   autoStartTasks: v.optional(v.boolean()),
+  autoMerge: v.optional(v.boolean()),
   alertSecretHash: v.optional(v.string()),
   emailAutoSend: v.optional(v.boolean()),
+  makeVideo: v.optional(v.boolean()),
   cronJobId: v.optional(v.string()),
   systemKey: v.optional(v.string()),
   createdBy: v.id("users"),
@@ -962,7 +1102,25 @@ export const automationRunEmailValidator = v.object({
   attempt: v.optional(v.number()),
 });
 
+/** The video of a run's report. A person publishes it to What's New. */
+export const automationRunVideoValidator = v.union(
+  v.object({ status: v.literal("making") }),
+  v.object({
+    status: v.union(v.literal("ready"), v.literal("published")),
+    storageId: v.id("_storage"),
+    posterId: v.optional(v.id("_storage")),
+  }),
+  v.object({ status: v.literal("failed"), error: v.string() }),
+);
+
+/** What a run did about a red default branch, and for which checks. */
+export const automationRunCiFixValidator = v.object({
+  kind: v.union(v.literal("started"), v.literal("gave_up")),
+  failedChecks: v.array(v.string()),
+});
+
 export const automationRunFields = {
+  activityLogId: v.optional(v.id("messageActivityLogs")),
   automationId: v.id("automations"),
   repoId: v.id("githubRepos"),
   status: runStatusValidator,
@@ -977,11 +1135,13 @@ export const automationRunFields = {
   activityLog: v.optional(v.string()),
   findings: v.optional(v.array(automationFindingValidator)),
   email: v.optional(automationRunEmailValidator),
+  video: v.optional(automationRunVideoValidator),
   eventKind: v.optional(repoEventKindValidator),
   eventKey: v.optional(v.string()),
   targetUrl: v.optional(v.string()),
   eventCursor: v.optional(v.number()),
   createdSessionId: v.optional(v.id("sessions")),
+  ciFix: v.optional(automationRunCiFixValidator),
   superseded: v.optional(v.boolean()),
   headSha: v.optional(v.string()),
   headShas: v.optional(v.array(v.string())),
@@ -1003,6 +1163,26 @@ export const changelogVoteFields = {
     v.literal("meh"),
   ),
   updatedAt: v.number(),
+};
+
+export const meterTokenFields = {
+  inputTokens: v.number(),
+  outputTokens: v.number(),
+  cachedInputReadTokens: v.number(),
+  cachedInputWriteTokens: v.number(),
+};
+
+export const projectRunMeterFields = {
+  projectId: v.id("projects"),
+  totalUSD: v.number(),
+  latestAt: v.number(),
+  knownModel: v.boolean(),
+  reading: v.object({
+    model: v.string(),
+    usedTokens: v.number(),
+    contextWindow: v.number(),
+    usage: v.object(meterTokenFields),
+  }),
 };
 
 export const logUsageFields = {
@@ -1060,6 +1240,7 @@ export const storedPreviewAnnotationValidator = v.object({
 });
 
 export const messageFields = {
+  foldedActivity,
   role: roleValidator,
   content: v.string(),
   timestamp: v.number(),
@@ -1071,10 +1252,12 @@ export const messageFields = {
   annotation: v.optional(storedPreviewAnnotationValidator),
   isSystemAlert: v.optional(v.boolean()),
   alertTone: v.optional(v.literal("warning")),
+  handoff: v.optional(v.object({ from: aiModelValidator, to: aiModelValidator })),
   errorDetail: v.optional(v.string()),
   stopped: v.optional(v.literal(true)),
   errorType: v.optional(errorTypeValidator),
   limitResetAt: v.optional(v.number()),
+  continueQueued: v.optional(v.literal(true)),
   variations: v.optional(v.array(variationValidator)),
   imageStorageId: v.optional(v.id("_storage")),
   videoStorageId: v.optional(v.id("_storage")),
@@ -1088,6 +1271,9 @@ export const messageFields = {
   credentialAccountId: v.optional(v.id("userProviderAccounts")),
   model: v.optional(aiModelValidator),
   reasoningLevel: v.optional(reasoningLevelValidator),
+  runTraits: v.optional(
+    v.object({ thinkingEnabled: v.boolean(), use1mContext: v.boolean(), fastMode: v.boolean() }),
+  ),
   sentViaOrchestrator: v.optional(v.boolean()),
   systemSender: v.optional(systemSenderValidator),
   coordinatorLink: v.optional(coordinatorLinkValidator),
@@ -1099,7 +1285,6 @@ export const messageFields = {
   afterSha: v.optional(v.string()),
   beforeShas: v.optional(v.array(repoShaValidator)),
   afterShas: v.optional(v.array(repoShaValidator)),
-  scopeCheck: v.optional(scopeCheckValidator),
   replyTo: v.optional(v.id("messages")),
   answerId: v.optional(v.id("messages")),
   replyCount: v.optional(v.number()),
@@ -1109,6 +1294,14 @@ export const messageFields = {
   taskEvent: v.optional(taskEventValidator),
   replyQuote: v.optional(
     v.object({ messageId: v.id("messages"), text: v.string() }),
+  ),
+  reactions: v.optional(
+    v.array(
+      v.object({
+        key: messageReactionKeyValidator,
+        by: v.union(v.literal(EVA_REACTOR), v.id("users")),
+      }),
+    ),
   ),
 };
 
@@ -1123,6 +1316,7 @@ export const aveThreadFields = {
 
 export const queuedMessageFields = {
   parentId: chatParentIdValidator,
+  taskSessionId: v.optional(v.id("sessions")),
   content: v.string(),
   displayContent: v.optional(v.string()),
   annotation: v.optional(previewAnnotationValidator),
@@ -1139,6 +1333,7 @@ export const queuedMessageFields = {
   interactionMode: v.optional(interactionModeValidator),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   sentViaOrchestrator: v.optional(v.boolean()),
+  fromPerson: v.optional(v.boolean()),
   systemSender: v.optional(systemSenderValidator),
   coordinatorLink: v.optional(coordinatorLinkValidator),
   steer: v.optional(v.union(v.literal("requested"), v.literal("delivering"))),
@@ -1149,14 +1344,6 @@ export const queuedMessageFields = {
   taskRun: v.optional(taskRunMarkerValidator),
 };
 
-export const taskSubscriberFields = {
-  sessionId: v.optional(v.id("sessions")),
-  userId: v.id("users"),
-  subscribed: v.boolean(),
-  createdAt: v.number(),
-  updatedAt: v.number(),
-};
-
 export const threadParticipantFields = {
   rootId: v.id("messages"),
   userId: v.id("users"),
@@ -1165,16 +1352,11 @@ export const threadParticipantFields = {
 };
 
 export const chatReadFields = {
-  inboxNested: v.optional(v.literal(true)),
-  inboxRank: v.optional(v.number()),
   userId: v.id("users"),
   parentId: chatReadParentIdValidator,
   repoId: v.id("githubRepos"),
   lastReadAt: v.number(),
   lastVisitedAt: v.optional(v.number()),
-  doneAt: v.optional(v.number()),
-  seenNewAt: v.optional(v.number()),
-  joinedAt: v.optional(v.number()),
 };
 
 export const standupReadFields = {
@@ -1300,6 +1482,7 @@ export const feedbackValidator = v.union(
  * schema-narrowing-ok: dropDocInterviewFields.
  */
 export const docFields = {
+  listEntryId: v.optional(v.id("documentListEntries")),
   ...entityNumIdFields,
   ...softDeleteFields,
   repoId: v.id("githubRepos"),
@@ -1329,6 +1512,29 @@ export const docFields = {
   createdBy: v.optional(v.id("users")),
   createdAt: v.number(),
   updatedAt: v.number(),
+};
+
+export const docListItemFields = {
+  _id: v.id("docs"),
+  _creationTime: v.number(),
+  numId: docFields.numId,
+  deletedAt: docFields.deletedAt,
+  repoId: docFields.repoId,
+  kind: docFields.kind,
+  sessionId: docFields.sessionId,
+  title: docFields.title,
+  contentPreview: v.union(v.string(), v.null()),
+  hasContent: v.boolean(),
+  prUrl: docFields.prUrl,
+  prNumber: docFields.prNumber,
+  headSha: docFields.headSha,
+  prRecapStatus: docFields.prRecapStatus,
+  prRecapOrigin: docFields.prRecapOrigin,
+  prRecapError: docFields.prRecapError,
+  description: docFields.description,
+  createdBy: docFields.createdBy,
+  createdAt: docFields.createdAt,
+  updatedAt: docFields.updatedAt,
 };
 
 export const docSubscriberFields = {
@@ -1474,7 +1680,6 @@ export const chatUiPanelFields = {
   parentId: chatParentIdValidator,
   messageId: v.optional(v.id("messages")),
   title: v.optional(v.string()),
-  prompt: v.string(),
   spec: v.string(),
   elementCount: v.number(),
   createdAt: v.number(),
@@ -1635,6 +1840,7 @@ const routineFields = {
   gate: v.optional(projectRoutineGateValidator),
   lastRunAt: v.optional(v.number()),
   lastOutcome: v.optional(projectRoutineOutcomeValidator),
+  remarksReported: v.optional(v.record(v.id("pullRequests"), v.number())),
   nextRunAt: v.optional(v.number()),
   failureCount: v.number(),
   cronJobId: v.optional(v.string()),
@@ -1681,8 +1887,135 @@ export const repoSnapshotFields = {
   buildCommands: v.optional(v.array(v.string())),
   seedCommands: v.optional(v.array(v.string())),
   baseSnapshotId: v.optional(v.string()),
+  otherBaseSnapshotIds: v.optional(v.array(v.string())),
   createdAt: v.number(),
   updatedAt: v.number(),
+};
+
+/** A folder that a chat on the computer used. `repo` is `owner/name`. */
+export const computerFolderValidator = v.object({
+  repo: v.string(),
+  path: v.string(),
+});
+
+/** What the set-up command does, in order, before the runner reports itself. */
+export const computerInstallStepValidator = v.union(
+  v.literal("linux"),
+  v.literal("restart"),
+  v.literal("docker"),
+  v.literal("connect"),
+);
+
+/**
+ * `refusedVersion` is a connector version that did not work there, so an older
+ * one runs. `controllable` means that a chat can run commands on the computer itself.
+ */
+export const computerFields = {
+  reportId: v.optional(v.id("computerReports")),
+  userId: v.id("users"),
+  name: v.string(),
+  tokenHash: v.string(),
+  sealedToken: v.string(),
+  system: v.optional(
+    v.object({
+      platform: v.string(),
+      vcpus: v.number(),
+      memoryGb: v.number(),
+      controllable: v.optional(v.boolean()),
+    }),
+  ),
+  setup: v.optional(
+    v.union(
+      v.object({
+        kind: v.literal("installing"),
+        step: computerInstallStepValidator,
+        at: v.number(),
+      }),
+      v.object({ kind: v.literal("preparing") }),
+      v.object({ kind: v.literal("ready") }),
+      v.object({ kind: v.literal("failed"), error: v.string() }),
+    ),
+  ),
+  lastSeenAt: v.optional(v.number()),
+  connectorVersion: v.optional(v.string()),
+  usage: v.optional(
+    v.object({
+      cpuPercent: v.number(),
+      memoryUsedGb: v.number(),
+      diskUsedGb: v.optional(v.number()),
+    }),
+  ),
+  createdAt: v.number(),
+  repoId: v.optional(v.id("githubRepos")),
+  folders: v.optional(v.array(computerFolderValidator)),
+  refusedVersion: v.optional(v.string()),
+};
+
+export const computerLeftoverValidator = v.object({
+  kind: v.union(v.literal("container"), v.literal("snapshot")),
+  ref: v.string(),
+});
+
+/**
+ * One app on one computer. New chats start from `ready`; a set-up command that
+ * failed is its `warning`. A build waits until no agent works on the computer,
+ * and `tries` counts how often one ended for a reason that can pass. One that failed
+ * rests, unless its `fingerprint` shows that the app's commands changed since.
+ * `leftovers` is what the computer has to delete when no build runs: each
+ * container and image is in it from before it exists.
+ */
+export const computerSnapshotFields = {
+  computerId: v.id("computers"),
+  repoId: v.id("githubRepos"),
+  ready: v.optional(
+    v.object({
+      ref: v.string(),
+      fingerprint: v.string(),
+      builtAt: v.number(),
+      warning: v.optional(v.string()),
+      differences: v.optional(v.string()),
+    }),
+  ),
+  build: v.union(
+    v.object({ kind: v.literal("idle") }),
+    v.object({
+      kind: v.literal("waiting"),
+      from: v.number(),
+      tries: v.number(),
+      error: v.optional(v.string()),
+    }),
+    v.object({
+      kind: v.literal("running"),
+      workflowId: v.string(),
+      tries: v.number(),
+      fingerprint: v.optional(v.string()),
+    }),
+    v.object({
+      kind: v.literal("failed"),
+      at: v.number(),
+      error: v.string(),
+      fingerprint: v.optional(v.string()),
+    }),
+  ),
+  leftovers: v.array(computerLeftoverValidator),
+};
+
+/** Tells a computer that its owner removed it. Only this makes it delete its chats. */
+export const removedComputerFields = {
+  tokenHash: v.string(),
+  computerId: v.string(),
+};
+
+export const computerCommandFields = {
+  computerId: v.id("computers"),
+  createdAt: v.number(),
+  request: v.bytes(),
+  state: v.union(
+    v.object({ kind: v.literal("waiting") }),
+    v.object({ kind: v.literal("running") }),
+    v.object({ kind: v.literal("answered"), reply: v.bytes() }),
+    v.object({ kind: v.literal("answeredInFile"), file: v.id("_storage") }),
+  ),
 };
 
 export const teamMemberFields = {

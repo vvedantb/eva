@@ -61,8 +61,8 @@ Rules:
 
 - Every command runs from the repo root. \`cd\` into the app folder inside the command when needed.
 - Commands must be idempotent: Eva reruns startup commands when they change (except in a project preview, which runs them once).
-- Fill in \`sync\` with the app's update commands: apply pending migrations, then upsert seed rows (for example \`python manage.py migrate --noinput\`, \`pnpm prisma migrate deploy\`). Eva runs them, after background services relaunch, each time a project preview pulls a new commit, so new schema and seed data appear without a restart. They must be safe to run again and must never drop, truncate or reset data: no \`migrate reset\`, no \`db reset\`, no SQL dump restore. Leave \`sync\` empty when the app has no such command. A command that needs a service must wait for it, as startup commands do.
-- Do not add wait loops for \`convex dev\`. Eva already waits for Convex to be ready.
+- Fill in \`sync\` with the app's update commands: apply pending migrations, then upsert seed rows (for example \`python manage.py migrate --noinput\`, \`pnpm prisma migrate deploy\`). Eva runs them, after background services relaunch, each time a project preview pulls a new commit, so new schema and seed data appear without a restart. They must be safe to run again and must never drop, truncate or reset data: no \`migrate reset\`, no \`db reset\`, no SQL dump restore. Leave \`sync\` empty when the app has no such command. A command that needs a service other than Convex (for example Postgres) must wait for it.
+- Do not add wait loops for \`convex dev\` to \`sync\` or \`seed\`: Eva waits for Convex before it runs them. A \`startup\` command that needs Convex must wait for it.
 - One entry per app. The \`path\` must match the app folder Eva shows for the repo.
 
 ## 4. Write \`.eva/mcp.json\` (only when the repo uses MCP servers)

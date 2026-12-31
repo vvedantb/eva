@@ -1,5 +1,5 @@
 import { ConvexReactClient, type Watch, type WatchQueryOptions } from "convex/react";
-import { type ArgsAndOptions, type FunctionReference, type FunctionReturnType, getFunctionName } from "convex/server";
+import { type ArgsAndOptions, type FunctionReference, type FunctionReference_future, type FunctionReturnType, getFunctionName } from "convex/server";
 import { convexToJson, type Value } from "convex/values";
 
 type Held = { raw: Value; held: Value; json: string };
@@ -16,7 +16,7 @@ export class StableConvexClient extends ConvexReactClient {
   private readonly results = new Map<string, Held>();
   private readonly subscribers = new Map<string, number>();
 
-  override watchQuery<Query extends FunctionReference<"query">>(
+  override watchQuery<Query extends FunctionReference<"query"> | FunctionReference_future<"query">>(
     query: Query,
     ...argsAndOptions: ArgsAndOptions<Query, WatchQueryOptions>
   ): Watch<FunctionReturnType<Query>> {

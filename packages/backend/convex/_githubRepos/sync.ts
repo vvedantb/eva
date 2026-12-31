@@ -1,7 +1,8 @@
+import { invalidateRepoInboxes } from "../_inboxScope";
 import { type ObjectType, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { type MutationCtx, internalMutation } from "../_generated/server";
-import { hasRepoReferences, normalizePath } from "../repoUtils";
+import { deleteRepoRow, hasRepoReferences, normalizePath } from "../repoUtils";
 import { findReposByOwnerAndName } from "./helpers";
 import { scheduleLogoSync } from "./logo";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
@@ -63,6 +64,8 @@ export const upsert = internalMutation({
       parentRepoId: args.parentRepoId,
       defaultBaseBranch: "staging",
     });
+    await ctx.db.insert("repoTaskTags", { repoId, counts: [] });
+    await invalidateRepoInboxes(ctx, { teamId: args.teamId });
     await scheduleLogoSync(ctx, [repoId]);
     return repoId;
   },
@@ -98,28 +101,10 @@ async function refreshRow(
     updates.parentRepoId = args.parentRepoId;
   }
   await ctx.db.patch(existing._id, updates);
+  if (updates.teamId || updates.owner || updates.name) {
+    await invalidateRepoInboxes(ctx, existing, updates.teamId);
+  }
 }
-
-export const syncConnectedStatus = internalMutation({
-  args: { connectedIds: v.array(v.id("githubRepos")) },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const connectedSet = new Set(args.connectedIds);
-    const all = await readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("githubRepos")
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    );
-
-    for (const repo of all) {
-      const shouldBeConnected = connectedSet.has(repo._id);
-      if (repo.connected !== shouldBeConnected) {
-        await ctx.db.patch(repo._id, { connected: shouldBeConnected });
-      }
-    }
-    return null;
-  },
-});
 
 export const cleanupStaleSubApps = internalMutation({
   args: {
@@ -154,7 +139,7 @@ export const cleanupStaleSubApps = internalMutation({
         const referenced = await hasRepoReferences(ctx, row._id);
         if (referenced) continue;
 
-        await ctx.db.delete(row._id);
+        await deleteRepoRow(ctx, row);
         deletedCount++;
       }
     }
@@ -187,7 +172,7 @@ export const cleanupMonorepoRoots = internalMutation({
       const referenced = await hasRepoReferences(ctx, rootRow._id);
       if (referenced) continue;
 
-      await ctx.db.delete(rootRow._id);
+      await deleteRepoRow(ctx, rootRow);
       deletedCount++;
     }
 

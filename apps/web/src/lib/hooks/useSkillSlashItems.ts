@@ -1,14 +1,14 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type AIProvider, type Id } from "@eva/backend";
 import { harnessCatalogProvider, skillSlashItems } from "@eva/shared";
+import { useRepoSkillPicker } from "@eva/shared/repoSkillPicker";
 import type { SlashItem } from "@/lib/components/mentions";
 
 export function useSkillSlashItems(
   repoId: Id<"githubRepos"> | undefined,
   provider?: AIProvider,
 ): SlashItem[] {
-  const repoSkills =
-    useQuery(api.repoSkills.listByRepo, repoId ? { repoId } : "skip") ?? [];
+  const repoSkills = useRepoSkillPicker(repoId) ?? [];
   const systemSkills =
     useQuery(api.repoSystemSkills.listForRepo, repoId ? { repoId } : "skip") ??
     [];

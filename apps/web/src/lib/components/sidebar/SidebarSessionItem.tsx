@@ -10,11 +10,7 @@ import {
   UnreadDot,
 } from "@vvedantb/ui";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
-import {
-  IconGitFork,
-  IconGitPullRequest,
-  IconPencil,
-} from "@tabler/icons-react";
+import { IconGitFork, IconGitPullRequest, IconPencil } from "@vvedantb/ui/icons";
 import { prStateLabel, type PrState } from "@eva/shared";
 import { prStateIconClass } from "@/lib/components/prStateIconClass";
 import {
@@ -31,8 +27,11 @@ import { AwaitingAnswerMark } from "@/lib/components/ui/AwaitingAnswerMark";
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 import type { RepoPathParts } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
-import { AppLogo } from "@/lib/components/AppLogo";
-import { SidebarRowTime } from "@/lib/components/sidebar/_components/SidebarRowTime";
+import { SidebarAppIcon } from "@/lib/components/sidebar/_components/SidebarAppIcon";
+import {
+  SidebarRowTime,
+  SidebarScheduledTime,
+} from "@/lib/components/sidebar/_components/SidebarRowTime";
 import {
   SESSIONS_LEADING_SLOT,
   SESSIONS_ROW_X,
@@ -44,7 +43,6 @@ type SessionLinkedFrom = RepoPathParts;
 interface SidebarSessionItemProps {
   href: string;
   title: string;
-  isRegeneratingTitle?: boolean;
   sessionId: Id<"sessions">;
   userId: Id<"users">;
   createdAt: number;
@@ -63,7 +61,9 @@ interface SidebarSessionItemProps {
   linkedRepoCount?: number;
   linkedFrom?: SessionLinkedFrom;
   forkedFromSessionId?: Id<"sessions">;
-  app?: RepoWithLogo;
+  repo: RepoWithLogo;
+  showApp?: boolean;
+  scheduledAt?: number;
 }
 
 function ForkedGlyph({ show }: { show: boolean }) {
@@ -148,25 +148,9 @@ export function SessionStatusLeading({
   );
 }
 
-export function TitleRegeneratingHint({
-  show,
-  className,
-}: {
-  show: boolean;
-  className?: string;
-}) {
-  if (!show) return null;
-  return (
-    <span className={cn("shrink-0 text-2xs text-muted-foreground", className)}>
-      Regenerating…
-    </span>
-  );
-}
-
 export function SidebarSessionItem({
   href,
   title,
-  isRegeneratingTitle = false,
   sessionId,
   userId,
   createdAt,
@@ -185,8 +169,11 @@ export function SidebarSessionItem({
   linkedRepoCount,
   linkedFrom,
   forkedFromSessionId,
-  app,
+  repo,
+  showApp = false,
+  scheduledAt,
 }: SidebarSessionItemProps) {
+  const app = showApp ? repo : undefined;
   const isFork = forkedFromSessionId !== undefined;
   const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const { settings } = useSessionsSidebarSettings();
@@ -225,9 +212,7 @@ export function SidebarSessionItem({
     );
   const statusLeading =
     app !== undefined && !isAwaitingAnswer && !isExecuting ? (
-      <span className={SESSIONS_LEADING_SLOT} title={repoDisplayLabel(app)}>
-        <AppLogo repo={app} size={14} />
-      </span>
+      <SidebarAppIcon repo={app} />
     ) : showLeading ? (
     <SessionStatusLeading
       label={statusLabel}
@@ -251,7 +236,6 @@ export function SidebarSessionItem({
           <div className="flex min-w-0 items-center gap-2">
             {statusLeading}
             <MarqueeOnHover className={titleClass}>{title}</MarqueeOnHover>
-            <TitleRegeneratingHint show={isRegeneratingTitle} />
             <ForkedGlyph show={isFork} />
             <LinkedRepoCountBadge count={linkedRepoCount} />
             {trailingMark}
@@ -271,7 +255,11 @@ export function SidebarSessionItem({
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               <SessionPrIcon prUrl={prUrl} prState={prState} />
-              <SidebarRowTime at={activityAt} />
+              {scheduledAt === undefined ? (
+                <SidebarRowTime at={activityAt} />
+              ) : (
+                <SidebarScheduledTime at={scheduledAt} />
+              )}
             </div>
           </div>
         </div>
@@ -279,11 +267,13 @@ export function SidebarSessionItem({
         <div className="flex min-w-0 items-center gap-2">
           {statusLeading}
           <MarqueeOnHover className={titleClass}>{title}</MarqueeOnHover>
-          <TitleRegeneratingHint show={isRegeneratingTitle} />
           <ForkedGlyph show={isFork} />
           <LinkedRepoCountBadge count={linkedRepoCount} />
           <LinkedFromHint linkedFrom={linkedFrom} />
           <SessionPrIcon prUrl={prUrl} prState={prState} />
+          {scheduledAt === undefined ? null : (
+            <SidebarScheduledTime at={scheduledAt} />
+          )}
           {trailingMark}
         </div>
       )}
@@ -302,6 +292,7 @@ export function SidebarSessionItem({
         className="w-64 p-3"
       >
         <SessionHoverCardBody
+          app={repo}
           title={title}
           sessionId={sessionId}
           createdAt={createdAt}

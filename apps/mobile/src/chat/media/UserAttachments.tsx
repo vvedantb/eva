@@ -1,6 +1,13 @@
 import { attachmentFileKind, isImageContentType, isTextAttachment, labelForAttachment, type AttachmentFileKind } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconFile, IconFileTypeTxt, IconHtml, IconMarkdown, IconX, type IconProps } from "@tabler/icons-react-native";
+import {
+  IconFile,
+  IconFileTypeTxt,
+  IconFileCode,
+  IconMarkdown,
+  IconX,
+  type IconProps,
+} from "@vvedantb/native-ui/icons";
 import { MONO_FONT } from "@vvedantb/native-ui/ai";
 import { ImageViewer, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, Text } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -11,7 +18,7 @@ import { useScheme } from "@/ui/theme";
 
 const FILE_ICONS: Record<AttachmentFileKind, ComponentType<IconProps>> = {
   markdown: IconMarkdown,
-  html: IconHtml,
+  html: IconFileCode,
   text: IconFileTypeTxt,
   file: IconFile,
 };

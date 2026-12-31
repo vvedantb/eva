@@ -12,7 +12,7 @@ import {
   IconPalette,
   IconTerminal2,
   IconWorld,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import type { SandboxTab } from "@/lib/search-params";
 import { slugifyAppTabName } from "@eva/shared/appTabSlug";
 import type { ConsoleDockApi } from "./useConsoleDock";

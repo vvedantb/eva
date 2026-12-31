@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { authQuery } from "./functions";
 import {
-  gatherAccessibleRepos,
+  gatherAppsAndComputers,
   repoBasePath,
   repoDisplayLabel,
 } from "./_githubRepos/helpers";
@@ -13,7 +13,8 @@ import {
   isEntityDeleted,
 } from "./numId";
 import { isSessionArchived } from "./_sessions/archive";
-import { takeStandaloneSessions } from "./_sessions/standaloneScan";
+import { isStandaloneSession } from "./_sessions/owner";
+import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
 import { pagedReader, SMALL_SET_LIMIT } from "./_shared/readLimits";
 import { entityHref } from "@eva/shared";
 import { taskHref } from "./_agentTasks/taskHref";
@@ -70,6 +71,7 @@ const GLOBAL_PAGES: Array<{ title: string; href: string; keywords: string }> = [
   { title: "Home", href: "/home", keywords: "home dashboard" },
   { title: "Inbox", href: "/inbox", keywords: "inbox notifications" },
   { title: "Sessions", href: "/sessions", keywords: "sessions" },
+  { title: "Board", href: "/board", keywords: "board kanban work sessions projects" },
   { title: "Artifacts", href: "/artifacts", keywords: "artifacts html" },
   { title: "Teams", href: "/teams", keywords: "teams" },
 ];
@@ -186,7 +188,7 @@ export const search = authQuery({
         .query("teamMembers")
         .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
         .take(SMALL_SET_LIMIT),
-      gatherAccessibleRepos(ctx.db, ctx.userId, false),
+      gatherAppsAndComputers(ctx.db, ctx.userId, false),
     ]);
     const simpleNavigation = isSimpleViewPartOn(
       resolveExperimentalFlags(user),
@@ -231,6 +233,7 @@ export const search = authQuery({
     let repoPagesAdded = 0;
 
     for (const repo of repos) {
+      if (repo.computerId !== undefined) continue;
       const label = repoDisplayLabel(repo);
       const base = repoBasePath(repo);
       const repoHaystack = `${label} ${repo.owner} ${repo.name} ${repo.rootDirectory ?? ""}`;
@@ -319,12 +322,15 @@ export const search = authQuery({
                 .query("projects")
                 .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
                 .take(PER_REPO_TAKE),
-              takeStandaloneSessions(
+              takeMatching(
                 (cursor, numItems) =>
                   pagedReader(ctx.db)
                     .query("sessions")
                     .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
                     .paginate({ cursor, numItems }),
+                (session) =>
+                  isStandaloneSession(session) &&
+                  !isSomeoneElsesPersonal(session, ctx.userId),
                 PER_REPO_TAKE,
               ),
               takeMatching(
@@ -349,6 +355,7 @@ export const search = authQuery({
 
           for (const project of filterUnarchived(projects)) {
             if (project.numId === undefined) continue;
+            if (isSomeoneElsesPersonal(project, ctx.userId)) continue;
             if (!matchesQuery(project.title, query)) continue;
             pushHit(
               hits,

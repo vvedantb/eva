@@ -1,24 +1,15 @@
-import { api, type Id } from "@eva/backend";
-import {
-  chatStreamingEntityId,
-  transcriptLiveArgs,
-  transcriptTailArgs,
-} from "@eva/shared";
+import { api } from "@eva/backend";
+import { chatStreamingEntityId, transcriptRanges } from "@eva/shared";
 import { convex } from "@/lib/convex";
 import { prefetchRepo, prewarm } from "@/lib/convexPrefetch";
+import { openTranscript } from "@/lib/hooks/useChatTranscript";
 import { parseRouteNumId } from "@/lib/numId";
-
-async function prefetchTranscript(chatId: Id<"sessionChats">): Promise<void> {
-  const tailArgs = transcriptTailArgs(chatId);
-  prewarm(api.messages.listByParent, tailArgs);
-  const tail = await convex.query(api.messages.listByParent, tailArgs);
-  prewarm(api.messages.listByParent, transcriptLiveArgs(chatId, tail));
-}
 
 async function prefetchStream(entityId: string): Promise<void> {
   prewarm(api.streaming.live, { entityId });
   const live = await convex.query(api.streaming.live, { entityId });
-  for (const chunkId of live?.chunkIds ?? []) {
+  if (!live) return;
+  for (const chunkId of [...live.chunkIds, ...live.contentChunkIds]) {
     prewarm(api.streaming.steps, { chunkId });
   }
 }
@@ -44,8 +35,8 @@ export async function prefetchSession(params: {
   });
   if (!chat) return;
   prewarm(api.queuedMessages.listByParent, { parentId: chat._id });
-  await Promise.all([
-    prefetchStream(chatStreamingEntityId(chat._id)),
-    prefetchTranscript(chat._id),
-  ]);
+  const { history, live } = transcriptRanges(openTranscript(chat._id));
+  prewarm(api.messages.listByParent, history);
+  prewarm(api.messages.listByParent, live);
+  await prefetchStream(chatStreamingEntityId(chat._id));
 }

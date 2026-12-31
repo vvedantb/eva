@@ -11,6 +11,7 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import {
   ALLOWED_TOOLS,
+  READ_ONLY_AGENT,
   CLAIM_MUTATION,
   CLAUDE_RUNTIME_CONFIG_DIR,
   ENTITY_ID_FIELD,
@@ -42,6 +43,7 @@ import {
 } from "../runtime/buffers.js";
 import { buildCanUseTool } from "../runtime/pendingQuestion.js";
 import { lowMemoryNotice, memoryKillNotice } from "../runtime/vmMemory.js";
+import { maskToolSecrets } from "../runtime/maskToolSecrets.js";
 import { callbackState as S } from "../runtime/state.js";
 import {
   startClaudeUsageReport,
@@ -307,10 +309,13 @@ const UNSUPPORTED_TOOLS = [
   "ListAgents",
 ];
 
+const READ_ONLY_DENIED_TOOLS = ["Agent", "Task", "WebFetch", "WebSearch", "Skill"];
+
 function deniedTools(): string[] {
   const allowed = new Set(ALLOWED_TOOLS.split(","));
   return [
     ...UNSUPPORTED_TOOLS,
+    ...(READ_ONLY_AGENT ? READ_ONLY_DENIED_TOOLS : []),
     ...["Bash", "Write", "Edit"].filter((tool) => !allowed.has(tool)),
     ...(allowed.has("Edit") ? [] : ["NotebookEdit"]),
   ];
@@ -404,7 +409,7 @@ function buildSdkOptionsFromParts(
       ? { resume: sessionMode.sessionId }
       : {}),
     extraArgs,
-    ...(hasRepoMcpFile ? { strictMcpConfig: true } : {}),
+    ...(hasRepoMcpFile || READ_ONLY_AGENT ? { strictMcpConfig: true } : {}),
     ...(Object.keys(evaMcpServers).length > 0
       ? { mcpServers: evaMcpServers }
       : {}),
@@ -413,6 +418,7 @@ function buildSdkOptionsFromParts(
     ...outputFormatOption,
     hooks: {
       PreToolUse: [{ matcher: "Bash", hooks: [warnOnMemoryPressure] }],
+      PostToolUse: [{ matcher: "Bash", hooks: [maskToolSecrets] }],
       UserPromptSubmit: [{ hooks: [sendInstructionUpdate] }],
     },
   };

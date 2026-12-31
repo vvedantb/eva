@@ -1,5 +1,5 @@
 import { AnimatePresence } from "motion/react";
-import { IconFolders } from "@tabler/icons-react";
+import { IconFolders } from "@vvedantb/ui/icons";
 import { RepoCard } from "./RepoCard";
 import type { Repo } from "./RepoCard";
 

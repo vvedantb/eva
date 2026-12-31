@@ -4,11 +4,23 @@ import { useConvexAuth } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { useStableAuth } from "@vvedantb/ui";
 import { convex } from "./lib/convex";
-import { useAuth } from "@clerk/react";
+import { useAuth, useClerk } from "@clerk/react";
+import { isClerkAPIResponseError } from "@clerk/react/errors";
+import { getTokenThroughOutage } from "@eva/shared/tokenThroughOutage";
 import { AuthLoadingScreen } from "./lib/components/AuthLoadingScreen";
 import { writeSignedInHint } from "./lib/authHint";
 
-const convexAuth = { client: convex, useAuth: useStableAuth };
+function useConvexClerkAuth(): ReturnType<typeof useStableAuth> {
+  const auth = useStableAuth();
+  const clerk = useClerk();
+  return {
+    ...auth,
+    getToken: (options = {}) =>
+      getTokenThroughOutage(clerk, options, isClerkAPIResponseError),
+  };
+}
+
+const convexAuth = { client: convex, useAuth: useConvexClerkAuth };
 
 function AuthTiming() {
   const { isAuthenticated } = useConvexAuth();

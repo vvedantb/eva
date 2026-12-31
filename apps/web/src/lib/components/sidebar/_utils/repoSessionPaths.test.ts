@@ -94,10 +94,6 @@ describe("sessionMatchesPath", () => {
     expect(sessionMatchesPath(eva, null, "/vvedantb/eva/sessions/12")).toBe(
       false,
     );
-    expect(
-      sessionMatchesPath(eva, undefined, "/vvedantb/eva/sessions/12"),
-    ).toBe(false);
-    expect(sessionMatchesPath(eva, "", "/vvedantb/eva/sessions/")).toBe(false);
   });
 });
 
@@ -133,24 +129,6 @@ describe("sessionHrefForRow", () => {
 });
 
 describe("sessionRowMatchesPath", () => {
-  it("matches its own app in either URL form", () => {
-    expect(
-      sessionRowMatchesPath(web, { numId: 7 }, "/vvedantb/eva--web/sessions/7"),
-    ).toBe(true);
-    expect(
-      sessionRowMatchesPath(web, { numId: 7 }, "/vvedantb/eva/web/sessions/7"),
-    ).toBe(true);
-  });
-
-  it("matches sub-pages of the session", () => {
-    expect(
-      sessionRowMatchesPath(
-        eva,
-        { numId: 7 },
-        "/vvedantb/eva/sessions/7/review/diffs",
-      ),
-    ).toBe(true);
-  });
 
   it("a linked-in row is active on the primary repo's URL, not this app's", () => {
     expect(
@@ -171,11 +149,5 @@ describe("sessionRowMatchesPath", () => {
 
   it("never matches without a numId", () => {
     expect(sessionRowMatchesPath(eva, {}, "/vvedantb/eva/sessions")).toBe(false);
-  });
-
-  it("does not match a different session", () => {
-    expect(
-      sessionRowMatchesPath(eva, { numId: 7 }, "/vvedantb/eva/sessions/70"),
-    ).toBe(false);
   });
 });

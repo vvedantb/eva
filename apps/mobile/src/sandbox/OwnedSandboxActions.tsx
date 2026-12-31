@@ -5,7 +5,7 @@ import {
   WAKE_EVA_LABEL,
   WAKE_EVA_RETRY_LABEL,
 } from "@eva/shared";
-import { IconPlayerPlay, IconPlayerStop } from "@tabler/icons-react-native";
+import { IconPlayerPlay, IconPlayerStop } from "@vvedantb/native-ui/icons";
 import { SheetRow, MenuDivider } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";

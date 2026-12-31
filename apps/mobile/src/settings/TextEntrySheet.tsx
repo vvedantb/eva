@@ -1,5 +1,6 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { Button, Input, Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@vvedantb/native-ui/primitives";
+import { useWhileMounted } from "@eva/shared/whileMounted";
 import { useState } from "react";
 import { Text, type TextInputProps } from "react-native";
 import { useScheme } from "@/ui/theme";
@@ -9,6 +10,7 @@ export function TextEntrySheet({
   onOpenChange,
   title,
   placeholder,
+  initialValue = "",
   submitLabel,
   busyLabel,
   emptyError,
@@ -19,6 +21,7 @@ export function TextEntrySheet({
   onOpenChange: (open: boolean) => void;
   title: string;
   placeholder: string;
+  initialValue?: string;
   submitLabel: string;
   busyLabel: string;
   emptyError: string;
@@ -32,6 +35,7 @@ export function TextEntrySheet({
           <EntryForm
             title={title}
             placeholder={placeholder}
+            initialValue={initialValue}
             submitLabel={submitLabel}
             busyLabel={busyLabel}
             emptyError={emptyError}
@@ -48,6 +52,7 @@ export function TextEntrySheet({
 function EntryForm({
   title,
   placeholder,
+  initialValue = "",
   submitLabel,
   busyLabel,
   emptyError,
@@ -57,6 +62,7 @@ function EntryForm({
 }: {
   title: string;
   placeholder: string;
+  initialValue?: string;
   submitLabel: string;
   busyLabel: string;
   emptyError: string;
@@ -65,9 +71,10 @@ function EntryForm({
   onDone: () => void;
 }) {
   const destructive = EVA_THEME[useScheme()].destructive;
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(initialValue);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const finish = useWhileMounted(onDone);
   const submit = () => {
     if (!value.trim()) {
       setError(emptyError);
@@ -75,9 +82,9 @@ function EntryForm({
     }
     setError("");
     setSubmitting(true);
-    onSubmit(value.trim()).then((failure) => {
+    void onSubmit(value.trim()).then((failure) => {
       if (failure === null) {
-        onDone();
+        finish();
         return;
       }
       setError(failure);

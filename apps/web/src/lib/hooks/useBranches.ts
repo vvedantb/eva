@@ -68,7 +68,7 @@ export function useBranches(
     }
 
     setIsLoading(true);
-    load().finally(() => setIsLoading(false));
+    void load().finally(() => setIsLoading(false));
   }, [load, enabled, cacheKey]);
   /* eslint-enable no-effect/no-derived-state, no-effect/no-adjust-state-on-prop-change, no-effect/no-event-handler */
 

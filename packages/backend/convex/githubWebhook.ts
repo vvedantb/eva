@@ -7,7 +7,6 @@ import { internalMutation, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { onProjectTasksChanged } from "./functions";
-import { notifyIfSessionPrsSettled } from "./_sessions/prSettled";
 import {
   derivePrStateFromEvent,
   findPullRequestByUrl,
@@ -107,7 +106,6 @@ export const handlePullRequestEvent = internalMutation({
     const owner = row.owner;
     let work: { sessionId: Id<"sessions">; projectId: Id<"projects"> } | undefined;
     if (owner.kind === "session") {
-      await notifyIfSessionPrsSettled(ctx, owner.sessionId, previousState);
       if (nextState === "merged" && args.mergeCommitSha !== undefined) {
         await ctx.scheduler.runAfter(
           15_000,

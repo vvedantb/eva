@@ -51,12 +51,6 @@ describe("composeDocumentTitle", () => {
     ).toBe("(12) Ship it · Sessions | Eva");
   });
 
-  it("shows no count when there is nothing unread", () => {
-    expect(
-      composeDocumentTitle({ section: "Inbox", entity: null, unread: 0 }),
-    ).not.toContain("(");
-  });
-
   it("falls back to the marketing title when nothing is named", () => {
     expect(
       composeDocumentTitle({ section: null, entity: null, unread: 4 }),

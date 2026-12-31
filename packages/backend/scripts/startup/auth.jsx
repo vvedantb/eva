@@ -10,11 +10,17 @@ function subscribe(notify) {
   ready.addEventListener("change", notify);
   return () => ready.removeEventListener("change", notify);
 }
+const getToken = async () => "fixture";
+const clerk = {
+  session: { id: "fixture", status: "active", expireAt: new Date(Date.now() + 86_400_000), getToken },
+};
 export function useAuth() {
   const isLoaded = useSyncExternalStore(subscribe, () => loaded);
-  return { isLoaded, isSignedIn: isLoaded, getToken: async () => "fixture" };
+  return { isLoaded, isSignedIn: isLoaded, getToken };
 }
 export const useStableAuth = useAuth;
+export const useClerk = () => clerk;
+export const isClerkAPIResponseError = () => false;
 export function RedirectToSignIn() { throw new Error("Unexpected sign-in"); }
 export function lazyClerkUI() { return class FixtureUI {}; }
 export function ClerkProvider({ children, ui }) {

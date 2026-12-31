@@ -2,7 +2,7 @@ import { BUBBLE_CHAT_NAME, type UserInitialsFields, type ViewedMessageSender } f
 import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
 import { CHAT_AVATAR_SIZE, CHAT_BUBBLE_PADDING_X, CHAT_NAME_INSET } from "@eva/shared/chatAvatar";
 import { formatClockTime } from "@eva/shared/dayLabel";
-import { IconChecklist } from "@tabler/icons-react-native";
+import { IconChecklist } from "@vvedantb/native-ui/icons";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { MessageContent } from "@vvedantb/native-ui/ai";
 import { Markdown } from "@vvedantb/native-ui/markdown";
@@ -70,14 +70,16 @@ function SenderTime(props: { at: number } | { separatorOnly: true }) {
 export function TeammateBubble({
   sender,
   joinsNext,
+  fill,
   children,
 }: {
   sender: UserInitialsFields | undefined;
   joinsNext: boolean;
+  fill: boolean;
   children: ReactNode;
 }) {
   return (
-    <SideBubble avatar={<UserAvatar user={sender} size={CHAT_AVATAR_SIZE} />} joinsNext={joinsNext}>
+    <SideBubble avatar={<UserAvatar user={sender} size={CHAT_AVATAR_SIZE} />} joinsNext={joinsNext} fill={fill}>
       {children}
     </SideBubble>
   );
@@ -85,7 +87,7 @@ export function TeammateBubble({
 
 export function EvaTeammateBubble({ joinsNext, fill, children }: { joinsNext: boolean; fill: boolean; children: ReactNode }) {
   return (
-    <SideBubble avatar={<IconEva title="Eva" size={CHAT_AVATAR_SIZE} />} joinsNext={joinsNext} className={fill ? "w-full" : undefined}>
+    <SideBubble avatar={<IconEva title="Eva" size={CHAT_AVATAR_SIZE} />} joinsNext={joinsNext} fill={fill}>
       {children}
     </SideBubble>
   );
@@ -125,7 +127,7 @@ export function AveReply({ children }: { children: ReactNode }) {
 /**
  * Whether markdown has a list item, a table or a code fence. The phone draws
  * list items and table cells with `flex: 1`, which measures 0 wide inside a
- * bubble that fits its text, so a reply with one needs the full row width.
+ * bubble that fits its text, so a message with one needs the full row width.
  */
 export function markdownFillsRow(content: string): boolean {
   return /^\s*(?:[-*+]|\d+[.)])\s|^\s*\||\|\s*:?-{3}|^\s*(?:```|~~~)/m.test(content);
@@ -186,21 +188,21 @@ export function ViewedMessage({ sender, at, content }: { sender: ViewedMessageSe
 function SideBubble({
   avatar,
   joinsNext,
-  className,
+  fill,
   children,
 }: {
   avatar: ReactNode;
   joinsNext: boolean;
-  className?: string;
+  fill: boolean;
   children: ReactNode;
 }) {
   const theme = EVA_THEME[useScheme()];
   return (
-    <View className={`min-w-0 max-w-full flex-row items-end gap-2 ${className ?? ""}`}>
+    <View className={`min-w-0 max-w-full flex-row items-end gap-2 ${fill ? "w-full" : ""}`}>
       <View style={AVATAR_SLOT_STYLE}>{joinsNext ? null : avatar}</View>
       <MessageContent
         bubble="tint"
-        className="shrink py-3"
+        className={fill ? "flex-1 py-3" : "shrink py-3"}
         style={{ ...BUBBLE_PADDING_STYLE, backgroundColor: theme.secondary, ...(joinsNext ? {} : { borderBottomLeftRadius: 0 }) }}
       >
         {children}

@@ -1,7 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { COMMENT_ORDER_KEYS, inCommentOrder } from "@eva/shared/commentOrder";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconMessages } from "@tabler/icons-react-native";
+import { IconMessages } from "@vvedantb/native-ui/icons";
 import { CenteredSpinner, EmptyState, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";

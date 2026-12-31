@@ -7,7 +7,7 @@ import {
   type ProjectTaskRowLine,
   type ProjectTaskView,
 } from "@eva/shared/projectView";
-import { IconLock } from "@tabler/icons-react-native";
+import { IconLock } from "@vvedantb/native-ui/icons";
 import { SurfaceRow } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -18,9 +18,10 @@ import { openExternalUrl } from "@/openExternalUrl";
 import { taskDisplayStatusAppearance } from "@/projects/phaseAppearance";
 import type { ProjectTaskListRow } from "@/projects/useProjectStatus";
 import { META_TEXT } from "@/quickTasks/QuickTaskRow";
-import { PrIcon } from "@/sessions/SessionGroup";
+import { PrIcon } from "@/sessions/SessionListRow";
 import { displayTitle, timeAgo } from "@/ui/format";
 import { useScheme } from "@/ui/theme";
+import { chatHref } from "@/ui/screenTabs";
 
 function FlatRow({
   icon,
@@ -119,7 +120,7 @@ export function ProjectTaskRow({
         </Text>
       }
       accessibilityLabel={`${displayTitle(task.title)}, ${line.full}`}
-      onPress={() => router.push({ pathname: "/chat/[target]", params: { target: task._id } })}
+      onPress={() => router.push(chatHref(task._id))}
       onLongPress={onLongPress}
     />
   );

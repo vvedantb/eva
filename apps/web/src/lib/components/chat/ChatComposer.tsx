@@ -32,11 +32,9 @@ import { DraftReadinessBanner } from "@/lib/components/draft-readiness/DraftRead
 import { useDraftReadiness } from "@/lib/components/draft-readiness/useDraftReadiness";
 import { shouldNudge } from "@/lib/components/draft-readiness/readinessHints";
 import { ModelSelectWithTraits } from "@/lib/components/ModelSelectWithTraits";
-import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
-import { useDataMentionItems } from "@/lib/hooks/useDataMentionItems";
-import { mergeMentionItems } from "@/lib/components/mentions";
 import { queuedMessagePreview } from "@eva/shared";
 import { useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import {
   getAIModelProvider,
   type AIModel,
@@ -59,6 +57,8 @@ import type {
 } from "@/lib/components/chat/chatBodyUtils";
 import type { ComposerPredictionTarget } from "@/lib/hooks/useComposerPrediction";
 import { useQueuedMessageMutations } from "@eva/shared/queuedMessageMutations";
+import { ChatAsksPanel, type ChatAsks } from "@/lib/components/chat/ChatAsksPanel";
+import { PendingQuotesPanel } from "@/lib/components/chat/PendingQuotesPanel";
 import { PendingSketchDrain } from "@/lib/components/chat/_components/PendingSketchDrain";
 
 export type LocalChatDraft = {
@@ -115,6 +115,7 @@ interface ChatComposerProps {
   hasPendingContext?: boolean;
   allowEmptySubmit?: boolean;
   predictionTarget?: ComposerPredictionTarget;
+  asks?: ChatAsks;
   typing?: Pick<TypingPresence, "onActivity" | "stopTyping">;
 }
 
@@ -146,6 +147,7 @@ export function ChatComposer({
   hasPendingContext = false,
   allowEmptySubmit = false,
   predictionTarget,
+  asks,
   typing,
 }: ChatComposerProps) {
   const simpleModelPicker = useSimpleViewPart("modelPicker");
@@ -157,15 +159,10 @@ export function ChatComposer({
     modelPicker ? getAIModelProvider(modelPicker.model) : undefined,
   );
   const suggestions = useSkillSuggestions(skillItems);
-  const dataMentions = useDataMentionItems(repo?.id);
-  const peopleMentions = usePeopleMentionItems(repo?.id);
-  const { items: plusDataItems } = mergeMentionItems(
-    peopleMentions,
-    dataMentions,
-  );
   const mentionRef = useRef<MentionTextareaHandle>(null);
   const uploadChatAttachments = useUploadChatAttachments();
   const [isUploading, setIsUploading] = useState(false);
+  const uploadingRef = useRef(false);
   const readiness = useDraftReadiness();
   const judgesDraft = messageHistory.length === 0;
   const {
@@ -176,6 +173,18 @@ export function ChatComposer({
   } = useQueuedMessageMutations(queuedMessages[0]?.parentId);
   const seed = draft ?? localDraft;
 
+  const beginUpload = () => {
+    const editor = mentionRef.current?.getElement();
+    const wasTyping = editor != null && editor === document.activeElement;
+    uploadingRef.current = true;
+    setIsUploading(true);
+    return () => {
+      uploadingRef.current = false;
+      flushSync(() => setIsUploading(false));
+      if (wasTyping && document.activeElement === document.body) editor.focus();
+    };
+  };
+
   const handleSubmit = async (
     text: string,
     files: PromptInputMessage["files"],
@@ -183,14 +192,15 @@ export function ChatComposer({
     const visible = text.trim();
     let uploads: ChatAttachmentUploads = { ids: [], failed: [] };
     if (files.length > 0) {
-      setIsUploading(true);
+      if (uploadingRef.current) throw new Error("Already sending");
+      const endUpload = beginUpload();
       try {
         uploads = await uploadChatAttachments(files);
       } catch (error) {
-        setIsUploading(false);
+        endUpload();
         throw error;
       }
-      setIsUploading(false);
+      endUpload();
     }
     if (uploads.failed.length > 0) {
       toast.error(
@@ -305,6 +315,8 @@ export function ChatComposer({
         renderContent={renderQueuedContent}
       />
       {judgesDraft && <ComposerReadinessBanner readiness={readiness} />}
+      {asks ? <ChatAsksPanel key={asks.chatId} {...asks} mentionRef={mentionRef} /> : null}
+      <PendingQuotesPanel />
     </>
   );
 
@@ -314,7 +326,6 @@ export function ChatComposer({
       mentionEva={mentionEva}
       mentionRef={mentionRef}
       skillItems={skillItems}
-      plusDataItems={plusDataItems}
       placeholder={isExecuting ? "Add a follow-up..." : placeholder}
       isExecuting={isExecuting}
       isInputDisabled={isInputDisabled}

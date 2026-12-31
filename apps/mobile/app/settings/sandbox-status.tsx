@@ -1,7 +1,6 @@
 import { api } from "@eva/backend";
-import { ownerLabel } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { awakeSandboxesTitle, keptAwakeLine, turnOffLabel } from "@eva/shared/sandboxAwake";
+import { awakeSandboxesTitle, keptAwakeLine, sandboxPlaceLine, turnOffLabel } from "@eva/shared/sandboxAwake";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsSection, SettingsToggleRow } from "@vvedantb/native-ui/layout";
 import { CenteredSpinner } from "@vvedantb/native-ui/primitives";
@@ -38,7 +37,7 @@ export default function SandboxStatusSettingsScreen() {
                 const row = (
                   <SettingsToggleRow
                     title={sandbox.title}
-                    description={`${sandbox.repoLabel} · ${ownerLabel(sandbox.kind)} · ${keptAwakeLine(sandbox)}`}
+                    description={`${sandboxPlaceLine(sandbox)} · ${keptAwakeLine(sandbox)}`}
                     action={
                       <Text className="font-instrument-sans text-xs" style={{ color: muted, fontVariant: ["tabular-nums"] }}>
                         {turnOffLabel(sandbox, data.mode)}

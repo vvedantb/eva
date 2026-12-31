@@ -8,9 +8,13 @@ import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { findOpenTurn } from "../_chat/turnStore";
 import { sentWorkStage } from "./commentWork";
+import { reportCaptures } from "./reportCaptures";
 import { LIST_LIMIT } from "../_shared/readLimits";
 
 const MAX_COMMENTS_PER_TURN = 20;
+
+const CAPTURES_RULE =
+  "The captures in the tag move from this chat to that thread: keep only the ones that show this comment's change, and remove the attribute when none do.";
 
 function isOpenComment(row: Doc<"messages"> | null): row is Doc<"messages"> {
   return (
@@ -78,7 +82,7 @@ function taskRef(session: Doc<"sessions"> | null): string {
 async function unansweredComment(
   db: DatabaseReader,
   link: Doc<"previewCommentTasks">,
-): Promise<Doc<"messages"> | null> {
+): Promise<{ comment: Doc<"messages">; linkedAt: number } | null> {
   const [comment, latestReply] = await Promise.all([
     db.get(link.commentId),
     db
@@ -88,7 +92,9 @@ async function unansweredComment(
       .first(),
   ]);
   if (!isOpenComment(comment)) return null;
-  return latestReply !== null && latestReply.timestamp > link.linkedAt ? null : comment;
+  return latestReply !== null && latestReply.timestamp > link.linkedAt
+    ? null
+    : { comment, linkedAt: link.linkedAt };
 }
 
 /**
@@ -98,7 +104,8 @@ async function unansweredComment(
  * `splitCoordinatorTurnReply`). A comment is answered once a reply that quotes it
  * comes from a turn that started after the work was sent. The turn that sends
  * the work starts before `linkedAt`, so its own reply does not count, and
- * sending more work opens the comment again.
+ * sending more work opens the comment again. The tag lists the captures the task
+ * shared since the work was sent; the coordinator keeps the ones for this comment.
  */
 export async function commentHintLines(
   db: DatabaseReader,
@@ -111,15 +118,24 @@ export async function commentHintLines(
       .withIndex("by_session_and_comment", (q) => q.eq("sessionId", sessionId))
       .take(LIST_LIMIT);
     const newest = links.sort((a, b) => b.linkedAt - a.linkedAt);
-    const [session, comments] = await Promise.all([
+    const [session, captures, comments] = await Promise.all([
       db.get(sessionId),
+      reportCaptures(db, sessionId),
       Promise.all(newest.map((link) => unansweredComment(db, link))),
     ]);
-    for (const comment of comments) {
-      if (comment === null) continue;
+    for (const open of comments) {
+      if (open === null) continue;
+      const { comment, linkedAt } = open;
+      const names = [
+        ...new Set(
+          captures
+            .filter(({ report }) => report._creationTime >= linkedAt)
+            .map(({ name }) => name),
+        ),
+      ];
       const words = replyQuoteText(parseAnnotationDisplay(comment.content)?.feedback ?? comment.content);
       lines.push(
-        `- Preview comment ${comment._id} ("${words}") sent work to ${taskRef(session)}. When this update finishes that work or needs the commenter, put that part in ${replyPartOpenTag(comment._id)}…${REPLY_PART_CLOSE_TAG}; it shows only in the comment's thread, not in this chat.`,
+        `- Preview comment ${comment._id} ("${words}") sent work to ${taskRef(session)}. When this update finishes that work or needs the commenter, put that part in ${replyPartOpenTag(comment._id, names)}…${REPLY_PART_CLOSE_TAG}; it shows only in the comment's thread, not in this chat.${names.length > 0 ? ` ${CAPTURES_RULE}` : ""}`,
       );
     }
   }

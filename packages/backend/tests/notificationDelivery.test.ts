@@ -4,6 +4,7 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
+import { inboxRows } from "@eva/shared/inbox";
 import { digestWindowStart } from "../convex/_notifications/digestWindow";
 import {
   notificationEmail,
@@ -201,39 +202,31 @@ describe("notification delivery", () => {
   );
 
   test(
-    "a routed question is a Needs you question until it is read",
+    "a decision an agent needs stays in the Inbox when read, and closes when its chat does; notes never show",
     async () => {
       const { t, ids } = await fixture();
-      const notificationId = await t.run((ctx) =>
-        ctx.db.insert("notifications", {
-          userId: ids.authorId,
-          type: "routed_question",
-          title: 'Eva asked about "Rollout date"',
-          read: false,
-          createdAt: Date.now(),
-          repoId: ids.repoId,
-          chatTarget: ids.sessionId,
-        }),
-      );
-      const asAuthor = t.withIdentity({ subject: AUTHOR_CLERK });
-      const rows = await asAuthor.query(api.needsYou.list, {});
-      expect(rows).toContainEqual(
-        expect.objectContaining({
-          key: `notification:${notificationId}`,
-          group: "question",
-          source: "session",
-          chatTarget: ids.sessionId,
-        }),
-      );
-
-      await asAuthor.mutation(api.notifications.markAsRead, {
-        id: notificationId,
+      const chat = { kind: "session" as const, id: ids.sessionId };
+      const note = { userId: ids.authorId, urgency: "normal" as const, chat };
+      await t.mutation(internal.mcp.agentInteractionQueries.notifyUserFromAgent, {
+        ...note,
+        title: "Finished",
+        needsDecision: false,
       });
-      expect(
-        (await asAuthor.query(api.needsYou.list, {})).some(
-          (row) => row.key === `notification:${notificationId}`,
-        ),
-      ).toBe(false);
+      const id = await t.mutation(internal.mcp.agentInteractionQueries.notifyUserFromAgent, {
+        ...note,
+        title: "Which rollout date?",
+        needsDecision: true,
+      });
+      const asAuthor = t.withIdentity({ subject: AUTHOR_CLERK });
+      const rows = async () =>
+        inboxRows(await asAuthor.query(api.needsYou.list, {})).map((row) => [row.title, row.action, row.dismissId]);
+      expect(await rows()).toEqual([["Which rollout date?", "reply", undefined]]);
+
+      await asAuthor.mutation(api.notifications.markAsRead, { id });
+      expect(await rows()).toHaveLength(1);
+
+      await t.run((ctx) => ctx.db.patch(ids.sessionId, { workStatus: "done" }));
+      expect(await rows()).toEqual([]);
     },
     TIMEOUT_MS,
   );

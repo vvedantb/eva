@@ -71,7 +71,7 @@ export function projectPreviewTools(
       name: "start_project_preview",
       description: `Start this project's preview: its own sandbox that runs the project branch with the repo's startup and background commands, apart from your sandbox and the session sandboxes. Coordinator only. A running preview is left alone. It pauses when idle; call this again to wake it.
 
-Every start ends in a sync: it pulls the branch head and checks the background commands still run. New commits on the project branch reach a running preview by themselves. Eva runs no migration: when a merged change needs one, run it with run_project_preview_command. A failed start or sync wakes you with the last log lines. The reply is the preview state; the start takes a few minutes.`,
+Every start ends in a sync: it pulls the branch head and checks the background commands still run. New commits on the project branch reach a running preview by themselves. After each sync that brings new commits, Eva runs the \`sync\` commands of the repo's .eva/config.json by itself (pending migrations and upsert seeds): do not run them again. When a merged change needs a data command that \`sync\` does not have, start a task that adds it there. Eva never runs the startup commands again in a preview, because they may reset its data; do not run them or a seed that resets data yourself. A failed start or sync wakes you with the last log lines. The reply is the preview state; the start takes a few minutes.`,
       mutating: true,
       input: {},
       handler: async () =>
@@ -102,7 +102,7 @@ Every start ends in a sync: it pulls the branch head and checks the background c
 
     defineTool({
       name: "run_project_preview_command",
-      description: `Run one shell command in this project's preview sandbox, from the repo root, in a login shell (the same tools and env vars as the background commands). Coordinator only. Use it for a migration, a seed or a check on the project branch, for example \`cd packages/backend && npx convex run migrations:run\`. Only on a running preview; it never wakes a paused one.
+      description: `Run one shell command in this project's preview sandbox, from the repo root, in a login shell (the same tools and env vars as the background commands). Coordinator only. Use it for a check on the project branch, or for a one-time data fix after a sync failed. Eva runs the repo's \`sync\` commands (migrations and upsert seeds) by itself. Never run a command that resets the preview's data. Only on a running preview; it never wakes a paused one.
 
 The reply has the exit code and the output (the last 20,000 characters). "timeoutSeconds" defaults to ${DEFAULT_COMMAND_TIMEOUT_SECONDS} (max ${MAX_COMMAND_TIMEOUT_SECONDS}). Do not start long-running servers here: background commands are restart_project_preview's job.`,
       mutating: true,
@@ -178,7 +178,7 @@ The reply has the exit code and the output (the last 20,000 characters). "timeou
 
     defineTool({
       name: "restart_project_preview",
-      description: `Relaunch the background commands (for example \`convex dev\`) of this project's running preview, on the latest commit of the project branch. Coordinator only. Uncommitted edits in the preview are lost. Use it after a migration or a fix, or when a daemon died. The relaunch runs in the background: the preview shows "syncing", then "ready" or "failed"; a failure wakes you with the last log lines. It never wakes a paused preview: use start_project_preview for that.`,
+      description: `Relaunch the background commands (for example \`convex dev\`) of this project's running preview, on the latest commit of the project branch. Coordinator only. Uncommitted edits in the preview are lost. Use it when a daemon died, or to try a failed sync again (that also runs the \`sync\` commands again). The relaunch runs in the background: the preview shows "syncing", then "ready" or "failed"; a failure wakes you with the last log lines. It never wakes a paused preview: use start_project_preview for that.`,
       mutating: true,
       input: {},
       handler: async () =>

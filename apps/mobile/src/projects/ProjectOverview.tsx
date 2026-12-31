@@ -8,7 +8,14 @@ import {
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { ProjectStatus } from "@eva/shared/projectStatus";
 import { canSwitchToProjectBranch, PROJECT_STAGE_LABELS, USE_PROJECT_BRANCH_LABEL } from "@eva/shared/projectView";
-import { IconArrowUpRight, IconCalendar, IconGitBranch, IconTag, IconUser, IconUsers } from "@tabler/icons-react-native";
+import {
+  IconArrowUpRight,
+  IconCalendar,
+  IconGitBranch,
+  IconTag,
+  IconUser,
+  IconUsers,
+} from "@vvedantb/native-ui/icons";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { SheetRow, Textarea, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -19,10 +26,11 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { ProjectChatProvider, renderChatLink } from "@/chat/DocLinkText";
 import { FooterSheet } from "@/chat/ComposerFooter";
+import { MachineRow } from "@/computers/MachineRow";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
-import { ProjectProgress, ProjectStageCounts } from "@/projects/ProjectProgress";
-import { ProjectModelBudget } from "@/projects/ProjectModelBudget";
+import { ProjectLedger } from "@/projects/ProjectLedger";
 import { ProjectProgressChart } from "@/projects/ProjectProgressChart";
 import { PriorityIcon } from "@/quickTasks/PriorityIcon";
 import { userLabel } from "@/quickTasks/QuickTaskListOptions";
@@ -51,14 +59,14 @@ export function ProjectOverview({
   const currentUserId = useQuery(api.auth.me, {});
   const updateProject = useMutation(api.projects.update);
   const switchToProjectBranch = useMutation(api.projects.switchToProjectBranch);
-  const [editingContext, setEditingContext] = useState(false);
+  const [contextFrom, setContextFrom] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"priority" | "lead" | null>(null);
   const readOnly = project.archivedAt !== undefined;
   const openSheet = (next: "priority" | "lead") => (readOnly ? undefined : () => setSheet(next));
   const saveContext = (value: string) => {
-    setEditingContext(false);
+    setContextFrom(null);
     const description = value.trim();
-    if (description === (project.description ?? "")) return;
+    if (value === contextFrom || description === (project.description ?? "")) return;
     updateProject({ id: project._id, description }).catch(() => toast.error("Couldn't save project context"));
   };
   const update = (fields: Omit<Parameters<typeof updateProject>[0], "id">, failure: string) => {
@@ -91,10 +99,10 @@ export function ProjectOverview({
         <Text className="font-instrument-sans-medium text-xs" style={{ color: muted, fontWeight: "500" }}>
           Project context
         </Text>
-        {editingContext ? (
+        {contextFrom !== null ? (
           <Textarea
             autoFocus
-            defaultValue={project.description ?? ""}
+            defaultValue={contextFrom}
             accessibilityLabel="Project context"
             onEndEditing={(event) => saveContext(event.nativeEvent.text)}
           />
@@ -103,7 +111,7 @@ export function ProjectOverview({
             accessibilityRole={readOnly ? "text" : "button"}
             accessibilityLabel={readOnly ? "Project context" : "Edit project context"}
             disabled={readOnly}
-            onPress={() => setEditingContext(true)}
+            onPress={() => setContextFrom(project.description ?? "")}
             className="active:opacity-70"
           >
             {project.description ? (
@@ -116,12 +124,7 @@ export function ProjectOverview({
           </Pressable>
         )}
       </View>
-      {status ? (
-        <View className="mt-4 gap-3">
-          <ProjectStageCounts status={status} />
-          <ProjectProgress status={status} />
-        </View>
-      ) : null}
+      <ProjectLedger projectId={project._id} repoId={project.repoId} />
       <ProjectProgressChart projectId={project._id} />
       {summaryDoc ? (
         <View className="mt-3 gap-2 rounded-xl p-4" style={{ backgroundColor: theme.card }}>
@@ -142,7 +145,9 @@ export function ProjectOverview({
               <IconArrowUpRight size={14} color={muted} />
             </Pressable>
           </View>
-          <Markdown>{summaryDoc.content}</Markdown>
+          <ProjectChatProvider value={{ projectId: project._id, repoId: repo._id }}>
+            <Markdown renderLink={renderChatLink}>{summaryDoc.content}</Markdown>
+          </ProjectChatProvider>
         </View>
       ) : null}
 
@@ -181,8 +186,8 @@ export function ProjectOverview({
             }}
           />
         ) : null}
+        <MachineRow id={project._id} />
       </FieldGroup>
-      <ProjectModelBudget projectId={project._id} repoId={project.repoId} readOnly={readOnly} />
       <FieldGroup title="Dates">
         <FieldRow label="Dates" icon={<IconCalendar size={16} color={muted} />} value={dateRange || "No dates"} color={dateRange ? undefined : muted} />
       </FieldGroup>

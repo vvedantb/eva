@@ -27,17 +27,6 @@ test("buildProjectPrSections lists completed tasks with optional descriptions", 
   ]);
 });
 
-test("buildPrBody joins sections and appends Eva footer link", () => {
-  const body = buildPrBody(
-    [{ heading: "Task", content: "Hello" }],
-    "https://eva.example.com/task/1",
-  );
-  expect(body).toContain("## Task\nHello\n");
-  expect(body).toContain(
-    "[View in Eva](https://eva.example.com/task/1) | *Created by Eva*",
-  );
-});
-
 test("upsertRelatedPrsBlock lists a task's sibling PRs once, above the footer", () => {
   const evaUrl = "https://eva.example.com/task/1";
   const body = buildPrBody(

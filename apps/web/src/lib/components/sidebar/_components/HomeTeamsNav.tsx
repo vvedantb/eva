@@ -8,7 +8,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@vvedantb/ui";
-import { IconChevronDown, IconUsers } from "@tabler/icons-react";
+import { IconChevronDown, IconUsers } from "@vvedantb/ui/icons";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import {
   SharedLayoutNavSurface,

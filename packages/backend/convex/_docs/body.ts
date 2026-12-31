@@ -3,6 +3,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { prosemirrorSync } from "../prosemirrorSync";
 import { markdownToDocJson } from "../_docEditor/markdown";
+import { refreshDocumentEntry } from "./list";
 
 export async function replaceDocBody(
   ctx: MutationCtx,
@@ -25,4 +26,5 @@ export async function replaceDocBody(
     contentUpdatedAt: now,
     updatedAt: now,
   });
+  await refreshDocumentEntry(ctx.db, docId);
 }

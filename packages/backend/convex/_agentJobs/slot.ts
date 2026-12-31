@@ -66,6 +66,7 @@ async function ephemeralJobSandbox(
   switch (owner.kind) {
     case "doc":
     case "evaluation":
+    case "prReview":
       return fromTurn;
     case "automation": {
       if (fromTurn) return fromTurn;
@@ -142,11 +143,26 @@ export async function tearDownStaleAgentJob(
       await scheduleArenaCheckCompletion(ctx, report);
       return;
     }
-    case "automation":
+    case "automation": {
+      const run = await ctx.db.get(owner.id);
+      if (run?.video?.status === "making") {
+        await ctx.db.patch(owner.id, {
+          video: { status: "failed", error },
+          activeWorkflowId: undefined,
+        });
+        return;
+      }
       await ctx.db.patch(owner.id, {
         status: "error",
         error,
         finishedAt: now,
+        activeWorkflowId: undefined,
+      });
+      return;
+    }
+    case "prReview":
+      await ctx.db.patch(owner.id, {
+        state: { kind: "failed", error, at: now },
         activeWorkflowId: undefined,
       });
       return;

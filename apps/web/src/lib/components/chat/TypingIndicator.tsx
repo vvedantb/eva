@@ -57,7 +57,7 @@ export function WorkingBubble({
         <span
           key={i}
           aria-hidden
-          className="size-1.5 animate-pulse rounded-full bg-muted-foreground motion-reduce:animate-none"
+          className="size-1.5 animate-pulse rounded-full bg-muted-foreground"
           style={{ animationDelay: `${i * 200}ms` }}
         />
       ))}

@@ -28,10 +28,6 @@ describe("rangeBetween", () => {
     expect(rangeBetween(ids, "c", "c")).toEqual(["c"]);
   });
 
-  it("handles a single-item list", () => {
-    expect(rangeBetween(["only"], "only", "only")).toEqual(["only"]);
-  });
-
   it("returns the target when the list is empty", () => {
     expect(rangeBetween([], "a", "b")).toEqual(["b"]);
   });

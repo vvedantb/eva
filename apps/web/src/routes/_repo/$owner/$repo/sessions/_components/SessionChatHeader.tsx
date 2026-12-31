@@ -1,4 +1,4 @@
-import type { Doc, Id } from "@eva/backend";
+import type { Doc } from "@eva/backend";
 import { SandboxCommitPushButton } from "@/lib/components/sandbox/SandboxCommitPushButton";
 import { SandboxStartStopButton } from "@/lib/components/sandbox/SandboxStartStopButton";
 import { useSessionSandboxError } from "@/lib/components/sandbox/SandboxErrorNotice";
@@ -8,9 +8,7 @@ import { PrMergeConfetti } from "@/lib/components/celebration/PrMergeConfetti";
 
 interface SessionChatHeaderArgs {
   session: Doc<"sessions">;
-  chatId: Id<"sessionChats">;
   isExecuting: boolean;
-  messageCount: number;
   isSandboxActive: boolean;
   isSandboxToggling: boolean;
   sandboxGitSync: Doc<"sessions">["sandboxGitSync"];
@@ -21,9 +19,7 @@ interface SessionChatHeaderArgs {
 
 export function useSessionChatHeader({
   session,
-  chatId,
   isExecuting,
-  messageCount,
   isSandboxActive,
   isSandboxToggling,
   sandboxGitSync,
@@ -54,8 +50,6 @@ export function useSessionChatHeader({
       <SessionHeaderMenu
         session={session}
         isExecuting={isExecuting}
-        chatId={chatId}
-        canRecap={messageCount > 0}
         onOpenReviewModal={canSendForReview ? onOpenReviewModal : undefined}
       />
     </>

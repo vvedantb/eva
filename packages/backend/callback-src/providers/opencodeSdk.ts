@@ -13,6 +13,8 @@ import {
   recordSdkRetry,
   trimBufferHead,
 } from "../runtime/buffers.js";
+import { sleep } from "../runtime/daemonProcess.js";
+import { holdRemoteTurn } from "../runtime/remoteTurn.js";
 import { callbackState as S } from "../runtime/state.js";
 import {
   syncOpencodeStateToPersist,
@@ -43,6 +45,8 @@ const SDK_ENTRY_RELPATH = "/dist/client.js";
 const IDLE_PROBE_AFTER_MS = 60_000;
 const IDLE_PROBE_INTERVAL_MS = 15_000;
 const IDLE_PROBE_STREAK = 2;
+const LEFTOVER_POLL_MS = 100;
+const LEFTOVER_TIMEOUT_MS = 10_000;
 
 async function loadOpencodeSdk(): Promise<OpencodeSdkModule> {
   const mod: OpencodeSdkModule = await import(
@@ -252,6 +256,42 @@ function requireData<TData>(
 }
 
 /**
+ * Stops a turn that an earlier callback left running in this session. The
+ * server outlives the callback, so a killed callback can leave its turn busy;
+ * the next prompt would then wait for it and report its output and its end.
+ * Returns false when the server did not settle in time, because a long turn can
+ * lock up the server on abort.
+ */
+export async function stopLeftoverTurn(
+  client: { session: Pick<OpencodeClientLike["session"], "status" | "abort"> },
+  sessionId: string,
+  timeoutMs = LEFTOVER_TIMEOUT_MS,
+): Promise<boolean> {
+  let expired = false;
+  const isBusy = async (): Promise<boolean> => {
+    const status = (await client.session.status()).data?.[sessionId];
+    return status !== undefined && status.type !== "idle";
+  };
+  const settle = async (): Promise<boolean> => {
+    if (!(await isBusy())) return true;
+    log("opencode session is still busy with an earlier turn — aborting it");
+    await client.session.abort({ path: { id: sessionId } });
+    while (await isBusy()) {
+      if (expired) return false;
+      await sleep(LEFTOVER_POLL_MS);
+    }
+    return true;
+  };
+  return await Promise.race([
+    settle(),
+    sleep(timeoutMs).then(() => {
+      expired = true;
+      return false;
+    }),
+  ]);
+}
+
+/**
  * Runs one OpenCode turn against the sandbox's `opencode serve` process.
  *
  * Shape mirrors runCursorSdkAttempt: SSE events are reshaped into the CLI's
@@ -295,7 +335,6 @@ export async function runOpencodeSdkAttempt(
     baseUrl,
     directory: AGENT_CWD,
   });
-  const mcpRegistered = ensureEvaMcpServers(client);
 
   const persistSessionId = (sessionId: string): void => {
     S.activeOpencodeSessionId = sessionId;
@@ -328,6 +367,12 @@ export async function runOpencodeSdkAttempt(
     if (existing.data) {
       sessionId = existing.data.id;
       persistSessionId(sessionId);
+      if (!(await stopLeftoverTurn(client, sessionId))) {
+        await ensureOpencodeServer();
+        if (!(await stopLeftoverTurn(client, sessionId))) {
+          throw new Error("The previous Opencode turn did not stop");
+        }
+      }
     } else {
       log(
         "runOpencodeSdkAttempt: session " +
@@ -341,6 +386,7 @@ export async function runOpencodeSdkAttempt(
     sessionId = await createFreshSession();
   }
 
+  const mcpRegistered = ensureEvaMcpServers(client);
   const combinedPrompt = withSystemPrompt(readTurnPrompt());
   const model = splitOpencodeModel(normalizedOpencodeModel);
 
@@ -357,6 +403,7 @@ export async function runOpencodeSdkAttempt(
     resolveTerminal();
   };
 
+  const userMessageIds = new Set<string>();
   let assistantMessageId = "";
   let usage: TurnUsage = ZERO_USAGE;
   let turnErrorMessage = "";
@@ -375,8 +422,12 @@ export async function runOpencodeSdkAttempt(
     if (line) pushLine(line + "\n");
   };
 
+  const abortSession = async (): Promise<void> => {
+    await client.session.abort({ path: { id: sessionId } });
+  };
+
   const abortTurn = (): void => {
-    client.session.abort({ path: { id: sessionId } }).catch(() => {
+    abortSession().catch(() => {
     });
     markTerminal();
   };
@@ -448,10 +499,14 @@ export async function runOpencodeSdkAttempt(
       idleProbeStreak = 0;
       const part = event.properties?.part;
       if (event.type === "message.part.updated" && part) {
-        emitPart(part);
+        if (!userMessageIds.has(part.messageID)) emitPart(part);
         continue;
       }
       const info = event.properties?.info;
+      if (event.type === "message.updated" && info?.role === "user") {
+        userMessageIds.add(info.id);
+        continue;
+      }
       if (event.type === "message.updated" && info?.role === "assistant") {
         assistantMessageId = info.id;
         usage = readTurnUsage(info);
@@ -469,6 +524,7 @@ export async function runOpencodeSdkAttempt(
     }
   };
 
+  let releaseRemoteTurn = (): void => {};
   try {
     const events = await client.event.subscribe({ signal: streamAbort.signal });
     const consumed = consumeEvents(events.stream);
@@ -476,6 +532,7 @@ export async function runOpencodeSdkAttempt(
     });
 
     await mcpRegistered;
+    releaseRemoteTurn = holdRemoteTurn(abortSession);
     const accepted = await client.session.promptAsync({
       path: { id: sessionId },
       body: {
@@ -536,6 +593,7 @@ export async function runOpencodeSdkAttempt(
       extraStderr: readOpencodeServerLogTail(1_000),
     });
   } finally {
+    releaseRemoteTurn();
     clearInterval(healthTimer);
     markTerminal();
     streamAbort.abort();

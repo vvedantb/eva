@@ -3,7 +3,6 @@ import {
   parseRouteNumId,
   replaceRouteIdSegment,
   resolveEntity,
-  routeNumIdFromPath,
 } from "./numId";
 
 describe("parseRouteNumId", () => {
@@ -23,16 +22,6 @@ describe("replaceRouteIdSegment", () => {
     ).toBe("/acme/app/quick-tasks/7");
   });
 
-  it("keeps trailing route segments (tabs, sub-views)", () => {
-    expect(
-      replaceRouteIdSegment(
-        `/acme/app/docs/${legacyId}/content`,
-        legacyId,
-        41,
-      ),
-    ).toBe("/acme/app/docs/41/content");
-  });
-
   it("only touches its own segment so nested ids redirect independently", () => {
     const taskId = "kd9zzz999yyy888xxx777www666vvv";
     expect(
@@ -42,21 +31,6 @@ describe("replaceRouteIdSegment", () => {
         3,
       ),
     ).toBe(`/acme/app/projects/3/${taskId}/activity`);
-  });
-});
-
-describe("routeNumIdFromPath", () => {
-  const base = "/acme/app/quick-tasks";
-
-  it("reads the id segment and ignores anything below it", () => {
-    expect(routeNumIdFromPath(`${base}/204`, base)).toBe("204");
-    expect(routeNumIdFromPath(`${base}/204/sandbox`, base)).toBe("204");
-  });
-
-  it("has no id on the section root or a different section", () => {
-    expect(routeNumIdFromPath(base, base)).toBeNull();
-    expect(routeNumIdFromPath(`${base}/`, base)).toBeNull();
-    expect(routeNumIdFromPath("/acme/app/projects/204", base)).toBeNull();
   });
 });
 
@@ -113,7 +87,6 @@ describe("resolveEntity", () => {
     expect(resolveEntity(doc._id, doc, { kind: "loading" }).status).toBe(
       "loading",
     );
-    expect(resolveEntity(doc._id, doc, { kind: "not-found" }).doc).toBeNull();
   });
 
   it("is not-found for a param that is neither a numId nor a legacy lookup", () => {

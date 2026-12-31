@@ -36,7 +36,10 @@ export async function deleteChatRows(
           .query("messages")
           .withIndex("by_parent", (q) => q.eq("parentId", parentId))
           .take(messageLimit);
-  for (const row of messages) await ctx.db.delete(row._id);
+  for (const row of messages) {
+    if (row.foldedActivity) await ctx.db.delete(row.foldedActivity.id);
+    await ctx.db.delete(row._id);
+  }
   deleted += messages.length;
   if (messageLimit !== undefined && messages.length === messageLimit) {
     return { deleted, done: false };

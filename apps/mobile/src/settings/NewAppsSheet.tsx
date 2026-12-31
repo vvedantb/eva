@@ -12,6 +12,7 @@ import {
 import { toast } from "@vvedantb/native-ui/toast";
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import { useWhileMounted } from "@eva/shared/whileMounted";
 import { useState } from "react";
 import { CodebaseCheckList } from "@/settings/CodebaseCheckList";
 
@@ -23,6 +24,7 @@ export function NewAppsSheet({ apps, onClose }: { apps: ReadonlyArray<NewApp>; o
   const importDetectedApps = useAction(api.github.importDetectedApps);
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
   const [saving, setSaving] = useState(false);
+  const closeAfterSave = useWhileMounted(onClose);
   const codebases = new Map<string, NewApp[]>();
   for (const app of apps) {
     const key = `${app.owner}/${app.name}`;
@@ -58,7 +60,7 @@ export function NewAppsSheet({ apps, onClose }: { apps: ReadonlyArray<NewApp>; o
       }
     }
     setSaving(false);
-    onClose();
+    closeAfterSave();
   };
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>

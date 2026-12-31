@@ -6,6 +6,7 @@ const live = {
   currentContent: "Answer so far",
   pendingQuestion: undefined,
   chunkIds: ["a", "b"],
+  contentChunkIds: [],
 };
 
 describe("assembleActivity", () => {
@@ -16,6 +17,14 @@ describe("assembleActivity", () => {
       currentContent: "Answer so far",
       pendingQuestion: undefined,
     });
+  });
+
+  test("waits for response text and joins corrected chunks in order", () => {
+    const row = { ...live, contentChunkIds: ["start", "middle"], currentContent: " end" };
+    const partial = { a: "[]", b: "[]", middle: " middle" };
+    expect(assembleActivity(row, partial)).toBeUndefined();
+    expect(assembleActivity(row, { ...partial, start: "First" })?.currentContent).toBe("First middle end");
+    expect(assembleActivity(row, { ...partial, start: "Edited" })?.currentContent).toBe("Edited middle end");
   });
 
   test("is undefined until every chunk is in, so no step goes missing", () => {

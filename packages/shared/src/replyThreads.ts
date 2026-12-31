@@ -32,6 +32,25 @@ export function threadTurnStatusText(hasQuestion: boolean): string {
   return hasQuestion ? "Eva has a question in a thread on" : "Eva is replying in a thread on";
 }
 
+export type ThreadLatestAnswer =
+  | { status: "working" | "question" | "stopped" | "failed" }
+  | { status: "done"; excerpt: string };
+
+/** The line beside a preview comment's replies in the chat: Eva's newest answer, or what she is doing. */
+export function threadLatestAnswerText(answer: ThreadLatestAnswer): string {
+  switch (answer.status) {
+    case "working":
+      return "Working…";
+    case "question":
+      return "Eva has a question";
+    case "stopped":
+    case "failed":
+      return "Eva stopped before finishing";
+    case "done":
+      return answer.excerpt;
+  }
+}
+
 export function threadAnswerContent(answer: string): string {
   return `@[Eva](${EVA_MENTION_ID}) ${answer}`;
 }

@@ -31,12 +31,14 @@ test("parseClaudeSdkTaxonomy maps compacting status and completes on next messag
     parseClaudeSdkTaxonomy({
       type: "system",
       subtype: "compact_boundary",
+      compact_metadata: { trigger: "auto", pre_tokens: 200_000, post_tokens: 14_000 },
     }),
   );
   expect(S.accumulatedSteps[0]?.status).toBe("complete");
   expect(S.accumulatedSteps[1]).toMatchObject({
     type: "notice",
     label: "Context compacted",
+    detail: "200k → 14k",
     status: "complete",
   });
 });

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
-import { IconPaperclip } from "@tabler/icons-react";
+import { IconPaperclip } from "@vvedantb/ui/icons";
 import { toast, useRequestConfirm, ConfirmDialog } from "@vvedantb/ui";
 import { api, type Id } from "@eva/backend";
 import { AttachmentCard } from "@/lib/components/attachments/AttachmentCard";

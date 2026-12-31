@@ -1,9 +1,18 @@
 import { api, type Doc, type Id } from "@eva/backend";
-import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
+import { DEFAULT_SANDBOX_PROVIDER, FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { describeCron } from "@eva/shared/automations";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { formatBuildDuration, isSeededEntry, snapshotBuildStatus } from "@eva/shared/snapshotStatus";
-import { IconAlertTriangle, IconCamera, IconCheck, IconChevronDown, IconChevronRight, IconPlayerPlay, IconPlayerStop, IconTrash } from "@tabler/icons-react-native";
+import {
+  IconAlertTriangle,
+  IconCamera,
+  IconCheck,
+  IconChevronDown,
+  IconChevronRight,
+  IconPlayerPlay,
+  IconPlayerStop,
+  IconTrash,
+} from "@vvedantb/native-ui/icons";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsEmptyState, SettingsSection } from "@vvedantb/native-ui/layout";
 import { Button, CenteredSpinner, Spinner } from "@vvedantb/native-ui/primitives";
@@ -111,15 +120,17 @@ function ConfigurationTab({ app, snapshot }: { app: Doc<"githubRepos">; snapshot
       </SettingsSection>
       {snapshot ? <RebuildRequiredWarning /> : null}
       <CommandsSection app={app} />
-      <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground, lineHeight: 18 }}>
-        {"Requires Vercel Sandbox credentials: "}
-        <Text className="font-mono">VERCEL_TOKEN</Text>
-        {" and "}
-        <Text className="font-mono">VERCEL_TEAM_ID</Text>
-        {" (team or repo), and "}
-        <Text className="font-mono">VERCEL_PROJECT_ID</Text>
-        {" on this app — not borrowed from a sibling repo."}
-      </Text>
+      {(app.sandboxProvider ?? DEFAULT_SANDBOX_PROVIDER) === "vercel" ? (
+        <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground, lineHeight: 18 }}>
+          {"Requires Vercel Sandbox credentials: "}
+          <Text className="font-mono">VERCEL_TOKEN</Text>
+          {" and "}
+          <Text className="font-mono">VERCEL_TEAM_ID</Text>
+          {" (team or repo), and "}
+          <Text className="font-mono">VERCEL_PROJECT_ID</Text>
+          {" on this app — not borrowed from a sibling repo."}
+        </Text>
+      ) : null}
       {snapshot ? (
         <Button variant="destructive" leftIcon={<IconTrash size={14} color={theme.destructiveForeground} />} onPress={remove}>
           Delete Config
@@ -167,13 +178,13 @@ function StatusTab({
   const busy = building || isRunning || isSeeding;
   const rebuild = () => {
     setBuilding(true);
-    startBuild({ repoSnapshotId: snapshot._id, appRepoId: app._id })
+    void startBuild({ repoSnapshotId: snapshot._id, appRepoId: app._id })
       .catch(() => undefined)
       .then(() => setBuilding(false));
   };
   const cancel = (buildId: Id<"snapshotBuilds">) => {
     setCancelling(true);
-    cancelBuild({ buildId })
+    void cancelBuild({ buildId })
       .catch(() => toast.error("Couldn't cancel build", { id: "snapshot-build-cancel" }))
       .then(() => setCancelling(false));
   };
@@ -393,7 +404,7 @@ function BuildRow({ build, expanded, onToggle }: { build: Build; expanded: boole
             disabled={cancelling}
             onPress={() => {
               setCancelling(true);
-              cancelBuild({ buildId: build._id })
+              void cancelBuild({ buildId: build._id })
                 .catch(() => toast.error("Couldn't cancel build", { id: "snapshot-build-cancel" }))
                 .then(() => setCancelling(false));
             }}

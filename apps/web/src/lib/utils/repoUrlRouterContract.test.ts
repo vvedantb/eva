@@ -77,21 +77,9 @@ describe("a navigation does not need toInternalRepoHref", () => {
 });
 
 describe("a <Link> DOES need toInternalRepoHref", () => {
-  test("display form resolves to no route", () => {
-    expect(linkRouteId(DISPLAY)).not.toBe(sandboxTab.id);
-  });
-
-  test("internal form resolves to the sandbox-tab route", () => {
-    expect(linkRouteId(INTERNAL)).toBe(sandboxTab.id);
-  });
 
   test("wrapping the display form is what rescues it", () => {
     expect(linkRouteId(toInternalRepoHref(DISPLAY))).toBe(sandboxTab.id);
-  });
-
-  test("a plain repo needs no wrapping either way", () => {
-    expect(toInternalRepoHref(PLAIN)).toBe(PLAIN);
-    expect(linkRouteId(PLAIN)).toBe(sandboxTab.id);
   });
 });
 

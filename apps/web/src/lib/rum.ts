@@ -40,6 +40,20 @@ export function finish(name: BrowserMetric, limit = 30000) {
   });
 }
 
+const shiftRegions = ["clsShell", "clsSidebar", "clsChat", "clsPage", "clsOther"] as const satisfies BrowserMetric[];
+
+function shiftRegion(node: Node | null): (typeof shiftRegions)[number] {
+  const element = node instanceof Element ? node : node?.parentElement;
+  const main = document.querySelector("main");
+  if (!element || !main) return "clsOther";
+  const box = element.getBoundingClientRect();
+  const fillsMain = box.width >= main.clientWidth * 0.95 && box.height >= innerHeight * 0.95;
+  if (element.contains(main) || (main.contains(element) && fillsMain)) return "clsShell";
+  if (element.closest("[data-sidebar-card], [data-sidebar-rail]")) return "clsSidebar";
+  if (element.closest("[data-chat-pane]")) return "clsChat";
+  return main.contains(element) ? "clsPage" : "clsOther";
+}
+
 export function observeStartup() {
   if (!sampled || typeof PerformanceObserver === "undefined") return;
   const observer = new PerformanceObserver(list => {
@@ -58,8 +72,12 @@ export function observeStartup() {
     if (PerformanceObserver.supportedEntryTypes.includes(type))
       observer.observe({ type, buffered: true });
   }
-  void import("web-vitals").then(({ onCLS, onINP, onLCP }) => {
-    onCLS(metric => record("cls", metric.value));
+  void import("web-vitals/attribution").then(({ onCLS, onINP, onLCP }) => {
+    onCLS(({ value, attribution }) => {
+      record("cls", value);
+      const region = shiftRegions.find(name => name === attribution.largestShiftTarget);
+      if (region) record(region, attribution.largestShiftValue ?? 0);
+    }, { generateTarget: shiftRegion });
     onINP(metric => record("inp", metric.value));
     onLCP(metric => record("lcp", metric.value));
   }).catch(() => {});

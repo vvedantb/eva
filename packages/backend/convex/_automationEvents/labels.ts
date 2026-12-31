@@ -16,6 +16,8 @@ export function triggerHasEvent(
 
 export const DEFAULT_ISSUE_LABEL = "eva";
 
+export const DAILY_STANDUP_KEY = "daily-standup";
+
 export const REPO_EVENT_LABELS: Record<RepoEventKind, string> = {
   ci_failed: "CI fails on an Eva PR",
   pr_feedback: "someone reviews an Eva PR",
@@ -25,6 +27,8 @@ export const REPO_EVENT_LABELS: Record<RepoEventKind, string> = {
   pr_updated: "a commit is pushed to a PR",
   mentioned: "someone mentions Eva in a GitHub comment",
   production_alert: "an Axiom monitor alerts",
+  deploy_failed: "a production deploy fails on Vercel",
+  main_ci_failed: "CI fails on the default branch",
 };
 
 export const USER_REPO_EVENTS: ReadonlyArray<RepoEventKind> = [

@@ -55,7 +55,6 @@ async function seedChatRows(
     });
     await ctx.db.insert("chatUiPanels", {
       parentId,
-      prompt: "a table",
       spec: "{}",
       elementCount: 0,
       createdAt: 1,

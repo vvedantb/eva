@@ -12,7 +12,7 @@ import { findMainChat, type ChatSettingsSource } from "../_sessionChats/helpers"
 import { createSession } from "./mutations";
 import { requestSessionSandboxStart } from "./sandbox";
 import { isSessionArchived } from "./archive";
-import { assertStandaloneSession } from "./owner";
+import { assertStandaloneSession, assertWorksOnCode } from "./owner";
 
 export const getForkSource = internalAuthQuery({
   args: { sessionId: v.id("sessions") },
@@ -35,6 +35,7 @@ export const getForkSource = internalAuthQuery({
       ctx.userId,
     );
     assertStandaloneSession(session, "be forked");
+    assertWorksOnCode(session, "be forked");
     const repo = await ctx.db.get(session.repoId);
     if (!repo) throw new Error("Repository not found");
     return {
@@ -67,6 +68,7 @@ export const createForkedSession = internalAuthMutation({
       ctx.userId,
     );
     assertStandaloneSession(source, "be forked");
+    assertWorksOnCode(source, "be forked");
     const linkedRepos = await readAllPages((cursor) =>
       pagedReader(ctx.db)
         .query("sessionRepos")
@@ -82,6 +84,7 @@ export const createForkedSession = internalAuthMutation({
       ctx,
       {
         repoId: source.repoId,
+        computerId: source.computerId,
         title: `Fork · ${source.title}`,
         model: picks.lastModel,
         reasoningLevel: picks.lastReasoningLevel,

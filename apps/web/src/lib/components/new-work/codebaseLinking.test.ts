@@ -52,12 +52,6 @@ describe("toggleLinkedCodebase", () => {
       "fork",
     ]);
   });
-
-  test("a tick followed by an untick returns to the starting selection", () => {
-    const ticked = toggleLinkedCodebase(docs, [web]);
-    expect(ticked).toEqual(["web", "docs"]);
-    expect(toggleLinkedCodebase(docs, [web, docs])).toEqual(["web"]);
-  });
 });
 
 describe("pickableCodebaseRepos", () => {

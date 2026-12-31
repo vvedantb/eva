@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useMutation } from "convex/react";
 import { patchLoadedQuery } from "@vvedantb/server";
 import { api } from "@eva/backend";
@@ -6,23 +5,17 @@ import type { Id } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import {
   Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-  DialogFooter,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   SettingsEmptyState,
   ListEnter,
 } from "@vvedantb/ui";
-import { IconPlus, IconFolder } from "@tabler/icons-react";
+import { IconPlus, IconFolder } from "@vvedantb/ui/icons";
 import { TeamRepoCard } from "./TeamRepoCard";
+import { AppLogo } from "@/lib/components/AppLogo";
+import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
 type Repo = FunctionReturnType<typeof api.githubRepos.listByTeam>[number];
@@ -86,134 +79,46 @@ export function TeamReposTab({
     );
   });
 
-  const [dialog, setDialog] = useState({
-    open: false,
-    selectedRepoId: "",
-    error: "",
-    isSubmitting: false,
-  });
-
-  const handleDialogChange = (open: boolean) => {
-    if (!open) {
-      setDialog({
-        open: false,
-        selectedRepoId: "",
-        error: "",
-        isSubmitting: false,
-      });
-    } else {
-      setDialog((prev) => ({ ...prev, open: true }));
-    }
-  };
-
-  const handleAddRepo = async () => {
-    if (!dialog.selectedRepoId) {
-      setDialog((prev) => ({
-        ...prev,
-        error: "Please select a repository",
-      }));
-      return;
-    }
-
-    const foundRepo = allRepos.find((r) => r._id === dialog.selectedRepoId);
-    if (!foundRepo) {
-      setDialog((prev) => ({ ...prev, error: "Repository not found" }));
-      return;
-    }
-
-    setDialog((prev) => ({ ...prev, error: "", isSubmitting: true }));
-
-    try {
-      await assignRepo({ teamId, repoId: foundRepo._id });
-      setDialog({
-        open: false,
-        selectedRepoId: "",
-        error: "",
-        isSubmitting: false,
-      });
-    } catch (err) {
-      const errorMessage =
-        err instanceof Error ? err.message : "Failed to add repository";
-      setDialog((prev) => ({
-        ...prev,
-        error: errorMessage,
-        isSubmitting: false,
-      }));
-    }
-  };
-
   const availableRepos = allRepos.filter((r) => r.teamId !== teamId);
 
   return (
     <>
       <div className="mb-4 flex justify-end">
         {isOwner && (
-          <Dialog open={dialog.open} onOpenChange={handleDialogChange}>
-            <DialogTrigger asChild>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
               <Button size="sm">
                 <IconPlus size={16} className="mr-1.5" />
                 Add Repository
               </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Add Repository</DialogTitle>
-                <DialogDescription>
-                  Assign a codebase to this team.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="space-y-4">
-                {availableRepos.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    No unassigned codebases available.
-                  </p>
-                ) : (
-                  <Select
-                    value={dialog.selectedRepoId}
-                    onValueChange={(value) =>
-                      setDialog((prev) => ({
-                        ...prev,
-                        selectedRepoId: value,
-                        error: "",
-                      }))
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-h-80 overflow-y-auto">
+              {availableRepos.length === 0 ? (
+                <DropdownMenuItem disabled>
+                  No unassigned codebases
+                </DropdownMenuItem>
+              ) : (
+                availableRepos.map((repo) => (
+                  <DropdownMenuItem
+                    key={repo._id}
+                    onSelect={() =>
+                      void catchMutationError(
+                        assignRepo({ teamId, repoId: repo._id }),
+                        "Couldn't add repository",
+                        "team-repo-add",
+                      )
                     }
-                    disabled={dialog.isSubmitting}
                   >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select a repository" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {availableRepos.map((repo) => (
-                        <SelectItem key={repo._id} value={repo._id}>
-                          {repo.owner}/{repo.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-                {dialog.error ? (
-                  <div className="rounded-surface border border-destructive/50 bg-destructive/10 p-3">
-                    <p className="text-sm text-destructive">{dialog.error}</p>
-                  </div>
-                ) : null}
-              </div>
-              <DialogFooter>
-                <Button
-                  variant="secondary"
-                  onClick={() => handleDialogChange(false)}
-                  disabled={dialog.isSubmitting}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  onClick={handleAddRepo}
-                  disabled={dialog.isSubmitting || availableRepos.length === 0}
-                >
-                  {dialog.isSubmitting ? "Adding…" : "Add"}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+                    <AppLogo repo={repo} size={16} />
+                    {repoDisplayLabel(repo)}
+                    <span className="ml-auto pl-4 text-xs text-muted-foreground">
+                      {repo.owner}/{repo.name}
+                    </span>
+                  </DropdownMenuItem>
+                ))
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
       <div className="space-y-2">

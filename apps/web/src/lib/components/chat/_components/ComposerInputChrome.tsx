@@ -15,12 +15,11 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  tokenTransition,
   springTransition,
   usePromptInputController,
 } from "@vvedantb/ui";
 import type { PromptInputMessage } from "@vvedantb/ui";
-import { AnimatePresence, LayoutGroup, m } from "motion/react";
+import { LayoutGroup, m } from "motion/react";
 import { ComposerSpeechButton } from "@/lib/components/chat/_components/ComposerSpeechButton";
 import {
   MAX_CHAT_ATTACHMENTS,
@@ -33,10 +32,9 @@ import {
   MentionTextarea,
   type MentionTextareaHandle,
 } from "@/lib/components/chat/MentionTextarea";
-import { IconPlayerStop } from "@tabler/icons-react";
+import { IconPlayerStop } from "@vvedantb/ui/icons";
 import { composerBeamActive } from "@eva/shared/instantSend";
 import { useId, type RefObject } from "react";
-import type { Id } from "@eva/backend";
 import type { ChatRepo } from "@/lib/components/chat/chatBodyUtils";
 import { type SlashItem } from "@/lib/components/mentions";
 import { useComposerCompact } from "@/lib/components/chat/_components/useComposerCompact";
@@ -55,22 +53,11 @@ const COMPACT_EDITOR =
 const EXPANDED_EDITOR =
   "min-h-16 max-h-50 w-full self-stretch overflow-y-auto rounded-none px-4 pt-3.5 pb-1 text-left transition-[min-height,padding] duration-[var(--motion-base)] focus-visible:outline-hidden";
 
-interface DataMenuItem {
-  id: string;
-  label: string;
-  badge?: string;
-  provider?: SlashItem["provider"];
-  kind?: SlashItem["kind"];
-  description?: string;
-  personUserId?: Id<"users">;
-}
-
 export function ComposerInputChrome({
   repo,
   mentionEva,
   mentionRef,
   skillItems,
-  plusDataItems,
   placeholder,
   isExecuting,
   isInputDisabled,
@@ -92,7 +79,6 @@ export function ComposerInputChrome({
   mentionEva?: boolean;
   mentionRef: RefObject<MentionTextareaHandle | null>;
   skillItems: SlashItem[];
-  plusDataItems: DataMenuItem[];
   placeholder: string;
   isExecuting: boolean;
   isInputDisabled: boolean;
@@ -152,8 +138,9 @@ export function ComposerInputChrome({
       className="flex items-center gap-1"
     >
       <ComposerPlusMenu
-        inserts={{ dataItems: plusDataItems, skillItems, mentionRef }}
+        inserts={{ repoId: repo?.id, skillItems, mentionRef }}
         compact={compact}
+        disabled={isUploading}
       />
     </m.div>
   );
@@ -165,43 +152,14 @@ export function ComposerInputChrome({
       transition={springTransition}
       className="flex min-w-0 items-center gap-0.5"
     >
-      <ComposerSpeechButton disabled={isInputDisabled} />
-      <AnimatePresence initial={false}>
-        {isExecuting && !sendsInstantly ? (
-          <m.div
-            key="composer-stop"
-            className="inline-flex"
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.96 }}
-            transition={tokenTransition.fast}
-          >
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  size="icon-sm"
-                  type="button"
-                  variant="destructive"
-                  onClick={onCancel}
-                  aria-label="Stop Eva"
-                >
-                  <IconPlayerStop className="size-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent className="flex items-center gap-2">
-                Stop Eva
-                <ShortcutKbd id="cancelTurn" />
-              </TooltipContent>
-            </Tooltip>
-          </m.div>
-        ) : null}
-      </AnimatePresence>
-      <ChatBodySubmit
+      <ComposerSpeechButton disabled={isInputDisabled || isUploading} />
+      <ComposerAction
         disabled={isInputDisabled}
-        queues={isExecuting && !sendsInstantly}
+        running={isExecuting && !sendsInstantly}
         isUploading={isUploading}
         hasPendingContext={hasPendingContext}
         allowEmptySubmit={allowEmptySubmit}
+        onCancel={onCancel}
       />
     </m.div>
   );
@@ -218,9 +176,12 @@ export function ComposerInputChrome({
             data-mention-popup-anchor=""
             onSubmit={onPromptSubmit}
             multiple
-            maxFiles={MAX_CHAT_ATTACHMENTS}
+            maxFiles={isUploading ? 0 : MAX_CHAT_ATTACHMENTS}
             maxFileSize={MAX_CHAT_ATTACHMENT_BYTES}
-            onError={(err) => toast.error(chatAttachmentErrorMessage(err))}
+            onError={(err) => {
+              if (isUploading) toast.info("Uploading attachments…");
+              else toast.error(chatAttachmentErrorMessage(err));
+            }}
             dataDrop={
               pullRequests
                 ? {
@@ -252,6 +213,7 @@ export function ComposerInputChrome({
             <MentionTextarea
               key="composer-editor"
               ref={mentionRef}
+              disabled={isUploading}
               repo={repo}
               mentionEva={mentionEva}
               skillItems={skillItems}
@@ -285,41 +247,65 @@ export function ComposerInputChrome({
   );
 }
 
-function ChatBodySubmit({
+function ComposerAction({
   disabled,
-  queues,
+  running,
   isUploading,
   hasPendingContext,
   allowEmptySubmit,
+  onCancel,
 }: {
   disabled: boolean;
-  queues: boolean;
+  running: boolean;
   isUploading: boolean;
   hasPendingContext: boolean;
   allowEmptySubmit?: boolean;
+  onCancel: () => Promise<void>;
 }) {
   const { textInput, attachments } = usePromptInputController();
-  const isEmpty =
-    textInput.value.trim().length === 0 && attachments.files.length === 0;
+  const hasNothingToSend =
+    textInput.value.trim().length === 0 &&
+    attachments.files.length === 0 &&
+    !hasPendingContext &&
+    !allowEmptySubmit;
+
+  if (running && hasNothingToSend && !isUploading) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            size="icon-sm"
+            type="button"
+            variant="destructive"
+            className="size-9"
+            onClick={onCancel}
+            aria-label="Stop Eva"
+          >
+            <IconPlayerStop className="size-4" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent className="flex items-center gap-2">
+          Stop Eva
+          <ShortcutKbd id="cancelTurn" />
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
 
   return (
     <PromptInputSubmit
-      disabled={
-        disabled ||
-        isUploading ||
-        (isEmpty && !hasPendingContext && !allowEmptySubmit)
-      }
+      disabled={disabled || isUploading || hasNothingToSend}
       className="size-9"
       title={
         isUploading
           ? "Uploading attachments…"
-          : queues
+          : running
             ? "Queue message"
             : "Send message"
       }
     >
       <CrossfadeIconSlot iconKey={isUploading ? "uploading" : "send"}>
-        {isUploading ? <Spinner /> : <SendQueueIcon queued={queues} />}
+        {isUploading ? <Spinner /> : <SendQueueIcon queued={running} />}
       </CrossfadeIconSlot>
     </PromptInputSubmit>
   );

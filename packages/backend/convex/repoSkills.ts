@@ -27,6 +27,13 @@ const repoSkillListItemValidator = v.object({
   createdAt: v.number(),
 });
 
+const pickerSkillValidator = v.object({
+  _id: v.id("repoSkills"),
+  title: v.string(),
+  description: v.string(),
+  sourcePath: v.optional(v.string()),
+});
+
 const syncedSkillValidator = v.object({
   title: v.string(),
   description: v.string(),
@@ -72,6 +79,32 @@ export const listByRepo = authQuery({
         if (a.available !== b.available) return a.available ? -1 : 1;
         return a.title.localeCompare(b.title);
       });
+  },
+});
+
+/** Skills for the "/" menu. Its search matches the whole description, so do not shorten it here. */
+export const listForPicker = authQuery({
+  args: { repoId: v.id("githubRepos") },
+  returns: v.array(pickerSkillValidator),
+  handler: async (ctx, args) => {
+    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
+      return [];
+    }
+    const canonicalId = await resolveCanonicalRepoId(ctx.db, args.repoId);
+    const skills = await ctx.db
+      .query("repoSkills")
+      .withIndex("by_repo", (q) => q.eq("repoId", canonicalId))
+      .take(LIST_LIMIT);
+
+    return skills
+      .filter((skill) => skill.available === true)
+      .map((skill) => ({
+        _id: skill._id,
+        title: skill.title,
+        description: skill.description ?? skill.prompt ?? "",
+        sourcePath: skill.sourcePath,
+      }))
+      .sort((a, b) => a.title.localeCompare(b.title));
   },
 });
 

@@ -4,7 +4,7 @@ import { Badge, Checkbox, ListDivider, Text } from "@vvedantb/native-ui/primitiv
 import { FlatList, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PendingCommentCount, PrDiffGate, TruncatedNote } from "@/diff/PrFileDiff";
-import { usePendingLineComments, useViewedFiles, type DiffRef, type PrDiffState } from "@/diff/prDiffStore";
+import { usePendingLineComments, useViewedFiles, type PrRef, type PrDiffState } from "@/diff/prDiffStore";
 import { textColor, useScheme } from "@/ui/theme";
 
 const STATUS_CHIP: Record<DiffFileStatus, { label: string; variant: "success" | "destructive" | "secondary" } | null> = {
@@ -14,7 +14,7 @@ const STATUS_CHIP: Record<DiffFileStatus, { label: string; variant: "success" | 
   modified: null,
 };
 
-export function ReviewCode({ pr, state, onOpenFile }: { pr: DiffRef; state: PrDiffState; onOpenFile: (path: string) => void }) {
+export function ReviewCode({ pr, state, onOpenFile }: { pr: PrRef; state: PrDiffState; onOpenFile: (path: string) => void }) {
   const insets = useSafeAreaInsets();
   return (
     <PrDiffGate state={state}>
@@ -32,7 +32,7 @@ export function ReviewCode({ pr, state, onOpenFile }: { pr: DiffRef; state: PrDi
   );
 }
 
-function FileRow({ pr, entry, onOpen }: { pr: DiffRef; entry: DiffFileEntry; onOpen: () => void }) {
+function FileRow({ pr, entry, onOpen }: { pr: PrRef; entry: DiffFileEntry; onOpen: () => void }) {
   const scheme = useScheme();
   const muted = textColor(scheme, "muted");
   const { isViewed, setViewed } = useViewedFiles(pr);

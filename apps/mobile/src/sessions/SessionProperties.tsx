@@ -1,13 +1,18 @@
 import { api, type Id } from "@eva/backend";
 import { BOARD_COLUMN_LABELS, PRIORITY_LABELS, boardColumn } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconFolder, IconTag } from "@tabler/icons-react-native";
+import { useRepoTags } from "@eva/shared/pointInTimeQuery";
+import { isPendingSession } from "@eva/shared/quickTaskSessionPage";
+import { canEditTaskText } from "@eva/shared/taskDetail";
+import { IconFolder, IconTag } from "@vvedantb/native-ui/icons";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { MachineRow } from "@/computers/MachineRow";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import {
   PrioritySheet,
@@ -17,7 +22,8 @@ import {
 } from "@/quickTasks/OptionChips";
 import { PriorityIcon } from "@/quickTasks/PriorityIcon";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
-import { TaskModelRow } from "@/quickTasks/TaskModelRow";
+import { TaskDescription } from "@/quickTasks/TaskText";
+import { useTaskChatModel } from "@/quickTasks/useTaskChatModel";
 import { ArchivedBar } from "@/ui/ArchivedBar";
 import { FieldGroup, FieldRow } from "@/ui/FieldRows";
 import { useScheme } from "@/ui/theme";
@@ -55,8 +61,10 @@ export function SessionProperties({
 }) {
   const insets = useSafeAreaInsets();
   const projects = useQuery(api.projects.list, { repoId });
-  const allTags = useQuery(api.sessions.listTags, { repoId }) ?? [];
+  const allTags = useRepoTags({ repoId }) ?? [];
   const readOnly = task.deletedAt !== undefined;
+  const runFacts = useQuery(api.sessions.getRunFacts, { sessionId: task._id });
+  const model = useTaskChatModel(task._id);
   const updateTask = useMutation(api.sessions.updateWork);
   const update: UpdateTask = (fields, failure) => {
     updateTask({ id: task._id, ...fields }).catch(() => toast.error(failure));
@@ -65,13 +73,28 @@ export function SessionProperties({
   return (
     <View className="flex-1">
       {readOnly ? <ArchivedBar kind="task" /> : null}
-      <ScrollView
+      <KeyboardAwareScrollView
+        bottomOffset={16}
         style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           paddingHorizontal: 16,
           paddingBottom: insets.bottom + 24,
         }}
       >
+        {!runFacts || isPendingSession(task, runFacts.hasRuns) ? null : (
+          <FieldGroup title="Description">
+            <View className="px-2">
+              <TaskDescription
+                description={task.description}
+                repoId={repoId}
+                model={model}
+                editable={!readOnly && canEditTaskText(task.workStatus, runFacts.hasActiveRun)}
+                onSave={(description) => update({ description }, "Couldn't save the description")}
+              />
+            </View>
+          </FieldGroup>
+        )}
         <TaskProperties
           task={task}
           projects={projects}
@@ -79,7 +102,7 @@ export function SessionProperties({
           update={update}
           readOnly={readOnly}
         />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }
@@ -131,7 +154,6 @@ function TaskProperties({
           color={task.priority ? undefined : muted}
           onPress={openField("priority")}
         />
-        {task.repoId ? <TaskModelRow sessionId={task._id} repoId={task.repoId} readOnly={readOnly} /> : null}
         <FieldRow
           label="Labels"
           icon={<IconTag size={16} color={muted} />}
@@ -141,13 +163,16 @@ function TaskProperties({
           color={task.tags && task.tags.length > 0 ? undefined : muted}
           onPress={openField("tags")}
         />
-        <FieldRow
-          label="Project"
-          icon={<IconFolder size={16} color={muted} />}
-          value={project ? project.title : "Project"}
-          color={project ? undefined : muted}
-          onPress={openField("project")}
-        />
+        {task.computerId === undefined ? (
+          <FieldRow
+            label="Project"
+            icon={<IconFolder size={16} color={muted} />}
+            value={project ? project.title : "Project"}
+            color={project ? undefined : muted}
+            onPress={openField("project")}
+          />
+        ) : null}
+        <MachineRow id={task._id} />
       </FieldGroup>
       <FooterSheet
         open={field === "status"}

@@ -18,8 +18,7 @@ export function TaskHeader({
   canEditTaskText: boolean;
   taskId: Id<"sessions">;
 }) {
-  const [isEditingTitle, setIsEditingTitle] = useState(false);
-  const [editTitle, setEditTitle] = useState("");
+  const [edit, setEdit] = useState<{ from: string; text: string } | null>(null);
   const updateTask = useMutation(api.sessions.updateWork).withOptimisticUpdate(
     (localStore, args) => {
       const {
@@ -54,26 +53,27 @@ export function TaskHeader({
           #{numId}
         </span>
       )}
-      {isEditingTitle ? (
+      {edit ? (
         <Input
-          value={editTitle}
-          onChange={(e) => setEditTitle(e.target.value)}
+          value={edit.text}
+          onChange={(e) => setEdit({ ...edit, text: e.target.value })}
           onBlur={() => {
-            const trimmed = editTitle.trim();
-            if (canEditTaskText && trimmed && trimmed !== title) {
+            const trimmed = edit.text.trim();
+            const edited = edit.text !== edit.from;
+            if (canEditTaskText && edited && trimmed && trimmed !== title) {
               void catchMutationError(
                 updateTask({ id: taskId, title: trimmed }),
                 "Couldn't save title",
                 "task-title-save",
               );
             }
-            setIsEditingTitle(false);
+            setEdit(null);
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.currentTarget.blur();
             } else if (e.key === "Escape") {
-              setIsEditingTitle(false);
+              setEdit(null);
             }
           }}
           autoFocus
@@ -83,8 +83,7 @@ export function TaskHeader({
         <button
           type="button"
           onClick={() => {
-            setEditTitle(title ?? "");
-            setIsEditingTitle(true);
+            setEdit({ from: title ?? "", text: title ?? "" });
           }}
           className="-mx-1 max-sm:min-w-0 rounded px-1 text-left text-xl font-medium max-sm:wrap-break-word hover:bg-surface-secondary/50"
         >

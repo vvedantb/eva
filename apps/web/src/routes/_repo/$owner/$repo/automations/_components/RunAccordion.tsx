@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, m } from "motion/react";
 import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "@eva/backend";
 import type { Doc } from "@eva/backend";
 import {
@@ -23,30 +23,33 @@ import {
   IconChevronRight,
   IconExternalLink,
   IconPlayerStop,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import dayjs from "@eva/shared/dates";
 import { formatDuration } from "@eva/shared/duration";
+import type { AutomationRun } from "@eva/shared/automations";
+import { useAutomationHistory } from "@eva/shared/automationRuns";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { FindingsList } from "./FindingsList";
 import { RunEmailPanel } from "./RunEmailPanel";
+import { RunVideoPanel } from "./RunVideoPanel";
 
 export function LatestRun({
-  run,
-  loading,
-  actionsEnabled,
+  automation,
   repoOwner,
   repoName,
 }: {
-  run: Doc<"automationRuns"> | undefined;
-  loading: boolean;
-  actionsEnabled: boolean;
+  automation: Doc<"automations">;
   repoOwner: string;
   repoName: string;
 }) {
   const acknowledgeRun = useMutation(api.automations.acknowledgeRun);
 
-  if (loading) {
+  const latest = useQuery(api.automations.listRuns, {
+    automationId: automation._id,
+    paginationOpts: { numItems: 1, cursor: null },
+  });
+  if (latest === undefined) {
     return (
       <div className="flex items-center justify-center py-12">
         <UISpinner size="lg" />
@@ -54,6 +57,7 @@ export function LatestRun({
     );
   }
 
+  const [run] = latest.page;
   if (!run) {
     return (
       <Surface density="comfortable" className="text-center">
@@ -69,7 +73,7 @@ export function LatestRun({
     <Surface density="none" className="overflow-hidden">
       <RunAccordion
         run={run}
-        actionsEnabled={actionsEnabled}
+        automation={automation}
         repoOwner={repoOwner}
         repoName={repoName}
         onAcknowledge={() => acknowledgeRun({ runId: run._id })}
@@ -80,18 +84,17 @@ export function LatestRun({
 }
 
 export function RunHistory({
-  runs,
-  actionsEnabled,
+  automation,
   repoOwner,
   repoName,
 }: {
-  runs: Doc<"automationRuns">[] | undefined;
-  actionsEnabled: boolean;
+  automation: Doc<"automations">;
   repoOwner: string;
   repoName: string;
 }) {
   const acknowledgeRun = useMutation(api.automations.acknowledgeRun);
 
+  const { runs, loadingMore, showOlder } = useAutomationHistory(automation._id);
   if (runs === undefined) {
     return (
       <div className="flex items-center justify-center py-12">
@@ -100,12 +103,11 @@ export function RunHistory({
     );
   }
 
-  if (runs.length === 0) {
+  if (runs.length <= 1 && !showOlder) {
     return (
       <Surface density="comfortable" className="text-center">
         <p className="text-sm text-muted-foreground">
-          No runs yet. Enable the automation and wait for the cron schedule to
-          trigger, or click &quot;Run Now&quot;.
+          No earlier runs.
         </p>
       </Surface>
     );
@@ -116,36 +118,44 @@ export function RunHistory({
       density="none"
       className="overflow-hidden divide-y divide-border/50"
     >
-      {runs.map((run, index) => (
+      {runs.slice(1).map((run, index) => (
         <ListEnter key={run._id} index={index}>
           <RunAccordion
             run={run}
-            actionsEnabled={actionsEnabled}
+            automation={automation}
             repoOwner={repoOwner}
             repoName={repoName}
             onAcknowledge={() => acknowledgeRun({ runId: run._id })}
           />
         </ListEnter>
       ))}
+      {showOlder && (
+        <div className="flex justify-center p-2">
+          <Button variant="ghost" size="sm" disabled={loadingMore} onClick={showOlder}>
+            Show older runs
+          </Button>
+        </div>
+      )}
     </Surface>
   );
 }
 
 function RunAccordion({
   run,
-  actionsEnabled,
+  automation,
   repoOwner,
   repoName,
   onAcknowledge,
   defaultExpanded,
 }: {
-  run: Doc<"automationRuns">;
-  actionsEnabled: boolean;
+  run: AutomationRun;
+  automation: Doc<"automations">;
   repoOwner: string;
   repoName: string;
   onAcknowledge: () => void;
   defaultExpanded?: boolean;
 }) {
+  const actionsEnabled = automation.actionsEnabled === true;
   const isActive = run.status === "running" || run.status === "queued";
   const [expanded, setExpanded] = useState(defaultExpanded ?? isActive);
   const cancelRun = useMutation(api.automations.cancelRun);
@@ -173,9 +183,12 @@ function RunAccordion({
   const liveSteps = streaming?.currentActivity
     ? parseActivitySteps(streaming.currentActivity)
     : null;
-  const completedSteps = run.activityLog
-    ? parseActivitySteps(run.activityLog)
-    : null;
+  const savedLog = useQuery(
+    api.automations.runActivity,
+    expanded && !isActive && run.activityLogId ? { runId: run._id } : "skip",
+  );
+  const activityLog = savedLog ?? run.activityLog;
+  const completedSteps = expanded && activityLog ? parseActivitySteps(activityLog) : null;
   const showsFindings = Boolean(
     actionsEnabled && run.findings && run.findings.length > 0,
   );
@@ -302,6 +315,7 @@ function RunAccordion({
             transition={tokenTransition.fast}
             className="px-4 py-3 space-y-3"
           >
+            <RunVideoPanel automation={automation} run={run} />
             {isActive && liveSteps && (
               <ActivityTasks steps={liveSteps} isStreaming />
             )}
@@ -367,6 +381,7 @@ function RunAccordion({
             {!isActive &&
               !run.resultSummary &&
               !run.error &&
+              (!run.activityLogId || savedLog !== undefined) &&
               !completedSteps && (
                 <p className="text-sm text-muted-foreground">
                   No details available.

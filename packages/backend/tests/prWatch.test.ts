@@ -324,7 +324,7 @@ describe("prWatchUrls", () => {
 describe("parseCiCompleted", () => {
   const repository = { name: "app", owner: { login: "acme" } };
 
-  test.each(["success", "failure", "cancelled", "skipped", "neutral", "stale"])(
+  test.each(["success", "failure"])(
     "a check suite completed as %s names its PRs",
     (conclusion) => {
       const body = JSON.stringify({

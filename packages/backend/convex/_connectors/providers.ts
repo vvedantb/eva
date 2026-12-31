@@ -12,10 +12,16 @@ export const CONNECTOR_PROVIDERS = [
   "vercel",
   "axiom",
   "supabase",
+  "github",
 ] as const;
 
 type ConnectorClient =
-  | { kind: "registeredApp"; idEnv: string; secretEnv: string }
+  | {
+      kind: "registeredApp";
+      idEnv: string;
+      secretEnv: string;
+      secretIn: "basicAuth" | "body";
+    }
   | { kind: "clientMetadataDocument" };
 
 type ReadOnlyVia =
@@ -74,6 +80,7 @@ export const CONNECTOR_ENV_KEYS = {
   vercel: [],
   axiom: [],
   supabase: ["SUPABASE_ACCESS_TOKEN"],
+  github: [],
 } as const satisfies Record<ConnectorProvider, readonly string[]>;
 
 const LINEAR_MCP_ORIGIN = "https://mcp.linear.app";
@@ -102,6 +109,7 @@ const POSTHOG_READ_SCOPES = [
 const VERCEL_MCP_URL = "https://mcp.vercel.com";
 const AXIOM_OAUTH = "https://authorization.axiom.co/oauth2";
 const AXIOM_MCP_URL = "https://mcp.axiom.co/mcp";
+const GITHUB_OAUTH = "https://github.com/login/oauth";
 const SUPABASE_API = "https://api.supabase.com/v1/oauth";
 const SUPABASE_MCP_URL = "https://mcp.supabase.com/mcp";
 const SUPABASE_SCOPES = [
@@ -300,6 +308,7 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
         kind: "registeredApp",
         idEnv: "SUPABASE_CLIENT_ID",
         secretEnv: "SUPABASE_CLIENT_SECRET",
+        secretIn: "basicAuth",
       },
       authorizeUrl: `${SUPABASE_API}/authorize`,
       tokenUrl: `${SUPABASE_API}/token`,
@@ -307,6 +316,29 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
       revokeUrl: null,
       scopes: SUPABASE_SCOPES.join(" "),
       extraParams: { resource: SUPABASE_MCP_URL },
+    },
+  },
+  github: {
+    label: "GitHub",
+    mcpUrl: "https://api.githubcopilot.com/mcp/",
+    writes: PROXY_READ_ONLY,
+    scope: null,
+    envKeys: CONNECTOR_ENV_KEYS.github,
+    mcpAcceptsEnvKey: false,
+    oauth: {
+      profile: { kind: "none" },
+      client: {
+        kind: "registeredApp",
+        idEnv: "GITHUB_CLIENT_ID",
+        secretEnv: "GITHUB_CLIENT_SECRET",
+        secretIn: "body",
+      },
+      authorizeUrl: `${GITHUB_OAUTH}/authorize`,
+      tokenUrl: `${GITHUB_OAUTH}/access_token`,
+      refreshUrl: `${GITHUB_OAUTH}/access_token`,
+      revokeUrl: null,
+      scopes: "",
+      extraParams: {},
     },
   },
 };

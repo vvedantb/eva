@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { Activity, useId, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { patchLoadedQuery } from "@vvedantb/server";
@@ -15,7 +15,6 @@ import {
   TabsTrigger,
   Textarea,
   toast,
-  tokenTransition,
   ConfirmSkipHint,
   skipConfirmTitle,
   useRequestConfirm,
@@ -25,15 +24,17 @@ import {
   SettingsSection,
 } from "@vvedantb/ui";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
-import { m } from "motion/react";
-import { IconPlayerPlay, IconTrash } from "@tabler/icons-react";
-import { useNavigate } from "@tanstack/react-router";
+import { IconPlayerPlay, IconTrash } from "@vvedantb/ui/icons";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { AutomationDeleteDialog } from "./_components/AutomationDeleteDialog";
 import { SystemAutomationSettings } from "./_components/SystemAutomationSettings";
 import { AutomationModelSection } from "./_components/AutomationModelSection";
 import { EmailSettingsRows } from "./_components/EmailSettingsRows";
+import { VideoSettingsRow } from "./_components/VideoSettingsRow";
 import { TriggerSection } from "./_components/TriggerSection";
+import { useDraftField } from "@eva/shared/draftField";
 import { canRunByHand } from "@eva/shared/automations";
+import { useHasActiveRun } from "@eva/shared/automationRuns";
 import { automationTriggerOf } from "./_components/trigger";
 import { LatestRun, RunHistory } from "./_components/RunAccordion";
 import { useRepo } from "@/lib/contexts/RepoContext";
@@ -62,17 +63,11 @@ export function AutomationClient({
   const { basePath } = useRepo();
   const updateAutomation = useMutation(api.automations.update);
   const runNow = useMutation(api.automations.runNow);
-  const runs = useQuery(api.automations.listRuns, {
-    automationId: automation._id,
-  });
-  const hasActiveRun = runs?.some(
-    (r) => r.status === "queued" || r.status === "running",
-  );
+  const hasActiveRun = useHasActiveRun(automation);
   useEntityDocumentTitle(automation.title);
 
   return (
     <PageWrapper
-      stableScrollbarGutter
       title={
         <div className="flex items-center gap-2 sm:gap-3">
           <MarqueeOnHover className="min-w-0">
@@ -98,7 +93,7 @@ export function AutomationClient({
           <Button
             size="sm"
             variant="outline"
-            disabled={hasActiveRun === true || !automation.description}
+            disabled={hasActiveRun !== false || !automation.description}
             onClick={() =>
               catchMutationError(
                 runNow({ automationId: automation._id }),
@@ -119,7 +114,7 @@ export function AutomationClient({
             if (isAutomationTab(v)) {
               const segment = entityPathSegment(automation);
               if (!segment) return;
-              navigate({
+              void navigate({
                 to: toInternalRepoHref(
                   `${basePath}/automations/${segment}/${v}`,
                 ),
@@ -136,43 +131,26 @@ export function AutomationClient({
       }
     >
       <div className="flex flex-col gap-4">
-        <m.div
-          initial={false}
-          animate={{ opacity: activeTab === "latest" ? 1 : 0 }}
-          transition={tokenTransition.fast}
-          className={activeTab !== "latest" ? "hidden" : undefined}
-        >
+        <Activity mode={activeTab === "latest" ? "visible" : "hidden"}>
           <LatestRun
-            run={runs?.[0]}
-            loading={runs === undefined}
-            actionsEnabled={automation.actionsEnabled === true}
+            automation={automation}
             repoOwner={repoOwner}
             repoName={repoName}
           />
-        </m.div>
+        </Activity>
 
-        <m.div
-          initial={false}
-          animate={{ opacity: activeTab === "run-history" ? 1 : 0 }}
-          transition={tokenTransition.fast}
-          className={activeTab !== "run-history" ? "hidden" : undefined}
-        >
+        <Activity mode={activeTab === "run-history" ? "visible" : "hidden"}>
           <RunHistory
-            runs={runs?.slice(1)}
-            actionsEnabled={automation.actionsEnabled === true}
+            automation={automation}
             repoOwner={repoOwner}
             repoName={repoName}
           />
-        </m.div>
+        </Activity>
 
-        <m.div
-          initial={false}
-          animate={{ opacity: activeTab === "settings" ? 1 : 0 }}
-          transition={tokenTransition.fast}
-          className={activeTab !== "settings" ? "hidden" : undefined}
-        >
+        <Activity mode={activeTab === "settings" ? "visible" : "hidden"}>
           {automation.systemKey === undefined ? (
             <SettingsForm
+              key={automation._id}
               automation={automation}
               repoOwner={repoOwner}
               repoName={repoName}
@@ -185,7 +163,7 @@ export function AutomationClient({
               repoName={repoName}
             />
           )}
-        </m.div>
+        </Activity>
       </div>
     </PageWrapper>
   );
@@ -241,33 +219,47 @@ function SettingsForm({
     );
   });
   const [isDeleting, setIsDeleting] = useState(false);
+  const router = useRouter();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const { request: requestConfirm } = useRequestConfirm();
   const titleFieldId = useId();
   const promptFieldId = useId();
 
-  const commit = (
+  const save = (
     fields: Omit<Parameters<typeof updateAutomation>[0], "id">,
   ) =>
     updateAutomation({ id: automation._id, ...fields }).then(
       () => undefined,
-      () => {
+      (error) => {
         toast.error("Couldn't save changes", { id: "automation-saved" });
+        throw error;
       },
     );
+  const commit = (fields: Parameters<typeof save>[0]) =>
+    save(fields).catch(() => undefined);
+  const titleField = useDraftField(automation.title, (title) =>
+    save({ title }),
+  );
+  const promptField = useDraftField(
+    automation.description ?? "",
+    (description) => save({ description }),
+  );
 
   const handleDelete = async () => {
     setIsDeleting(true);
+    const { pathname } = router.state.location;
     try {
       await catchMutationError(
         removeAutomation({ id: automation._id }),
         "Couldn't delete automation",
         "automation-delete",
       );
-      navigate({
-        to: "/$owner/$repo/automations",
-        params: { owner: repoOwner, repo: repoName },
-      });
+      if (router.state.location.pathname === pathname) {
+        void navigate({
+          to: "/$owner/$repo/automations",
+          params: { owner: repoOwner, repo: repoName },
+        });
+      }
     } catch {
       setIsDeleting(false);
       return;
@@ -293,11 +285,9 @@ function SettingsForm({
           <Input
             id={titleFieldId}
             placeholder="Automation title"
-            defaultValue={automation.title}
-            onBlur={(e) => {
-              const val = e.target.value;
-              if (val !== automation.title) commit({ title: val });
-            }}
+            value={titleField.value}
+            onChange={(e) => titleField.setDraft(e.target.value)}
+            onBlur={titleField.commit}
           />
         </SettingsField>
         <SettingsField
@@ -308,11 +298,9 @@ function SettingsForm({
             id={promptFieldId}
             className="min-h-[120px]"
             placeholder="Describe what this automation should do..."
-            defaultValue={automation.description}
-            onBlur={(e) => {
-              const val = e.target.value;
-              if (val !== automation.description) commit({ description: val });
-            }}
+            value={promptField.value}
+            onChange={(e) => promptField.setDraft(e.target.value)}
+            onBlur={promptField.commit}
           />
         </SettingsField>
       </SettingsSection>
@@ -364,6 +352,7 @@ function SettingsForm({
           />
         ) : null}
         <EmailSettingsRows automation={automation} commit={commit} />
+        <VideoSettingsRow automation={automation} commit={commit} />
       </SettingsSection>
 
       <AutomationModelSection automation={automation} commit={commit} />

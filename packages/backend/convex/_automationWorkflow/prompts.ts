@@ -89,30 +89,28 @@ export function buildActionableReportPrompt(
 4. Output your findings as structured JSON (see format below)
 
 ## Findings output
-At the end of your response, output a JSON array of findings inside a fenced code block, preceded by the marker \`<!-- FINDINGS_JSON -->\`.
-
-Each finding must have:
-- \`title\`: short summary of the issue (1 line)
-- \`description\`: detailed explanation of the issue
-- \`severity\`: one of "low", "medium", "high", "critical"
-- \`filePaths\`: array of relevant file paths (optional but preferred)
-- \`suggestedFix\`: how to fix this issue (optional but preferred)
+Your final answer is one JSON object and nothing else: no code fence, and no text before or after it.
+- \`summary\`: one or two sentences on what you checked and what you found
+- \`findings\`: an array, empty when you found nothing. Each finding has:
+  - \`title\`: short summary of the issue (1 line)
+  - \`description\`: detailed explanation of the issue
+  - \`severity\`: one of "low", "medium", "high", "critical"
+  - \`filePaths\`: array of relevant file paths (optional but preferred)
+  - \`suggestedFix\`: how to fix this issue (optional but preferred)
 
 Example:
-<!-- FINDINGS_JSON -->
-\`\`\`json
-[
-  {
-    "title": "Unhandled null reference in UserService",
-    "description": "The getUserById method does not handle the case where the user is not found, leading to a null reference error.",
-    "severity": "high",
-    "filePaths": ["src/services/UserService.ts"],
-    "suggestedFix": "Add a null check after the database query and return an appropriate error response."
-  }
-]
-\`\`\`
-
-You may include narrative text before the JSON block for context, but the JSON block comes last, because Eva parses only the block after the marker.
+{
+  "summary": "Checked error handling in the services. One lookup can crash.",
+  "findings": [
+    {
+      "title": "Unhandled null reference in UserService",
+      "description": "The getUserById method does not handle the case where the user is not found, leading to a null reference error.",
+      "severity": "high",
+      "filePaths": ["src/services/UserService.ts"],
+      "suggestedFix": "Add a null check after the database query and return an appropriate error response."
+    }
+  ]
+}
 
 ## Rules:
 - Run no git command that changes state (add, commit, push, checkout -b).

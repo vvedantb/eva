@@ -16,12 +16,6 @@ function markGeometry(svg: string) {
   };
 }
 
-test("runtime favicon disc fills the whole 512 canvas", () => {
-  expect(markGeometry(runtimeSvg(null)).circles).toEqual([
-    "256,256,256",
-  ]);
-});
-
 test("unread badge leaves the mark geometry unchanged", () => {
   const plain = markGeometry(runtimeSvg(null));
   const badged = markGeometry(runtimeSvg("3"));

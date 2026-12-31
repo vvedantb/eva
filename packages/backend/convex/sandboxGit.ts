@@ -2,7 +2,7 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation, internalQuery } from "./_generated/server";
-import { authMutation, hasRepoAccess } from "./functions";
+import { authMutation, hasSessionAccess } from "./functions";
 import { sandboxGitSyncValidator } from "./_validators/shapes";
 import { findCoordinatorSession } from "./_sessions/owner";
 
@@ -53,6 +53,7 @@ async function patchSandboxGitState(
   branch: string,
   sync: SandboxGitSync | undefined,
 ): Promise<void> {
+  if (owner.controlsComputer === true) return;
   const branchChanged = owner.sandboxBranch !== branch;
   const syncChanged = sync !== undefined && !syncEquals(owner.sandboxGitSync, sync);
   if (!branchChanged && !syncChanged) return;
@@ -84,7 +85,7 @@ export const reportBranch = authMutation({
     if (branch.length === 0) return null;
     const owner = await resolveSandboxOwner(ctx, args.target);
     if (!owner) throw new Error("Not found");
-    if (!owner.repoId || !(await hasRepoAccess(ctx.db, owner.repoId, ctx.userId))) {
+    if (!owner.repoId || !(await hasSessionAccess(ctx.db, owner, ctx.userId))) {
       throw new Error("Not authorized");
     }
     await patchSandboxGitState(ctx, owner, branch, args.sync);

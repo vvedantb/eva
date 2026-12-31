@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import { Button, toast } from "@vvedantb/ui";
-import { IconBookmark, IconQuote } from "@tabler/icons-react";
+import { IconBookmark, IconQuote } from "@vvedantb/ui/icons";
 import {
   createCitation,
   ASSISTANT_CITATION_MAX_CHARS,

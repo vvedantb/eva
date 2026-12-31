@@ -10,8 +10,7 @@ function UsageRedirect() {
   const view = new URLSearchParams(searchStr).get("view");
   return (
     <RedirectToCrossAppPage
-      path="/stats"
-      search={{ view: view === "type" || view === "project" ? "runs" : "usage" }}
+      path={view === "type" || view === "project" ? "/stats/runs" : "/stats/usage"}
     />
   );
 }

@@ -1,4 +1,4 @@
-import { EVA_ENV_FILE } from "../_sandbox/vercelEnvFile";
+import { EVA_ENV_FILE } from "../_sandbox/evaEnvFile";
 
 export function savedReply(
   key: string,

@@ -1,58 +1,43 @@
 import { z } from "zod";
-import { FINDING_SEVERITIES, type FindingSeverity } from "../_validators/enums";
+import { buildOutputSchema } from "../_agentJobs/outputSchema";
+import { parseFirstJsonValue } from "../_shared/llmJson";
+import { FINDING_SEVERITIES } from "../_validators/enums";
 
-export interface ParsedFinding {
-  id: string;
-  title: string;
-  description: string;
-  severity: FindingSeverity;
-  filePaths?: string[];
-  suggestedFix?: string;
-}
-
-const findingItemSchema = z.object({
-  title: z.string(),
-  description: z.string(),
-  severity: z.enum(FINDING_SEVERITIES),
-  filePaths: z.array(z.string()).optional().catch(undefined),
-  suggestedFix: z.string().optional().catch(undefined),
+const findingsReportSchema = z.object({
+  summary: z.string(),
+  findings: z.array(
+    z.object({
+      title: z.string(),
+      description: z.string(),
+      severity: z.enum(FINDING_SEVERITIES),
+      filePaths: z.array(z.string()).optional(),
+      suggestedFix: z.string().optional(),
+    }),
+  ),
 });
 
-const findingsArraySchema = z.array(findingItemSchema.nullable().catch(null));
+export const FINDINGS_OUTPUT_SCHEMA = buildOutputSchema(findingsReportSchema);
 
-export function parseFindingsFromResult(
+export type ParsedFinding = z.infer<
+  typeof findingsReportSchema
+>["findings"][number] & { id: string };
+
+export function parseFindingsReport(
   resultText: string,
-): ParsedFinding[] | null {
-  const markerIdx = resultText.indexOf("<!-- FINDINGS_JSON -->");
-  if (markerIdx === -1) return null;
-
-  const afterMarker = resultText.slice(markerIdx);
-  const jsonMatch = afterMarker.match(/```json\s*([\s\S]*?)```/);
-  if (!jsonMatch) return null;
-
-  try {
-    const parsed = findingsArraySchema.safeParse(
-      JSON.parse(jsonMatch[1].trim()),
-    );
-    if (!parsed.success) return null;
-
-    const findings: ParsedFinding[] = parsed.data
-      .map((item, i): ParsedFinding | null => {
-        if (!item) return null;
-        const finding: ParsedFinding = {
-          id: `finding-${String(i)}`,
-          title: item.title,
-          description: item.description,
-          severity: item.severity,
-        };
-        if (item.filePaths) finding.filePaths = item.filePaths;
-        if (item.suggestedFix) finding.suggestedFix = item.suggestedFix;
-        return finding;
-      })
-      .filter((f): f is ParsedFinding => f !== null);
-
-    return findings.length > 0 ? findings : null;
-  } catch {
-    return null;
-  }
+): { resultSummary: string; findings: ParsedFinding[] } | null {
+  const report = parseFirstJsonValue(resultText, findingsReportSchema);
+  if (!report) return null;
+  const list = report.findings.map(
+    (finding) =>
+      `- ${finding.title} (${finding.severity}): ${finding.description}`,
+  );
+  return {
+    resultSummary: [report.summary, list.join("\n")]
+      .filter((part) => part !== "")
+      .join("\n\n"),
+    findings: report.findings.map((finding, index) => ({
+      id: `finding-${index}`,
+      ...finding,
+    })),
+  };
 }

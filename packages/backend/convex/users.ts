@@ -14,16 +14,6 @@ import {
   READ_PAGE_SIZE,
 } from "./_shared/readLimits";
 
-export const getInternal = internalQuery({
-  args: { userId: v.id("users") },
-  returns: v.union(v.object({ clerkId: v.string() }), v.null()),
-  handler: async (ctx, args) => {
-    const user = await ctx.db.get(args.userId);
-    if (!user || !user.clerkId) return null;
-    return { clerkId: user.clerkId };
-  },
-});
-
 export const getDisplayNameInternal = internalQuery({
   args: { userId: v.id("users") },
   returns: v.union(

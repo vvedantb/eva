@@ -21,6 +21,7 @@ import {
 } from "@vvedantb/ui/client";
 import { migrateLegacyStorageKeys } from "./lib/migrateLegacyStorageKeys";
 import { takeNavDirection } from "./lib/railNavDirection";
+import { markNavigated } from "./lib/firstLoad";
 import { InnerApp } from "./InnerApp";
 import "./fonts";
 import "./globals.css";
@@ -29,7 +30,7 @@ migrateLegacyStorageKeys();
 
 function closeConvexBeforeReload() {
   try {
-    convex.close();
+    convex.close().catch(() => undefined);
   } catch {
   }
 }
@@ -69,6 +70,12 @@ const router = createRouter({
       return url;
     },
   },
+});
+
+router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
+  if (fromLocation && fromLocation.pathname !== toLocation.pathname) {
+    markNavigated();
+  }
 });
 
 if (sampled) {
@@ -125,12 +132,12 @@ function reloadOnStaleChunk(error: Error) {
 
 if (hadSession) {
   void import("@/lib/components/AppShellChrome").catch(reloadOnStaleChunk);
-  const { matchedRoutes } = router.getMatchedRoutes(
-    toInternalRepoHref(window.location.pathname),
-  );
-  for (const route of matchedRoutes) {
-    void router.loadRouteChunk(route)?.catch(reloadOnStaleChunk);
-  }
+}
+const { matchedRoutes } = router.getMatchedRoutes(
+  toInternalRepoHref(window.location.pathname),
+);
+for (const route of matchedRoutes) {
+  void router.loadRouteChunk(route)?.catch(reloadOnStaleChunk);
 }
 
 const rootElement = document.getElementById("root");

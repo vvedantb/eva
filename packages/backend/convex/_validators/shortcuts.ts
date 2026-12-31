@@ -89,8 +89,8 @@ export const SHORTCUT_DEFS = {
     defaultHotkey: "Mod+Enter",
   },
   saveNewWorkToBoard: {
-    name: "Save to board",
-    description: "Save the New dialog's work to the board without running it.",
+    name: "Save for later",
+    description: "Save the New dialog's work to To Do without running it.",
     group: "Chat",
     defaultHotkey: "Mod+Shift+Enter",
   },
@@ -128,7 +128,7 @@ export const SHORTCUT_DEFS = {
   previewSelectElement: {
     name: "Select element in preview",
     description:
-      "Turn Select element on or off in the preview, to add the next comment.",
+      "Turn Select element on or off while the preview is focused, to add the next comment.",
     group: "Sandbox",
     defaultHotkey: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
   },

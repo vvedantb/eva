@@ -40,6 +40,7 @@ const automationSchema = z.object({
   shared: z.boolean().optional(),
   sendEmail: z.boolean().optional(),
   emailAutoSend: z.boolean().optional(),
+  makeVideo: z.boolean().optional(),
   systemKey: z.string().optional(),
 });
 type Automation = z.infer<typeof automationSchema>;
@@ -141,6 +142,12 @@ const settingsArgs = {
     .describe(
       "true sends the email straight away with no review. false (the default) keeps it as a draft on the run until a person sends it.",
     ),
+  makeVideo: z
+    .boolean()
+    .optional()
+    .describe(
+      "true makes a video after each successful run: a second agent records the running app and adds titles and music. The run's report is unchanged.",
+    ),
 };
 
 interface UpdateFields {
@@ -153,6 +160,7 @@ interface UpdateFields {
   actionsEnabled?: boolean;
   sendEmail?: boolean;
   emailAutoSend?: boolean;
+  makeVideo?: boolean;
 }
 
 function fieldsError(fields: UpdateFields) {
@@ -182,6 +190,7 @@ function buildUpdateArgs(
   if (fields.sendEmail !== undefined) args.sendEmail = fields.sendEmail;
   if (fields.emailAutoSend !== undefined)
     args.emailAutoSend = fields.emailAutoSend;
+  if (fields.makeVideo !== undefined) args.makeVideo = fields.makeVideo;
   return args;
 }
 
@@ -209,13 +218,18 @@ export function automationTools(
     );
   }
 
-  function listRuns(automationId: string): Promise<Run[]> {
-    return mcpCallAsUser(
+  async function listRuns(automationId: string, numItems: number): Promise<Run[]> {
+    const result = await mcpCallAsUser(
       ctx,
       clerkUserId,
-      { type: "query", path: "automations:listRuns", args: { automationId } },
-      z.array(runSchema),
+      {
+        type: "query",
+        path: "automations:listRuns",
+        args: { automationId, paginationOpts: { cursor: null, numItems } },
+      },
+      z.object({ page: z.array(runSchema) }),
     );
+    return result.page;
   }
 
   const notFound = () =>
@@ -280,7 +294,7 @@ A shared monorepo automation appears once, under the first app that surfaces it.
 
           const automations = await Promise.all(
             rows.map(async ({ repo, automation }) => {
-              const [lastRun] = await listRuns(automation._id);
+              const [lastRun] = await listRuns(automation._id, 1);
               return {
                 id: automation._id,
                 numId: automation.numId ?? null,
@@ -299,6 +313,7 @@ A shared monorepo automation appears once, under the first app that surfaces it.
                 shared: automation.shared === true,
                 sendEmail: automation.sendEmail === true,
                 emailAutoSend: automation.emailAutoSend === true,
+                makeVideo: automation.makeVideo === true,
                 systemKey: automation.systemKey ?? null,
                 lastRun: lastRun
                   ? {
@@ -328,6 +343,7 @@ Each finding has an "id" for create_sessions_from_automation_findings, a severit
         automationId: automationIdArg,
         limit: z
           .number()
+          .int()
           .min(1)
           .max(50)
           .default(10)
@@ -337,7 +353,7 @@ Each finding has an "id" for create_sessions_from_automation_findings, a severit
         guarded(async () => {
           const automation = await getAutomation(automationId);
           if (!automation) return notFound();
-          const runs = (await listRuns(automationId)).slice(0, limit);
+          const runs = await listRuns(automationId, limit);
           return toolJsonResult({
             automation: {
               id: automation._id,
@@ -441,7 +457,7 @@ New automations start disabled unless you pass enabled: true, and use the repo's
       name: "update_automation",
       description: `Change an existing automation: prompt, schedule, model, mode, email, or enable/disable it. Only the fields you pass change. ${TIMEZONE_NOTE}
 
-System automations (listed with a "systemKey") only accept cronSchedule, model, enabled, sendEmail and emailAutoSend; title, description, readOnly and actionsEnabled are managed by Eva and are rejected. Replies with the automation's schedule and enabled state after the change.`,
+System automations (listed with a "systemKey") only accept cronSchedule, model, enabled, sendEmail, emailAutoSend and makeVideo; title, description, readOnly and actionsEnabled are managed by Eva and are rejected. Replies with the automation's schedule and enabled state after the change.`,
       mutating: true,
       input: {
         automationId: automationIdArg,
@@ -494,7 +510,7 @@ Rejected when the automation has no prompt or already has a run queued or runnin
             },
             z.null(),
           );
-          const [run] = await listRuns(automationId);
+          const [run] = await listRuns(automationId, 1);
           return toolJsonResult({
             started: true,
             runId: run?._id ?? null,
@@ -521,7 +537,7 @@ Rejected when the automation has no prompt or already has a run queued or runnin
         guarded(async () => {
           const automation = await getAutomation(automationId);
           if (!automation) return notFound();
-          const run = (await listRuns(automationId)).find(
+          const run = (await listRuns(automationId, 50)).find(
             (candidate) => candidate._id === runId,
           );
           if (!run) {

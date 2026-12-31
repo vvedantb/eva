@@ -21,7 +21,7 @@ import {
   SettingsEmptyState,
   ListEnter,
 } from "@vvedantb/ui";
-import { IconKey, IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconKey, IconPencil, IconPlus, IconTrash } from "@vvedantb/ui/icons";
 import { relativeTime } from "@/lib/components/artifacts/_format";
 import { credentialCountLabel } from "@eva/shared/providerCredentials";
 import { AddAccountDialog, type EditingAccount } from "./AddAccountDialog";

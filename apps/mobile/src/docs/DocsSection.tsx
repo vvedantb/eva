@@ -13,7 +13,7 @@ import {
   IconTerminal2,
   IconTrash,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import {
   Button,
@@ -47,9 +47,10 @@ import { displayTitle, timeAgo } from "@/ui/format";
 import { AppMark, type App } from "@/ui/AppFilter";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
-import { SessionsOptionsTrigger } from "@/sessions/SessionListOptions";
+import { OptionsTrigger } from "@/work/WorkListOptions";
 import { jsonParser, persistedStore } from "@/storage/persistedStore";
 import { z } from "zod";
+import { chatHref } from "@/ui/screenTabs";
 
 type DocRow = FunctionReturnType<typeof api.docs.list>[number];
 
@@ -66,7 +67,7 @@ export function DocsOptionsButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <SessionsOptionsTrigger onPress={() => setOpen(true)} label="Documents options" />
+      <OptionsTrigger onPress={() => setOpen(true)} label="Documents options" />
       <MenuSheet open={open} onOpenChange={setOpen} title="Options">
         <SheetRow
           icon={IconMessage}
@@ -87,7 +88,7 @@ export function DocsOptionsButton() {
  */
 export function DocsSection() {
   const repos = useQuery(api.githubRepos.list, {});
-  const docs = usePerAppRows<DocRow>(api.docs.list, "docs", repos?.map((repo) => repo._id));
+  const docs = usePerAppRows<DocRow>(api.docs.listDocuments, "documents", repos?.map((repo) => repo._id));
   const showChatDocs = showChatDocsStore.useValue("docs");
   const actions = useDocActions();
   const largerText = useLargerText();
@@ -224,7 +225,7 @@ export function useDocActions() {
   const saveRename = () => {
     if (!renameTarget || !canSaveRename) return;
     setIsRenaming(true);
-    updateDoc({ id: renameTarget._id, title: renameValue.trim() })
+    void updateDoc({ id: renameTarget._id, title: renameValue.trim() })
       .then(() => {
         setRenameTarget(null);
       })
@@ -248,7 +249,7 @@ export function useDocActions() {
               title={`Open ${chatSourceKindLabel(source.kind).toLowerCase()}`}
               onPress={() => {
                 setTarget(null);
-                router.push({ pathname: "/chat/[target]", params: { target: source.id } });
+                router.push(chatHref(source.id));
               }}
             />
             <MenuDivider />
@@ -281,7 +282,7 @@ export function useDocActions() {
       <Dialog
         open={renameTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setRenameTarget(null);
+          if (!open && !isRenaming) setRenameTarget(null);
         }}
       >
         <DialogContent onShow={() => renameInput.current?.focus()}>

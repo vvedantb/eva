@@ -1,8 +1,3 @@
-import {
-  buildImplementationSteps,
-  buildSummarySection,
-  detectUiImplementationTask,
-} from "./uiImplementationPrompt";
 import { buildTypecheckCommand } from "../_sandbox_runtime/typecheckCommand";
 
 const PUBLISH_RULE =
@@ -19,10 +14,6 @@ export function buildImplementationPrompt(p: {
     : `feat(task-${task.taskNumber ?? task.title})`;
   const commitMessage = `${commitScope}: ${task.title}`;
   const typecheckCommand = buildTypecheckCommand(p.rootDirectory);
-  const uiTask = detectUiImplementationTask({
-    title: task.title,
-    description: task.description,
-  });
 
   return `Implement this task by editing the source files directly.
 
@@ -30,9 +21,21 @@ export function buildImplementationPrompt(p: {
 ## Description: ${task.description || "No description provided"}
 
 ## Steps:
-${buildImplementationSteps(typecheckCommand, commitMessage, uiTask)}
+1. If this changes a visible control, locate it before editing: find the exact control the task refers to, because similar controls often share a label.
+   - If the description includes Route, Control or Acceptance, treat those as authoritative.
+   - Grep for the visible label text (e.g. "Status") in the app's page files — not just internal field names like \`status\`.
+   - Distinguish similar controls: list-page filters vs edit modals vs create forms often share labels but live in different files.
+   - Name each candidate file and why it matches or does not. Only then edit the file that renders the control on the stated route.
+   - Leave unrelated selects and dropdowns that share a similar field name unchanged.
+2. Implement changes by editing source code files
+3. Run \`${typecheckCommand}\`. If it reports errors, fix every one and run it again, up to 3 attempts. If errors remain, commit anyway and list them in your summary.
+4. Commit with message "${commitMessage}"
+The task description wins over these steps (for example "no commits"): skip the matching step.
 
-${buildSummarySection(uiTask)}
+## Summary
+When you finish, output 3–5 short bullet lines for a non-technical reader (plain text, each line starting with "- "). Outcomes only — no headings, code, jargon, file paths, or function names. Say what users can do differently, not how it was built.
+- If you edited any file that renders a page, a user-facing route changed: one bullet names the route and the specific control or behaviour you changed (e.g. "/orders — Status filter scrollbar always visible").
+- If no user-facing route changed (backend-only, schema, cron, etc.), one bullet: "No user-facing routes changed."
 
 ## Rules:
 - Create no .md plan files. Run no build, lint, test or dev commands other than the typecheck (when the repo has one): they are slow, and a full build runs out of sandbox memory.

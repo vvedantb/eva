@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import type { GenericDatabaseReader } from "convex/server";
+import { paginationOptsValidator, paginationResultValidator, type GenericDatabaseReader } from "convex/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { internal } from "../_generated/api";
 import {
@@ -8,8 +8,8 @@ import {
   findingTriageValidator,
   runStatusValidator,
 } from "../validators";
-import { authQuery, authMutation, hasRepoAccess } from "../functions";
-import { isTerminalRunStatus } from "./runStatus";
+import { authMutation, scopedListQuery, type ScopedListCtx } from "../functions";
+import { isTerminalRunStatus, latestAutomationRun, runBadge, unreadRun, updateRunBadge } from "./runStatus";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import {
@@ -18,33 +18,70 @@ import {
 } from "../_githubRepos/helpers";
 import { automationAction } from "./systemAutomations";
 import { queueRunEmail } from "./email";
-import { automationsVisibleInRepo, loadRunWithAccess } from "./helpers";
+import { automationsVisibleInRepo, loadRunWithAccess, storeRunActivity } from "./helpers";
 import { stopAgentJob } from "../_agentJobs/slot";
 import { syncCheckRunLater } from "./checkRun";
 import { postRunCommentLater } from "./prComment";
+import { runVideoUrl } from "./video";
 
-export const listRuns = authQuery({
+async function canReadRuns(ctx: ScopedListCtx, automationId: Id<"automations">) {
+  const automation = await ctx.db.get(automationId);
+  if (!automation) return false;
+  if (!(await ctx.canAccessRepo(automation.repoId))) throw new Error("Not authorized");
+  return true;
+}
+
+export const hasActiveRun = scopedListQuery({
   args: { automationId: v.id("automations") },
-  returns: v.array(
+  returns: v.boolean(),
+  handler: async (ctx, { automationId }) => {
+    if (!(await canReadRuns(ctx, automationId))) return false;
+    const matches = await Promise.all((["queued", "running"] as const).map(status =>
+      ctx.db.query("automationRuns")
+        .withIndex("by_automation_and_status", q => q.eq("automationId", automationId).eq("status", status))
+        .first(),
+    ));
+    return matches.some(Boolean);
+  },
+});
+
+export const listRuns = scopedListQuery({
+  args: { automationId: v.id("automations"), paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(
     v.object({
       _id: v.id("automationRuns"),
       _creationTime: v.number(),
       ...automationRunFields,
+      videoUrl: v.optional(v.string()),
     }),
   ),
   handler: async (ctx, args) => {
-    const automation = await ctx.db.get(args.automationId);
-    if (!automation) return [];
-    if (!(await hasRepoAccess(ctx.db, automation.repoId, ctx.userId))) {
-      throw new Error("Not authorized");
+    if (!(await canReadRuns(ctx, args.automationId))) {
+      return { page: [], isDone: true, continueCursor: "" };
     }
-    return await ctx.db
+    const runs = await ctx.db
       .query("automationRuns")
       .withIndex("by_automation", (q) =>
         q.eq("automationId", args.automationId),
       )
       .order("desc")
-      .take(50);
+      .paginate({ ...args.paginationOpts, numItems: Math.min(50, args.paginationOpts.numItems) });
+    const page = await Promise.all(
+      runs.page.map(async (run) => ({
+        ...run,
+        videoUrl: await runVideoUrl(ctx.storage, run),
+      })),
+    );
+    return { ...runs, page };
+  },
+});
+
+export const runActivity = scopedListQuery({
+  args: { runId: v.id("automationRuns") },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, { runId }) => {
+    const { run } = await loadRunWithAccess(ctx.db, ctx.userId, runId);
+    return run.activityLogId ? (await ctx.db.get(run.activityLogId))?.log ?? null : run.activityLog ?? null;
   },
 });
 
@@ -52,8 +89,10 @@ export const acknowledgeRun = authMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await loadRunWithAccess(ctx.db, ctx.userId, args.runId);
+    const { run } = await loadRunWithAccess(ctx.db, ctx.userId, args.runId);
+    if (run.acknowledged) return null;
     await ctx.db.patch(args.runId, { acknowledged: true });
+    await updateRunBadge(ctx.db, { ...run, acknowledged: true });
     return null;
   },
 });
@@ -62,30 +101,16 @@ async function countUnreadForAutomations(
   db: GenericDatabaseReader<DataModel>,
   automationIds: Array<Id<"automations">>,
 ): Promise<number> {
-  const latestRuns = await Promise.all(
-    automationIds.map((automationId) =>
-      db
-        .query("automationRuns")
-        .withIndex("by_automation", (q) => q.eq("automationId", automationId))
-        .order("desc")
-        .first(),
-    ),
-  );
-
-  let count = 0;
-  for (const latestRun of latestRuns) {
-    if (
-      latestRun &&
-      !latestRun.acknowledged &&
-      (latestRun.status === "success" || latestRun.status === "error")
-    ) {
-      count++;
-    }
-  }
-  return count;
+  const unread = await Promise.all(automationIds.map(async automationId => {
+    const badge = await runBadge(db, automationId);
+    if (badge) return badge.unread;
+    const latest = await latestAutomationRun(db, automationId);
+    return latest !== null && unreadRun(latest);
+  }));
+  return unread.filter(Boolean).length;
 }
 
-export const countUnreadAll = authQuery({
+export const countUnreadAll = scopedListQuery({
   args: {},
   returns: v.number(),
   handler: async (ctx) => {
@@ -101,7 +126,9 @@ export const countUnreadAll = authQuery({
       const rows = readAllPages((cursor) =>
         pagedReader(ctx.db)
           .query("automations")
-          .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+          .withIndex("by_repo_deleted_creator_email", (q) =>
+            q.eq("repoId", repoId).eq("deletedAt", undefined),
+          )
           .paginate({ cursor, numItems: READ_PAGE_SIZE }),
       );
       rowsByRepo.set(repoId, rows);
@@ -152,6 +179,7 @@ export const getAutomationData = internalQuery({
   },
 });
 
+/** Takes `activityLog` for workflows already in flight at the rollout that moved the log out. */
 export const updateRunStatus = internalMutation({
   args: {
     runId: v.id("automationRuns"),
@@ -177,12 +205,13 @@ export const updateRunStatus = internalMutation({
     if (args.resultSummary !== undefined)
       patch.resultSummary = args.resultSummary;
     if (args.prUrl !== undefined) patch.prUrl = args.prUrl;
-    if (args.activityLog !== undefined) patch.activityLog = args.activityLog;
+    if (args.activityLog !== undefined) await storeRunActivity(ctx.db, current, args.activityLog);
     if (args.findings !== undefined) patch.findings = args.findings;
     if (isTerminalRunStatus(args.status)) {
       patch.finishedAt = Date.now();
     }
     await ctx.db.patch(args.runId, patch);
+    if (isTerminalRunStatus(args.status)) await updateRunBadge(ctx.db, { ...current, status: args.status });
     await syncCheckRunLater(ctx, current);
     if (args.status === "success") await postRunCommentLater(ctx, current);
 
@@ -218,7 +247,10 @@ export const claimRunSandbox = internalMutation({
   returns: v.boolean(),
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
-    if (!run || isTerminalRunStatus(run.status)) return false;
+    if (!run) return false;
+    if (isTerminalRunStatus(run.status) && run.video?.status !== "making") {
+      return false;
+    }
     await ctx.db.patch(args.runId, { sandboxId: args.sandboxId });
     return true;
   },

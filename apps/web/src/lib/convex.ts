@@ -1,6 +1,7 @@
 import { count, record, sampled } from "./rum";
 import type { BrowserMetric } from "@eva/shared/performanceMetrics";
-import { getFunctionName, type FunctionArgs, type FunctionReturnType, type ArgsAndOptions, type FunctionReference } from "convex/server";
+import { pingServer, watchSocket } from "@eva/shared/socketWatch";
+import { getFunctionName, type FunctionArgs, type FunctionReturnType, type ArgsAndOptions, type FunctionReference, type FunctionReference_future } from "convex/server";
 import { convexToJson } from "convex/values";
 import { ConvexReactClient, type MutationOptions, type WatchQueryOptions } from "convex/react";
 import { clientEnv } from "@/env/client";
@@ -17,7 +18,7 @@ const mutationMetrics = new Map<string, BrowserMetric>([
 ]);
 
 class MeasuredClient extends ConvexReactClient {
-  override mutation<M extends FunctionReference<"mutation">>(
+  override mutation<M extends FunctionReference<"mutation"> | FunctionReference_future<"mutation">>(
     ref: M, ...args: ArgsAndOptions<M, MutationOptions<FunctionArgs<M>>>
   ): Promise<FunctionReturnType<M>> {
     const metric = mutationMetrics.get(getFunctionName(ref));
@@ -29,7 +30,7 @@ class MeasuredClient extends ConvexReactClient {
 
   private active = new Map<string, number>();
 
-  override watchQuery<Q extends FunctionReference<"query">>(
+  override watchQuery<Q extends FunctionReference<"query"> | FunctionReference_future<"query">>(
     query: Q, ...args: ArgsAndOptions<Q, WatchQueryOptions>
   ) {
     const watch = super.watchQuery(query, ...args);
@@ -81,26 +82,44 @@ class MeasuredClient extends ConvexReactClient {
 }
 
 let disconnectedAt = 0;
+
+class MeasuredSocket extends WebSocket {
+  constructor(url: string | URL, protocols?: string | string[]) {
+    super(url, protocols);
+    this.addEventListener("close", () => { disconnectedAt ||= performance.now(); }, { once: true });
+    this.addEventListener("open", () => {
+      if (disconnectedAt) record("reconnect", performance.now() - disconnectedAt);
+      disconnectedAt = 0;
+    });
+    this.addEventListener("message", event => {
+      if (typeof event.data === "string") count("convexReceivedBytes", new Blob([event.data]).size);
+    });
+  }
+  override send(data: Parameters<WebSocket["send"]>[0]) {
+    super.send(data);
+    if (typeof data === "string") count("convexSentBytes", new Blob([data]).size);
+  }
+}
+
+const triggerConvexOnlineListener = () => { window.dispatchEvent(new Event("online")); };
+const { webSocketConstructor, wake } = watchSocket(sampled ? MeasuredSocket : WebSocket, {
+  ping: () => pingServer(convex),
+  reconnectNow: triggerConvexOnlineListener,
+});
+
 const Client = sampled ? MeasuredClient : ConvexReactClient;
 export const convex = new Client(
   convexDeploymentUrl(clientEnv.VITE_CONVEX_URL, window.location.origin),
-  sampled ? {
-    webSocketConstructor: class extends WebSocket {
-      constructor(url: string | URL, protocols?: string | string[]) {
-        super(url, protocols);
-        this.addEventListener("close", () => { disconnectedAt ||= performance.now(); });
-        this.addEventListener("open", () => {
-          if (disconnectedAt) record("reconnect", performance.now() - disconnectedAt);
-          disconnectedAt = 0;
-        });
-        this.addEventListener("message", event => {
-          if (typeof event.data === "string") count("convexReceivedBytes", new Blob([event.data]).size);
-        });
-      }
-      override send(data: Parameters<WebSocket["send"]>[0]) {
-        super.send(data);
-        if (typeof data === "string") count("convexSentBytes", new Blob([data]).size);
-      }
-    },
-  } : {},
+  { webSocketConstructor },
 );
+
+const isShown = () => document.visibilityState !== "hidden";
+
+window.addEventListener("online", event => {
+  if (event.isTrusted && isShown()) wake();
+});
+document.addEventListener("visibilitychange", () => {
+  if (!isShown()) return;
+  triggerConvexOnlineListener();
+  wake();
+});

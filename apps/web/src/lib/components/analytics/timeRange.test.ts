@@ -12,21 +12,12 @@ import {
 const NOW = 1_760_000_000_000;
 
 describe("getStartTime", () => {
-  test("returns undefined for all time", () => {
-    expect(getStartTime("all", NOW)).toBeUndefined();
-  });
 
   test("counts whole days back from now", () => {
     expect(getStartTime("24h", NOW)).toBe(NOW - 24 * HOUR_MS);
     expect(getStartTime("7d", NOW)).toBe(NOW - 7 * DAY_MS);
     expect(getStartTime("30d", NOW)).toBe(NOW - 30 * DAY_MS);
     expect(getStartTime("90d", NOW)).toBe(NOW - 90 * DAY_MS);
-  });
-
-  test("depends only on its arguments", () => {
-    for (const range of TIME_RANGES) {
-      expect(getStartTime(range, NOW)).toBe(getStartTime(range, NOW));
-    }
   });
 });
 

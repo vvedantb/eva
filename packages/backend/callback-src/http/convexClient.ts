@@ -119,10 +119,13 @@ async function postSignedForm(
 const renewal = process.env.EVA_VM_RENEWAL;
 delete process.env.EVA_VM_RENEWAL;
 let accessToken = CONVEX_TOKEN;
-let refreshAt = Date.now() + 12 * 60_000;
-let refreshing: Promise<string> | undefined;
+const RENEW_AFTER_MS = 12 * 60_000;
+const MAX_RENEWAL_BACKOFF_MS = 15_000;
+let refreshAt = Date.now() + RENEW_AFTER_MS;
+let failedRenewals = 0;
+let refreshing: Promise<string | undefined> | undefined;
 
-async function renewVmToken(ticket: string): Promise<string> {
+async function fetchVmToken(ticket: string): Promise<string> {
   const response = await fetchWithTimeout(CONVEX_URL + "/api/action", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -136,13 +139,37 @@ async function renewVmToken(ticket: string): Promise<string> {
   if (!response.ok || !isJsonObject(data) || typeof data.value !== "string") {
     throw new Error("Sandbox session renewal failed");
   }
-  accessToken = data.value;
-  refreshAt = Date.now() + 12 * 60_000;
+  return data.value;
+}
+
+async function renewVmToken(ticket: string): Promise<string | undefined> {
+  try {
+    accessToken = await fetchVmToken(ticket);
+    failedRenewals = 0;
+    refreshAt = Date.now() + RENEW_AFTER_MS;
+  } catch (error) {
+    const backoffMs = Math.min(
+      1000 * 2 ** failedRenewals,
+      MAX_RENEWAL_BACKOFF_MS,
+    );
+    failedRenewals++;
+    refreshAt = Date.now() + backoffMs * (0.5 + Math.random() / 2);
+    log("vm token renewal failed: " + String(error));
+  }
   return accessToken;
 }
 
-export async function currentVmToken(): Promise<string | undefined> {
-  if (!renewal || Date.now() < refreshAt) return accessToken;
+/**
+ * `forceRefreshToken` skips the cache, but not the wait after a failed renewal.
+ * A failure keeps the old token. The wait stays shorter than one call's own
+ * retries, so a call that outlives an outage gets a new token.
+ */
+export async function currentVmToken(
+  forceRefreshToken = false,
+): Promise<string | undefined> {
+  const due =
+    Date.now() >= refreshAt || (forceRefreshToken && failedRenewals === 0);
+  if (!renewal || !due) return accessToken;
   refreshing ??= renewVmToken(renewal).finally(() => {
     refreshing = undefined;
   });

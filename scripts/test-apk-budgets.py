@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -8,6 +9,7 @@ from zipfile import ZipFile
 
 SCRIPT = Path(__file__).with_name("bench-apk.py")
 APP, REFERENCE = "eva", 194
+BASELINE = int(re.search(rf'BASELINES = \{{\s*"{APP}": (\d+)', SCRIPT.read_text()).group(1))
 
 
 class ReleaseBudgets(unittest.TestCase):
@@ -41,7 +43,7 @@ class ReleaseBudgets(unittest.TestCase):
         self.check_apk("--report-only", "--build-seconds", str(limit + 1))
 
     def test_packaging(self):
-        limit = 18541326 + 4096
+        limit = BASELINE + 4096
         self.check_apk(apk_bytes=limit)
         self.assertIn("budget exceeded", self.check_apk(apk_bytes=limit + 1, expected=1))
         self.assertIn("arm64", self.check_apk(abi="x86_64", expected=1))

@@ -28,7 +28,6 @@ interface SessionChromeTabGroupProps {
   activeSessions: SessionListItem[] | undefined;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
-  onRenameRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
   onMarkDoneRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
   hideWhenEmpty?: boolean;
 }
@@ -39,7 +38,6 @@ export function SessionChromeTabGroup({
   activeSessions,
   isOpen,
   onOpenChange,
-  onRenameRequest,
   onMarkDoneRequest,
   hideWhenEmpty = true,
 }: SessionChromeTabGroupProps) {
@@ -77,7 +75,7 @@ export function SessionChromeTabGroup({
     close(entry.session._id);
     if (!entry.isSelected) return;
     const next = openTabs.find((tab) => tab.session._id !== entry.session._id);
-    navigate({ to: next ? next.href : "/sessions" });
+    void navigate({ to: next ? next.href : "/sessions" });
   };
 
   return (
@@ -111,6 +109,7 @@ export function SessionChromeTabGroup({
         >
           <RepoLogo
             logoUrl={repo.logoUrl}
+            computerId={repo.computerId}
             size={14}
             className="border-0"
             fallback={
@@ -128,12 +127,12 @@ export function SessionChromeTabGroup({
         </div>
       ) : (
         <SessionChromeTabStrip
+          repo={repo}
           baseUrl={baseUrl}
           groupColor={colors}
           tabs={tabs}
           visibleTabs={visibleTabs}
           onReorder={(orderedIds) => setOrderFor(repo._id, orderedIds)}
-          onRenameRequest={(session) => onRenameRequest(session, repo)}
           onMarkDoneRequest={(session) => onMarkDoneRequest(session, repo)}
           onClose={handleClose}
         />

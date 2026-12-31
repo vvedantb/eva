@@ -11,7 +11,13 @@ import {
 } from "@eva/backend";
 import { storedRunTraits, toRunTraitArgs, unifiedDiffLines } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconAlertTriangle, IconChevronLeft, IconChevronRight, IconGitPullRequest, IconRefresh } from "@tabler/icons-react-native";
+import {
+  IconAlertTriangle,
+  IconChevronLeft,
+  IconChevronRight,
+  IconGitPullRequest,
+  IconRefresh,
+} from "@vvedantb/native-ui/icons";
 import { UnifiedDiff } from "@vvedantb/native-ui/ai";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { Button, Spinner, Tabs, TabsList, TabsTrigger } from "@vvedantb/native-ui/primitives";

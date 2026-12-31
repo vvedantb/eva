@@ -4,6 +4,7 @@ import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import {
+  logPrEvent,
   logTaskEvent,
 } from "../convex/_agentTasks/taskEvents";
 import { firstUserMessagePreview } from "../convex/_messages/preview";
@@ -106,12 +107,7 @@ describe("task events in the chat", () => {
     });
     expect(await eventRows(t, chatId)).toHaveLength(0);
     await t.run(async (ctx) => {
-      await logTaskEvent(
-        ctx,
-        taskId,
-        { kind: "pr" },
-        { field: "pr", oldValue: undefined, newValue: "merged" },
-      );
+      await logPrEvent(ctx, { kind: "session", sessionId: taskId }, 12, "merged");
     });
     const rows = await eventRows(t, chatId);
     expect(rows).toHaveLength(1);

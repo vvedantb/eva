@@ -88,17 +88,6 @@ async function state(
 }
 
 describe("project routine tick", () => {
-  test(
-    "an off routine does nothing",
-    async () => {
-      const { t, projectId, routineId } = await fixture({ enabled: false });
-      expect(await tick(t, routineId)).toBe("off");
-      const after = await state(t, projectId, routineId);
-      expect(after.wakes).toHaveLength(0);
-      expect(after.routine?.lastRunAt).toBeUndefined();
-    },
-    TIMEOUT_MS,
-  );
 
   test(
     "a gate that finds nothing records skipped and spends no wake",
@@ -287,6 +276,57 @@ describe("session routines", () => {
         cron: "0 9 * * *",
         timeZone: "Asia/Tokyo",
       });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a review comment recorded late is still reported, and only once",
+    async () => {
+      const f = await sessionFixture();
+      const { routineId } = await f.t.mutation(create, {
+        ...f.agent,
+        ...daily,
+        timeZone: "UTC",
+        gate: "pr_new_review_comments",
+      });
+      await f.t.run(async (ctx) => {
+        const id = ctx.db.normalizeId("projectRoutines", routineId);
+        if (id) await ctx.db.patch(id, { createdAt: 1 });
+      });
+      const commentedAt = 1_000;
+      const watch = {
+        startedAt: 1,
+        failedChecks: [],
+        conflicting: false,
+        commentWakes: 0,
+        remarksThrough: 1,
+      };
+      const prId = await f.t.run((ctx) =>
+        ctx.db.insert("pullRequests", {
+          repoId: f.repoId,
+          prUrl: "https://github.com/vvedantb/eva/pull/9",
+          prNumber: 9,
+          state: "open",
+          primary: true,
+          origin: "eva",
+          owner: { kind: "session", sessionId: f.sessionId },
+          watch,
+          createdAt: 1,
+          updatedAt: 1,
+        }),
+      );
+      expect(await tick(f.t, routineId)).toBe("skipped");
+      await f.t.run((ctx) =>
+        ctx.db.patch(prId, { watch: { ...watch, remarksThrough: commentedAt } }),
+      );
+      expect(await tick(f.t, routineId)).toBe("woke");
+      await f.t.run(async (ctx) => {
+        for (const row of await ctx.db.query("queuedMessages").collect()) {
+          await ctx.db.delete(row._id);
+        }
+      });
+      expect(await tick(f.t, routineId)).toBe("skipped");
     },
     TIMEOUT_MS,
   );

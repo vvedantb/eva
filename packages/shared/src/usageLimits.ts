@@ -1,4 +1,4 @@
-import { getAIModelProvider, type api, type Id } from "@eva/backend";
+import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 
 export type UsageAccountEntry = FunctionReturnType<
@@ -33,22 +33,30 @@ export function snapshotsOf(
   });
 }
 
-export interface UsageAccountScope {
-  providerAccountId: Id<"userProviderAccounts"> | null;
-  accountLabel: string;
-}
-
-export function claudeUsageAccountScope(
-  model: string | null | undefined,
-  scope: UsageAccountScope,
-): UsageAccountScope | undefined {
-  if (getAIModelProvider(model) !== "claude") return undefined;
-  return scope;
-}
-
 const WARNING_UTILIZATION = 80;
 const DANGER_UTILIZATION = 95;
-const USAGE_READING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+export const USAGE_LIMIT_READING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+export function isUsageLimitReadingFresh(capturedAt: number, now: number) {
+  return now - capturedAt <= USAGE_LIMIT_READING_MAX_AGE_MS;
+}
+
+export function presentReading(
+  reading: UsageAccountEntry["reading"],
+  now: number,
+): UsageAccountEntry["reading"] {
+  if (!reading || !isUsageLimitReadingFresh(reading.capturedAt, now)) return null;
+  const { windows, ...rest } = reading;
+  if (!windows?.length) return rest;
+  const active = windows.filter((window) => window.resetsAt === undefined || window.resetsAt > now);
+  if (active.length) return { ...rest, windows: active };
+  const { status: _status, completeness: _completeness, ...reset } = rest;
+  return reset;
+}
+
+export function currentUsageEntries(entries: UsageAccountEntry[] | undefined, now: number) {
+  return entries?.map(entry => ({ ...entry, reading: presentReading(entry.reading, now) }));
+}
 
 export type UsageTone = "neutral" | "warning" | "danger";
 
@@ -143,64 +151,6 @@ export interface ChipSummary {
   tone: UsageTone;
 }
 
-export function scopedWeeklyNameForModel(
-  model: string | null | undefined,
-): string | undefined {
-  if (!model) return undefined;
-  const lower = model.toLowerCase();
-  if (lower.includes("fable")) return "Fable";
-  if (lower.includes("opus")) return "Opus";
-  if (lower.includes("sonnet")) return "Sonnet";
-  return undefined;
-}
-
-function windowMatchesScopedName(windowKey: string, name: string): boolean {
-  if (name === "Opus" && windowKey === "seven_day_opus") return true;
-  if (name === "Sonnet" && windowKey === "seven_day_sonnet") return true;
-  if (!windowKey.startsWith("model_scoped:")) return false;
-  const scoped = windowKey.slice("model_scoped:".length);
-  return (
-    scoped === name ||
-    scoped.startsWith(`${name} `) ||
-    scoped.toLowerCase() === name.toLowerCase()
-  );
-}
-
-export function chipSummaryForActive(
-  rows: readonly UsageSnapshot[],
-  now: number,
-  model: string | null | undefined,
-): ChipSummary | undefined {
-  const scopedName = scopedWeeklyNameForModel(model);
-  if (scopedName) {
-    let match: { utilization: number; tone: UsageTone } | undefined;
-    for (const row of rows) {
-      if (now - row.capturedAt > USAGE_READING_MAX_AGE_MS) continue;
-      for (const window of reportedWindows(row, now)) {
-        if (window.utilization === undefined) continue;
-        if (!windowMatchesScopedName(window.key, scopedName)) continue;
-        if (match === undefined || window.utilization > match.utilization) {
-          match = {
-            utilization: window.utilization,
-            tone: worseTone(
-              toneForStatus(activeUsageStatus(row, now)),
-              toneForUtilization(window.utilization),
-            ),
-          };
-        }
-      }
-    }
-    if (match) {
-      return {
-        label: formatUtilization(match.utilization),
-        utilization: match.utilization,
-        tone: match.tone,
-      };
-    }
-  }
-  return chipSummary(rows, now);
-}
-
 export function chipSummary(
   rows: readonly UsageSnapshot[],
   now: number,
@@ -208,7 +158,7 @@ export function chipSummary(
   let tightest: number | undefined;
   let tone: UsageTone = "neutral";
   for (const row of rows) {
-    if (now - row.capturedAt > USAGE_READING_MAX_AGE_MS) continue;
+    if (now - row.capturedAt > USAGE_LIMIT_READING_MAX_AGE_MS) continue;
     tone = worseTone(tone, toneForStatus(activeUsageStatus(row, now)));
     const utilization = maxUtilization(row, now);
     if (utilization === undefined) continue;
@@ -222,7 +172,7 @@ export function chipSummary(
   }
   const flagged = rows.find(
     (row) =>
-      now - row.capturedAt <= USAGE_READING_MAX_AGE_MS &&
+      now - row.capturedAt <= USAGE_LIMIT_READING_MAX_AGE_MS &&
       toneForStatus(activeUsageStatus(row, now)) !== "neutral",
   );
   if (!flagged) return undefined;
@@ -268,7 +218,7 @@ function freshestReading(
 ): UsageSnapshot | undefined {
   let freshest: UsageSnapshot | undefined;
   for (const row of rows) {
-    if (now - row.capturedAt > USAGE_READING_MAX_AGE_MS) continue;
+    if (now - row.capturedAt > USAGE_LIMIT_READING_MAX_AGE_MS) continue;
     if (freshest === undefined || row.capturedAt > freshest.capturedAt) {
       freshest = row;
     }

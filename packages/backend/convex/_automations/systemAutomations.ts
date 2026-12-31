@@ -1,8 +1,11 @@
+import { DAILY_STANDUP_KEY } from "../_automationEvents/labels";
 import type { Doc } from "../_generated/dataModel";
 import type { AutomationTrigger } from "../_automationEvents/events";
 import {
   ALERT_TO_TASK_PROMPT,
+  DEPLOY_FIX_PROMPT,
   CI_AUTOFIX_PROMPT,
+  MAIN_CI_FIX_PROMPT,
   ISSUE_TO_TASK_PROMPT,
   MENTION_RESPONDER_PROMPT,
   REVIEW_RESPONDER_PROMPT,
@@ -30,8 +33,6 @@ export interface SystemAutomationDefinition {
 export type AutomationAction = "run" | "route_to_pr_chat" | "create_task";
 
 const CRON: AutomationTrigger = { kind: "cron" };
-
-export const DAILY_STANDUP_KEY = "daily-standup";
 
 export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
   {
@@ -151,6 +152,30 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     readOnly: false,
     actionsEnabled: false,
     trigger: { kind: "event", events: ["production_alert"] },
+    action: "create_task",
+  },
+  {
+    key: "deploy-failure-fix",
+    title: "Fix failed deploys",
+    blurb:
+      "When a Vercel deploy of the default branch fails, starts a session that finds the cause and opens a fix PR. Connect Vercel to the team so it can read the build log.",
+    description: DEPLOY_FIX_PROMPT,
+    defaultCronSchedule: "",
+    readOnly: false,
+    actionsEnabled: false,
+    trigger: { kind: "event", events: ["deploy_failed"] },
+    action: "create_task",
+  },
+  {
+    key: "main-ci-fix",
+    title: "Fix red main",
+    blurb:
+      "When CI fails on the default branch, runs the failed jobs again. If they still fail, starts a session that opens a fix PR. It can merge safe fixes by itself.",
+    description: MAIN_CI_FIX_PROMPT,
+    defaultCronSchedule: "",
+    readOnly: false,
+    actionsEnabled: false,
+    trigger: { kind: "event", events: ["main_ci_failed"] },
     action: "create_task",
   },
   {

@@ -2,19 +2,18 @@ import type { ComponentType } from "react";
 import {
   AutomationIcon,
   BarChartIcon,
-  BoardIcon,
   DocumentIcon,
   FlaskIcon,
   ReviewIcon,
   type IconProps,
 } from "@vvedantb/ui";
-import { IconSunrise } from "@tabler/icons-react";
+import { IconSunrise } from "@vvedantb/ui/icons";
 import type { RailSection } from "@/lib/components/sidebar/sidebarPanelState";
 
 type RailTileGroup = "catch-up" | "main";
 
 interface RailSectionTile {
-  section: RailSection | "projects" | "automations" | "stats" | "today";
+  section: RailSection | "automations" | "stats" | "today";
   label: string;
   icon: ComponentType<IconProps>;
   inSimpleView: boolean;
@@ -22,7 +21,6 @@ interface RailSectionTile {
 }
 
 export const RAIL_SECTION_TILES: readonly RailSectionTile[] = [
-  { group: "main", section: "projects", label: "Projects", icon: BoardIcon, inSimpleView: true },
   { group: "main", section: "documents", label: "Documents", icon: DocumentIcon, inSimpleView: true },
   { group: "main", section: "reviews", label: "Reviews", icon: ReviewIcon, inSimpleView: false },
   {

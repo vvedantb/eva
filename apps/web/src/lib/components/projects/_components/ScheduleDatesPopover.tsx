@@ -1,6 +1,6 @@
 import { Suspense, useState } from "react";
 import { Popover, PopoverTrigger, PopoverContent, Button } from "@vvedantb/ui";
-import { IconCalendarPlus } from "@tabler/icons-react";
+import { IconCalendarPlus } from "@vvedantb/ui/icons";
 import {
   LazyCalendar,
   preloadCalendar,

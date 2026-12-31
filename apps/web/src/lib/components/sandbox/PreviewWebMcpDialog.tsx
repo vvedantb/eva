@@ -60,8 +60,8 @@ export function PreviewWebMcpDialog({
                       </p>
                     ) : null}
                     {tool.readOnly ? (
-                      <span className="text-3xs uppercase tracking-wide text-muted-foreground">
-                        read-only
+                      <span className="text-3xs text-muted-foreground">
+                        Read-only
                       </span>
                     ) : null}
                   </div>

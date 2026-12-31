@@ -1,140 +1,75 @@
 import { describe, expect, it } from "bun:test";
 import {
-  experimental_composeSpec,
-  type Experimental_CompositionEvaluator,
-  type Spec,
-} from "@json-render/core";
-import { parseGenerativeUiSpec } from "@vvedantb/server/generative-ui";
-import { chatUiCatalog } from "../convex/_generativeUi/catalog";
-import { buildChatUiCandidates } from "../convex/_generativeUi/candidates";
-import { appendMissingBlocks } from "../convex/_generativeUi/completeness";
-import { renderUiInput, type ChatUiBlock } from "../convex/_generativeUi/schema";
+  generativeUiComponents,
+  parseGenerativeUiSpec,
+} from "@vvedantb/server/generative-ui";
+import { composeChatUiPanel } from "../convex/_generativeUi/compose";
+import { renderUiInput } from "../convex/_generativeUi/schema";
 
-const omitEverything: Experimental_CompositionEvaluator = async ({
-  questions,
-}) => ({
-  answers: Object.fromEntries(
-    Object.entries(questions).map(([id, question]) => {
-      const choice = Object.keys(question.criteria)[0];
-      if (choice === undefined) throw new Error(`No criteria for ${id}`);
-      return [id, { choice, confidence: 1 }];
-    }),
-  ),
-});
-
-const includeEverything: Experimental_CompositionEvaluator = async ({
-  questions,
-}) => ({
-  answers: Object.fromEntries(
-    Object.entries(questions).map(([id, question]) => {
-      const keys = Object.keys(question.criteria);
-      const use = keys.find((key) => key.startsWith("use:"));
-      const choice = use ?? keys[0];
-      if (choice === undefined) throw new Error(`No criteria for ${id}`);
-      return [id, { choice, confidence: 1 }];
-    }),
-  ),
-});
-
-const BLOCKS: ChatUiBlock[] = [
-  { kind: "metric", label: "Passed", value: "128", tone: "positive" },
-  { kind: "metric", label: "Failed", value: "2", tone: "danger" },
-  {
-    kind: "text",
-    text: "Both failures are in the billing suite.",
-    emphasis: "body",
-  },
-  {
-    kind: "button",
-    label: "Fix them",
-    reply: "fix the billing timeouts",
-    variant: "primary",
-  },
-];
-
-async function compose(
-  evaluate: Experimental_CompositionEvaluator,
-): Promise<Spec> {
-  const candidates = buildChatUiCandidates(BLOCKS, "Test run");
-  let composed: Spec | null = null;
-  for await (const event of experimental_composeSpec({
-    catalog: chatUiCatalog,
-    candidates,
-    prompt: "a row of metrics, a short summary and a button",
-    evaluate,
-    maxElements: 14,
-    maxSteps: 14,
-    maxDepth: 4,
-  })) {
-    if (event.type === "complete") composed = event.spec;
-  }
-  if (composed === null) throw new Error("Composition produced no spec");
-  return appendMissingBlocks(composed, candidates).spec;
+function compose(input: object) {
+  return composeChatUiPanel(renderUiInput.parse(input));
 }
 
-function contentTypes(spec: Spec): string[] {
-  const layout = new Set(["Stack", "Grid", "Panel", "Separator"]);
-  return Object.values(spec.elements)
-    .map((element) => element.type)
-    .filter((type) => !layout.has(type));
+const METRIC = { kind: "metric", label: "Passed", value: "128" };
+const TEXT = { kind: "text", text: "Both failures are in billing." };
+const BUTTON = { kind: "button", label: "Fix them", reply: "fix the timeouts" };
+
+function outline(input: object): string[] {
+  const { root, elements } = compose(input);
+  return (elements[root].children ?? []).map((id) => {
+    const { type, children } = elements[id];
+    if (!children) return type;
+    return `${type}(${children.map((child) => elements[child].type).join(",")})`;
+  });
 }
 
 describe("chat UI composition", () => {
-  it("shows every block even when the evaluator omits them all", async () => {
-    const spec = await compose(omitEverything);
-    expect(contentTypes(spec).sort()).toEqual([
-      "Button",
-      "Metric",
-      "Metric",
-      "Text",
-    ]);
-    expect(chatUiCatalog.validate(spec).success).toBe(true);
+  it("groups neighbouring metrics and buttons and keeps the given order", () => {
+    expect(
+      outline({ blocks: [METRIC, METRIC, TEXT, METRIC, BUTTON, BUTTON] }),
+    ).toEqual(["Grid(Metric,Metric)", "Text", "Metric", "Stack(Button,Button)"]);
+  });
+
+  it("produces props the component catalog accepts for every block kind", () => {
+    const spec = compose({
+      title: "Test run",
+      blocks: [
+        { kind: "heading", text: "Results" },
+        ...Array.from({ length: 5 }, () => METRIC),
+        { kind: "badge", text: "Live" },
+        TEXT,
+        { kind: "callout", text: "Careful" },
+        { kind: "progress", value: 40 },
+        { kind: "checklist", items: [{ text: "Build" }] },
+        { kind: "table", columns: ["a"], rows: [["1"]] },
+        { kind: "keyValue", items: [{ label: "a", value: "1" }] },
+        { kind: "code", code: "x" },
+        { kind: "image", url: "https://example.com/a.png" },
+        BUTTON,
+      ],
+    });
+    const components = new Map(Object.entries(generativeUiComponents));
+    for (const { type, props } of Object.values(spec.elements)) {
+      expect(components.get(type)?.props.safeParse(props).success).toBe(true);
+    }
+    expect(spec.elements[spec.root].props.title).toBe("Test run");
     expect(parseGenerativeUiSpec(JSON.stringify(spec))).not.toBeNull();
   });
 
-  it("shows every block exactly once when the evaluator takes them all", async () => {
-    const spec = await compose(includeEverything);
-    expect(contentTypes(spec).sort()).toEqual([
-      "Button",
-      "Metric",
-      "Metric",
-      "Text",
-    ]);
-    expect(chatUiCatalog.validate(spec).success).toBe(true);
-  });
-
   it("carries a button's reply through as an action binding", () => {
-    const candidates = buildChatUiCandidates(BLOCKS, undefined);
-    const button = candidates.find((candidate) => candidate.id === "block_3");
-    expect(button?.element.on).toEqual({
-      press: {
-        action: "reply",
-        params: { message: "fix the billing timeouts" },
-      },
+    const spec = compose({ blocks: [BUTTON] });
+    expect(spec.elements.block_0.on).toEqual({
+      press: { action: "reply", params: { message: "fix the timeouts" } },
     });
   });
 
-  it("gives every content block exactly one placement", () => {
-    const blockCandidates = buildChatUiCandidates(BLOCKS, undefined).filter(
-      (candidate) => candidate.id.startsWith("block_"),
-    );
-    expect(blockCandidates).toHaveLength(BLOCKS.length);
-    for (const candidate of blockCandidates) {
-      expect(candidate.maxUses).toBe(1);
-      expect(candidate.root).toBe(false);
-    }
-  });
-
   it("rejects a call with no blocks", () => {
-    expect(
-      renderUiInput.safeParse({ prompt: "a panel", blocks: [] }).success,
-    ).toBe(false);
+    expect(renderUiInput.safeParse({ blocks: [] }).success).toBe(false);
   });
 
   it("rejects a button link that is not http(s)", () => {
     const attempt = (url: string) =>
       renderUiInput.safeParse({
-        prompt: "a panel",
         blocks: [{ kind: "button", label: "Go", url }],
       }).success;
     expect(attempt("https://example.com/report")).toBe(true);

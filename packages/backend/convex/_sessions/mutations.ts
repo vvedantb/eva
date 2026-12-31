@@ -16,6 +16,7 @@ import {
   priorityValidator,
   reasoningLevelValidator,
 } from "../validators";
+import { computerChoiceValidator } from "../_validators/tableFields";
 import { workflow } from "../workflowManager";
 import { resolveSessionBaseBranch } from "./baseBranch";
 import { scheduleStuckStartExpiry } from "../_sandbox/transitions";
@@ -39,10 +40,14 @@ import {
 } from "../repoGroups";
 import { insertSessionRepos } from "./insertRepos";
 import { normalizeTaskTags } from "../_agentTasks/helpers";
+import { syncBoardMembership } from "../_agentTasks/boardTags";
 import {
   assertStandaloneSession,
   ownedSessionOwnerValidator,
 } from "./owner";
+import { isPersonCalling } from "../_auth/sandboxIdentity";
+import { claimComputer } from "../_computers/access";
+import { claimControl } from "../_computers/ownApp";
 import { ensureOwnerChat } from "./ownedSession";
 import { loadOwnerEntityWithAccess, ownerChatRefValidator } from "./queries";
 import {
@@ -72,6 +77,7 @@ const createSessionArgs = v.object({
   fromSessionId: v.optional(v.id("sessions")),
   priority: v.optional(priorityValidator),
   tags: v.optional(v.array(v.string())),
+  computerId: v.optional(computerChoiceValidator),
 });
 
 type CreateSessionArgs = Infer<typeof createSessionArgs>;
@@ -116,15 +122,21 @@ export async function createSession(
           ctx.userId,
         );
   const linkedRepoIds = args.linkedRepoIds ?? group?.linkedRepoIds ?? [];
-  const linkedRepos: Array<Doc<"githubRepos">> = [];
-  for (const linkedRepoId of linkedRepoIds) {
-    linkedRepos.push(await getRepoWithAccess(ctx.db, linkedRepoId, ctx.userId));
-  }
+  const linkedRepos = await Promise.all(
+    linkedRepoIds.map(id => getRepoWithAccess(ctx.db, id, ctx.userId)),
+  );
   if (linkedRepos.length > 0) {
     assertValidRepoGroupMembers(repo, linkedRepos);
   }
   const installDependencies =
     args.installDependencies ?? group?.installDependencies ?? true;
+  if (repo.computerId !== undefined && linkedRepos.length > 0) {
+    throw new Error("A chat that works on your computer itself has no other apps.");
+  }
+  const computerId =
+    repo.computerId === undefined
+      ? await claimComputer(ctx, args.computerId)
+      : await claimControl(ctx, repo.computerId);
   const spawnedFrom =
     args.fromSessionId === undefined
       ? null
@@ -146,11 +158,13 @@ export async function createSession(
         );
   const now = Date.now();
   const sessionId = await ctx.db.insert("sessions", {
+    lastReplyFailedRun: false,
     repoId: args.repoId,
     userId: ctx.userId,
     title,
     workStatus: "in_progress",
     origin: "session",
+    personal: true,
     priority: args.priority,
     tags: normalizeTaskTags(args.tags),
     status: "starting",
@@ -160,6 +174,8 @@ export async function createSession(
     updatedAt: now,
     numId,
     baseBranch,
+    computerId,
+    ...(repo.computerId === undefined ? {} : { controlsComputer: true }),
     ...(args.stackOnPrNumber !== undefined
       ? { stackOnPrNumber: args.stackOnPrNumber }
       : {}),
@@ -173,9 +189,9 @@ export async function createSession(
   });
   const branchName = buildSessionBranchName(sessionId);
   await ctx.db.patch(sessionId, { branchName });
-  await ctx.db.insert("agentTaskRunSummaries", { sessionId, repoId: args.repoId });
   const created = await ctx.db.get(sessionId);
   if (!created) throw new Error("Session was not created");
+  await syncBoardMembership(ctx.db, undefined, created);
   const mainChat = await ensureMainChat(ctx, created, {
     providerAccountId,
     provider: getAIModelProvider(model),
@@ -211,6 +227,7 @@ export async function createSession(
       repoId: args.repoId,
       hasLinkedRepos: linkedRepos.length > 0,
       startAttempt: 1,
+      onComputer: computerId !== undefined,
     },
   );
   await scheduleStuckStartExpiry(ctx, sessionId, 1);
@@ -234,6 +251,7 @@ export async function createSession(
       providerAccountId,
       attachmentStorageIds: args.attachmentStorageIds,
       sentViaOrchestrator: args.sentViaOrchestrator,
+      fromPerson: await isPersonCalling(ctx),
     });
     const session = await ctx.db.get(sessionId);
     if (session) {

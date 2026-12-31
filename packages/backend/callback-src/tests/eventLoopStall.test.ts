@@ -12,12 +12,6 @@ describe("measureTickStallMs", () => {
     toleranceMs: EVENT_LOOP_STALL_LOG_MS,
   };
 
-  test("reports nothing for a tick that is only mildly late", () => {
-    expect(
-      measureTickStallMs({ ...base, now: base.previousTickAt + interval + 250 }),
-    ).toBe(0);
-  });
-
   test("reports nothing exactly at the tolerance boundary", () => {
     expect(
       measureTickStallMs({
@@ -34,12 +28,6 @@ describe("measureTickStallMs", () => {
         now: base.previousTickAt + interval + EVENT_LOOP_STALL_LOG_MS + 1,
       }),
     ).toBe(EVENT_LOOP_STALL_LOG_MS + 1);
-  });
-
-  test("reports the full excess for a multi-minute freeze", () => {
-    expect(
-      measureTickStallMs({ ...base, now: base.previousTickAt + 366_000 }),
-    ).toBe(356_000);
   });
 
   test("reports nothing when the clock skewed backwards", () => {

@@ -114,7 +114,11 @@ export function AddLogEntryDialog({
             onChange={(event) => setBody(event.target.value)}
           />
           <DialogFooter>
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            <Button
+              variant="ghost"
+              onClick={() => onOpenChange(false)}
+              disabled={isSaving}
+            >
               Cancel
             </Button>
             <Button onClick={save} disabled={isSaving || !title.trim()}>

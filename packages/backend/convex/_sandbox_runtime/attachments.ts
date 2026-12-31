@@ -10,6 +10,7 @@ import { writeSandboxFile } from "./sandboxFiles";
 export async function materializeAttachmentsToSandbox(
   ctx: ActionCtx,
   sandbox: SandboxHandle,
+  turnId: string,
   storageIds: readonly Id<"_storage">[],
 ): Promise<string[]> {
   const paths = await Promise.all(
@@ -18,6 +19,7 @@ export async function materializeAttachmentsToSandbox(
       if (!blob) return null;
       const bytes = new Uint8Array(await blob.arrayBuffer());
       const path = attachmentSandboxPath(
+        turnId,
         index,
         attachmentExtensionForMimeType(blob.type),
       );

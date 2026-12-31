@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { ProsemirrorSync } from "@convex-dev/prosemirror-sync";
 import { requireCurrentUserId } from "./_auth/currentUser";
 import { getDocWithAccess } from "./_docs/access";
+import { syncDocumentEntry } from "./_docs/list";
 
 const prosemirrorSync = new ProsemirrorSync(components.prosemirrorSync);
 
@@ -114,10 +115,8 @@ export const {
 
     if (markdown === doc.content) return;
     const now = Date.now();
-    await ctx.db.patch(docId, {
-      content: markdown,
-      contentUpdatedAt: now,
-      updatedAt: now,
-    });
+    const patch = { content: markdown, contentUpdatedAt: now, updatedAt: now };
+    await ctx.db.patch(docId, patch);
+    await syncDocumentEntry(ctx.db, { ...doc, ...patch });
   },
 });

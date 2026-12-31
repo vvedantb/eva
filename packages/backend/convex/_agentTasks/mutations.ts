@@ -1,7 +1,8 @@
 import { reopenProject } from "../_projects/completion";
 import { retagTaskLogs } from "../_logs/resolveProjectId";
 import { ConvexError, v, type ObjectType } from "convex/values";
-import { reconcileTaskCloseTimes } from "./closeTimes";
+import { insertProject } from "../_chatSource/projectSessions";
+import { patchTaskState, reconcileTaskCloseTimes } from "./closeTimes";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
@@ -9,7 +10,6 @@ import {
   aiModelValidator,
   priorityValidator,
 } from "../validators";
-import { ensureSubscribed, notifySubscribers } from "../taskSubscribers";
 import {
   assertProjectNotArchived,
   authMutation,
@@ -24,7 +24,6 @@ import { allocateNumId } from "../numId";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   normalizeTaskTags,
-  buildTaskNotificationMessage,
   runTraitFields,
 } from "./helpers";
 import { startProjectBranch } from "../_projects/projectBranch";
@@ -36,12 +35,12 @@ import { newWorkChatSeed } from "./taskChatSeed";
 import { cancelTaskRunSchedule } from "./runState";
 import {
   isLiveSandboxStatus,
-  retireOwnedSession,
+  retireSession,
   reviveOwnedSession,
   syncOwnedSessionWithTaskStatus,
 } from "../_sessions/ownedSession";
 import { isTerminalTaskStatus } from "../_sessions/finishedTaskSession";
-import { moveSessionIntoProject } from "../_sessions/addToProject";
+import { assertMayJoinProject, moveSessionIntoProject } from "../_sessions/addToProject";
 import { taskLeavesProject } from "../_sessions/leaveProject";
 import { insertWorkSession } from "../_sessions/work";
 import { loadWorkSession, type WorkSession } from "../_sessions/record";
@@ -50,6 +49,10 @@ import {
   logTaskUpdateActivity,
   updateTaskArgs,
 } from "./updateTask";
+import {
+  assertCoordinatorMayDelete,
+  assertCoordinatorMayEdit,
+} from "../_projects/coordinatorGuards";
 import { closeTaskReports } from "../_projects/reports";
 import { handTasksToCoordinator } from "../_projects/scheduler";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
@@ -67,10 +70,14 @@ async function moveWorkToRepo(
   session: WorkSession,
   repoId: Id<"githubRepos">,
 ): Promise<void> {
+  const target = await ctx.db.get(repoId);
+  if (session.computerId !== undefined || target?.computerId !== undefined) {
+    throw new ConvexError("A session on your computer stays there.");
+  }
   if (isLiveSandboxStatus(session.status) || (await taskHasRun(ctx.db, session._id))) {
     throw new ConvexError("A session that has run stays in its repo.");
   }
-  await ctx.db.patch(session._id, {
+  await patchTaskState(ctx, session, {
     repoId,
     numId: await allocateNumId(ctx.db, repoId, "sessions"),
   });
@@ -89,16 +96,17 @@ async function joinProject(
   session: WorkSession,
   project: Doc<"projects">,
 ): Promise<boolean> {
+  assertMayJoinProject(session);
   if (session.workStatus !== "draft") {
-    await moveSessionIntoProject(ctx, {
-      session,
-      project,
-      creator: session.createdBy ?? session.userId,
-    });
+    await moveSessionIntoProject(ctx, { session, project });
     return false;
   }
-  await ctx.db.patch(session._id, { projectId: project._id, updatedAt: Date.now() });
-  await retagTaskLogs(ctx.db, session, project._id);
+  await ctx.db.patch(session._id, {
+    projectId: project._id,
+    inboxProjectRepoId: session.coordinatorRetries !== undefined ? project.repoId : undefined,
+    updatedAt: Date.now(),
+  });
+  await retagTaskLogs(ctx, session, project._id);
   return true;
 }
 
@@ -107,6 +115,13 @@ export const update = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await editableWork(ctx, args.id);
+    if (args.coordinator) {
+      await assertCoordinatorMayEdit(
+        ctx.db,
+        args.coordinator.projectId,
+        session,
+      );
+    }
     if (args.repoId !== undefined && args.repoId !== session.repoId) {
       await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
       await moveWorkToRepo(ctx, session, args.repoId);
@@ -116,11 +131,10 @@ export const update = authMutation({
         ? await getProjectWithAccess(ctx.db, args.projectId, ctx.userId)
         : null;
     if (targetProject) assertProjectNotArchived(targetProject);
-    await ctx.db.patch(args.id, buildTaskUpdates(args));
+    await patchTaskState(ctx, args.repoId !== undefined ? args.id : session, buildTaskUpdates(args));
     if (args.projectId === null && session.projectId !== undefined) {
-      await ctx.db.patch(args.id, { projectId: undefined });
-      await retagTaskLogs(ctx.db, session, undefined);
-      await taskLeavesProject(ctx, args.id);
+      await retagTaskLogs(ctx, session, undefined);
+      await taskLeavesProject(ctx, args.id, session.projectId);
       await onProjectTasksChanged(ctx, session.projectId);
     }
     if (targetProject) {
@@ -145,7 +159,7 @@ export const updateStatus = authMutation({
     const session = await editableWork(ctx, args.id);
     if (args.status !== "todo") await cancelTaskRunSchedule(ctx, args.id);
     const previousStatus = session.workStatus;
-    await ctx.db.patch(args.id, {
+    await patchTaskState(ctx, args.id, {
       workStatus: args.status,
       updatedAt: Date.now(),
     });
@@ -166,15 +180,6 @@ export const updateStatus = authMutation({
 
     if (previousStatus !== "done" && args.status === "done") {
       await closeTaskReports(ctx, args.id);
-      await notifySubscribers(ctx, {
-        sessionId: args.id,
-        type: "task_complete",
-        title: `Completed: "${session.title}"`,
-        message: buildTaskNotificationMessage(session),
-        repoId: session.repoId,
-        projectId: session.projectId,
-        actorId: ctx.userId,
-      });
     }
     if (session.projectId) {
       await onProjectTasksChanged(ctx, session.projectId);
@@ -237,13 +242,19 @@ export const removeAttachment = authMutation({
 
 /** Deletes a piece of work (soft): its sandbox stops and it leaves every list; `restoreWork` brings it back. */
 export const archive = authMutation({
-  args: { id: v.id("sessions") },
+  args: {
+    id: v.id("sessions"),
+    coordinatorOf: v.optional(v.id("projects")),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await getTaskWithAccess(ctx.db, args.id, ctx.userId);
     if (session.workStatus === "draft") throw new ConvexError("Delete the draft instead");
+    if (args.coordinatorOf) {
+      await assertCoordinatorMayDelete(ctx.db, args.coordinatorOf, session);
+    }
     await archiveAgentTask(ctx, args.id);
-    await retireOwnedSession(ctx, { kind: "work", sessionId: args.id });
+    await retireSession(ctx, args.id);
     if (session.projectId) await onProjectTasksChanged(ctx, session.projectId);
     return null;
   },
@@ -256,7 +267,7 @@ export const unarchive = authMutation({
   handler: async (ctx, args) => {
     const session = await getTaskWithAccess(ctx.db, args.id, ctx.userId);
     if (session.deletedAt === undefined) return null;
-    await ctx.db.patch(args.id, {
+    await patchTaskState(ctx, args.id, {
       deletedAt: undefined,
       updatedAt: Date.now(),
     });
@@ -301,7 +312,7 @@ async function loadLinkedRepos(
 /**
  * Files a new piece of work as a session in Todo: status closed and no
  * sandbox until it runs. A project session goes to the coordinator, or, with
- * `start`, is approved to start now.
+ * `start`, is approved to start now. A standalone one is personal.
  */
 export async function createTodoTask(
   ctx: AuthMutationCtx,
@@ -331,12 +342,12 @@ export async function createTodoTask(
     phaseLabel:
       args.projectId !== undefined ? args.phaseLabel?.trim() || undefined : undefined,
     approvedAt: args.projectId !== undefined && options.start ? now : undefined,
+    personal: args.projectId === undefined ? true : undefined,
     linkedRepos: await loadLinkedRepos(ctx, args.linkedRepoIds),
     chat: await newWorkChatSeed(ctx, repo, args),
   });
   const sessionId = session._id;
   if (args.projectId !== undefined) await reopenProject(ctx, args.projectId);
-  await ensureSubscribed(ctx, sessionId, ctx.userId);
   if (generate) {
     await scheduleGeneratedTitle(
       ctx,
@@ -452,7 +463,6 @@ export const createQuickTasksBatch = authMutation({
         workStatus: "todo",
         description: task.description,
       });
-      await ensureSubscribed(ctx, session._id, ctx.userId);
       sessionIds.push(session._id);
     }
     return sessionIds;
@@ -515,9 +525,10 @@ export const createTasksBatch = authMutation({
     const baseBranch = args.baseBranch ?? repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH;
 
     const projectId = args.projectTitle
-      ? await ctx.db.insert("projects", {
+      ? await insertProject(ctx.db, {
           repoId: args.repoId,
           userId: ctx.userId,
+          personal: true,
           title: args.projectTitle,
           rawInput: args.projectTitle,
           baseBranch,
@@ -541,10 +552,10 @@ export const createTasksBatch = authMutation({
         description: task.description,
         baseBranch,
         projectId,
+        personal: projectId === undefined ? true : undefined,
         attachmentStorageIds: task.attachmentStorageIds,
         chat,
       });
-      await ensureSubscribed(ctx, session._id, ctx.userId);
       if (generate) {
         await scheduleGeneratedTitle(
           ctx,

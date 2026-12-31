@@ -41,8 +41,6 @@ describe("publishErrorNeedsForcePush", () => {
 describe("rewrittenBranchPublishError", () => {
   test("tells the reader why Eva did not force-push and what to do", () => {
     const unowned = rewrittenBranchPublishError("release/1.2");
-    expect(unowned).toContain("release/1.2 is not one");
-    expect(unowned).toContain("used to hold");
     expect(unowned).toContain("git push --force-with-lease origin release/1.2");
   });
 });

@@ -6,8 +6,9 @@ import {
   type QueryCtx,
 } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { hasRepoAccess } from "../functions";
+import { hasChatParentAccess, isPrivateSession } from "../functions";
 import { authorDisplayName } from "../_mentions/mentionRecipients";
+import { ASKS_VIA_EVA } from "../_mentions/asks";
 import { matchTeammates } from "../_mentions/matchTeammates";
 import { listRepoTeammates } from "../teamMembers";
 import { findMainChat } from "../_sessionChats/helpers";
@@ -56,6 +57,7 @@ export const listPendingQuestionsForUser = internalQuery({
     userId: v.string(),
     entityId: v.optional(v.string()),
     questionId: v.optional(v.string()),
+    seesPrivate: v.optional(v.boolean()),
   },
   returns: v.array(
     v.object({
@@ -103,11 +105,13 @@ export const listPendingQuestionsForUser = internalQuery({
         if (row.answer !== undefined) return null;
         const hit = await findChat(ctx, row.entityId);
         if (!hit) return null;
+        if (hit.kind === "session" && !args.seesPrivate && isPrivateSession(hit.doc)) return null;
+        if (hit.kind === "session" && hit.doc.controlsComputer === true) return null;
         const repoId = hit.doc.repoId;
         const projectId =
           hit.kind === "session" ? hit.doc.projectId : undefined;
         const [hasAccess, repo, project] = await Promise.all([
-          hasRepoAccess(ctx.db, repoId, userId),
+          hasChatParentAccess(ctx.db, hit.doc, userId),
           ctx.db.get(repoId),
           projectId === undefined ? null : ctx.db.get(projectId),
         ]);
@@ -177,6 +181,7 @@ export const notifyUserFromAgent = internalMutation({
     title: v.string(),
     message: v.optional(v.string()),
     urgency: notificationUrgencyValidator,
+    needsDecision: v.boolean(),
     chat: v.optional(notifiedChatValidator),
   },
   returns: v.id("notifications"),
@@ -184,12 +189,15 @@ export const notifyUserFromAgent = internalMutation({
     const userId = ctx.db.normalizeId("users", args.userId);
     if (!userId) throw new Error("Unknown user.");
     const hit = args.chat ? await notifiedChat(ctx, args.chat) : null;
+    if (args.needsDecision && !hit) {
+      throw new Error("Name the chat where the user can give their decision.");
+    }
     return await createNotification(ctx, {
       userId,
-      type: "system",
+      type: args.needsDecision ? "decision" : "system",
       title: args.title,
       message: args.message,
-      urgency: args.urgency,
+      urgency: args.needsDecision ? undefined : args.urgency,
       ...(hit ? chatLink(hit) : {}),
     });
   },
@@ -198,7 +206,7 @@ export const notifyUserFromAgent = internalMutation({
 /**
  * Notifies teammates about a chat for the person who asked the agent to. It is
  * a `high` mention: it pushes, emails within a minute, and waits in the inbox
- * until the teammate posts in that chat or presses Done.
+ * until the teammate answers the requester in that chat or dismisses it.
  */
 export const notifyTeammatesFromAgent = internalMutation({
   args: {
@@ -237,9 +245,10 @@ export const notifyTeammatesFromAgent = internalMutation({
         createNotification(ctx, {
           userId,
           type: "mention",
-          title: `${requester} asks via Eva: ${args.title}`,
+          title: `${requester}${ASKS_VIA_EVA}${args.title}`,
           message: args.message,
           urgency: "high",
+          askedBy: requesterId,
           ...chatLink(hit),
         }),
       ),

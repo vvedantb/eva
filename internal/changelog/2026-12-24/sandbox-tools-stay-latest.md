@@ -9,6 +9,7 @@
 
 - Each build compares the installed version with the latest release and updates it (`latestReleaseTools.ts`, `eva_pkg_ensure_latest_chrome`). `agent-browser` and the Convex CLI install `@latest`.
 - If a lookup or download fails, the build keeps the copy it has and logs `SEEDRUN-WARN`. It fails only when the tool is missing.
+- The image for people's own computers gets the same SDKs and code-server 4.151.0, because both read `agentTools.ts`.
 - SDK pins: Claude Agent SDK 0.3.357, Cursor SDK 1.6.0, OpenCode 1.19.6.
 - `bump-claude-pins.mjs` no longer edits a test constant that does not exist.
 

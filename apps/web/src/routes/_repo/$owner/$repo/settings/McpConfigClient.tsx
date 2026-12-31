@@ -20,7 +20,7 @@ import {
   CenteredSpinner,
   Badge,
 } from "@vvedantb/ui";
-import { IconPencil, IconPlug } from "@tabler/icons-react";
+import { IconPencil, IconPlug } from "@vvedantb/ui/icons";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { RepoConnectionsSection } from "./_components/RepoConnectionsSection";
 
@@ -78,7 +78,12 @@ export function McpConfigClient() {
       <SettingsSection
         title="Root prompt"
         action={
-          <Dialog open={open} onOpenChange={setOpen}>
+          <Dialog
+            open={open}
+            onOpenChange={(next) => {
+              if (!saving) setOpen(next);
+            }}
+          >
             <DialogTrigger asChild>
               <Button
                 variant="ghost"
@@ -113,6 +118,7 @@ export function McpConfigClient() {
                   variant="ghost"
                   size="sm"
                   onClick={() => setOpen(false)}
+                  disabled={saving}
                 >
                   Cancel
                 </Button>

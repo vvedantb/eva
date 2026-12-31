@@ -9,7 +9,7 @@ import { encryptValue } from "./encryption";
 import { authAction } from "./functions";
 import { getSandboxHandle } from "./_sandbox_runtime/helpers";
 import { writeSandboxFile } from "./_sandbox_runtime/sandboxFiles";
-import { RUNTIME_DIR, RUNTIME_ENV, renderEvaEnvFile } from "./_sandbox/vercelEnvFile";
+import { RUNTIME_DIR, RUNTIME_ENV, renderEvaEnvFile } from "./_sandbox/evaEnvFile";
 import { savedReply } from "./_envVarRequests/replies";
 
 async function writeLive(
@@ -42,7 +42,7 @@ export const save = authAction({
     if (value.length === 0) throw new Error("Enter a value.");
     const request = await ctx.runMutation(internal.envVarRequests.commitSave, {
       requestId: args.requestId,
-      encryptedValue: encryptValue(value),
+      encryptedValue: await encryptValue(value),
     });
     const live = await writeLive(ctx, request, value).catch(() => false);
     return {

@@ -4,7 +4,6 @@ import { api } from "@eva/backend";
 import { legacyTaskPageHref } from "@eva/shared/workRoute";
 import { Spinner } from "@vvedantb/ui";
 import { RedirectToCrossAppPage } from "@/lib/components/RedirectToCrossAppPage";
-import { SESSIONS_BOARD_PATH } from "@/lib/components/sidebar/railViewPaths";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { parseRouteNumId } from "@/lib/numId";
 import { sandboxTabIdFromParam } from "@/lib/search-params";
@@ -29,7 +28,7 @@ function QuickTaskLinkRedirect() {
     taskNumber === null ? "skip" : { repoId, taskNumber },
   );
   if (taskNumber === null || page === null) {
-    return <RedirectToCrossAppPage path={SESSIONS_BOARD_PATH} />;
+    return <RedirectToCrossAppPage path="/board" search={{ show: "sessions" }} />;
   }
   if (page === undefined) {
     return (

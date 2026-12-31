@@ -5,6 +5,7 @@ import type { Id } from "@eva/backend";
 import { prNumberFromGithubUrl } from "@eva/shared";
 import {
   prDiffQuery,
+  putNewerResult,
   toPrDiffData,
   type PrDiffData,
 } from "@/lib/prReviewQueries";
@@ -32,7 +33,9 @@ export function usePrDiff(
   const refresh = useMutation({
     mutationFn: (number: number) =>
       getPrDiff({ repoId, prNumber: number, force: true }).then(toPrDiffData),
-    onSuccess: (data) => queryClient.setQueryData(options.queryKey, data),
+    scope: { id: `pr-diff-refresh:${repoId}:${prNumber}` },
+    onSuccess: (data) =>
+      putNewerResult(queryClient, options.queryKey, () => data),
   });
 
   const state = ((): PrDiffState => {

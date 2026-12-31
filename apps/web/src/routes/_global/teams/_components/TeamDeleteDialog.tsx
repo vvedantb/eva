@@ -25,7 +25,7 @@ export function TeamDeleteDialog({
     <Dialog
       open={team !== null}
       onOpenChange={(v) => {
-        if (!v) onClose();
+        if (!v && !isDeleting) onClose();
       }}
     >
       <DialogContent>

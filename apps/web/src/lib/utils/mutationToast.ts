@@ -27,11 +27,11 @@ export function withMutationToast<T>(
 
 export function catchMutationError<T>(
   promise: Promise<T>,
-  error: string,
+  error: string | ((cause: Error) => string),
   id: string,
 ): Promise<T> {
-  return promise.catch((err) => {
-    mutationError(error, id);
+  return promise.catch((err: Error) => {
+    mutationError(typeof error === "string" ? error : error(err), id);
     throw err;
   });
 }

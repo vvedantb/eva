@@ -10,7 +10,6 @@ import {
   candidateInstructions,
   candidateQuestionId,
   MAX_JUDGED_CANDIDATES,
-  selectByOverlap,
   selectByProbability,
   type CandidateProfile,
 } from "./_routedThreads/participantPicking";
@@ -119,17 +118,16 @@ export const askRouted = internalAction({
       { tag: PICKING_TAG },
     );
 
-    let picked = selectByProbability(
-      judged.map((_, index) => readBoolean(outcome, candidateQuestionId(index))),
-    );
-    if (picked.length === 0) {
+    if (!outcome.ok) {
       console.error(
         "[routedThreadRouting.askRouted] participants unavailable",
-        outcome.ok ? "no candidate above threshold" : outcome.errorCode,
-        outcome.ok ? "" : outcome.error,
+        outcome.errorCode,
+        outcome.error,
       );
-      picked = selectByOverlap(args.question, judged);
     }
+    const picked = selectByProbability(
+      judged.map((_, index) => readBoolean(outcome, candidateQuestionId(index))),
+    );
     if (picked.length === 0) {
       return {
         ok: false,

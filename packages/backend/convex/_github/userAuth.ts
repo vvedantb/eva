@@ -1,14 +1,14 @@
 "use node";
 
-import { v } from "convex/values";
-import { App, Octokit } from "octokit";
+import { ConvexError, v } from "convex/values";
+import { App } from "octokit";
 import { z } from "zod";
 import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
 import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { decryptValue, encryptValue } from "../encryption";
-import { getGitHubCredentials } from "../githubAuth";
+import { createOctokit, getGitHubCredentials } from "../githubAuth";
 import { refreshOnce } from "../_shared/tokenRefresh";
 import { GITHUB_AUTH_REQUIRED } from "./authErrors";
 
@@ -71,10 +71,10 @@ async function storeToken(
 ): Promise<void> {
   await ctx.runMutation(internal._github.userTokens.putStoredToken, {
     userId,
-    accessToken: encryptValue(token.accessToken),
+    accessToken: await encryptValue(token.accessToken),
     accessTokenExpiresAt: token.accessTokenExpiresAt,
     refreshToken:
-      token.refreshToken === null ? null : encryptValue(token.refreshToken),
+      token.refreshToken === null ? null : await encryptValue(token.refreshToken),
     refreshTokenExpiresAt: token.refreshTokenExpiresAt,
   });
 }
@@ -113,7 +113,7 @@ async function resolveUserAccessToken(
     if (!stored) return { kind: "settled", value: null };
     const now = Date.now();
     if (stored.accessTokenExpiresAt - EXPIRY_SKEW_MS > now) {
-      return { kind: "settled", value: decryptValue(stored.accessToken) };
+      return { kind: "settled", value: await decryptValue(stored.accessToken) };
     }
     const { refreshToken } = stored;
     if (
@@ -127,7 +127,7 @@ async function resolveUserAccessToken(
       refresh: async () => {
         try {
           const { authentication } = await getOAuthApp().refreshToken({
-            refreshToken: decryptValue(refreshToken),
+            refreshToken: await decryptValue(refreshToken),
           });
           const refreshed = toResolvedToken(authentication);
           await storeToken(ctx, userId, refreshed);
@@ -157,9 +157,9 @@ export async function listInstallationReposForUser(
 ): Promise<InstallationRepo[]> {
   const accessToken = await resolveUserAccessToken(ctx, userId);
   if (!accessToken) {
-    throw new Error(GITHUB_AUTH_REQUIRED);
+    throw new ConvexError(GITHUB_AUTH_REQUIRED);
   }
-  const octokit = new Octokit({ auth: accessToken });
+  const octokit = createOctokit({ auth: accessToken });
   const repos = await octokit
     .paginate(octokit.rest.apps.listInstallationReposForAuthenticatedUser, {
       installation_id: installationId,

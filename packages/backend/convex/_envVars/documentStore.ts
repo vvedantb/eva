@@ -1,4 +1,7 @@
+import { SANDBOX_PROVIDER_OPTIONS } from "@eva/shared";
 import type { GenericDatabaseReader } from "convex/server";
+import type { DatabaseWriter } from "../_generated/server";
+import { VERCEL_KEYS } from "./vercelCredentials";
 import type { DataModel, Id } from "../_generated/dataModel";
 
 export const MASKED_ENV_VAR_VALUE = "••••••";
@@ -30,6 +33,52 @@ export type EnvVarEntry = {
   seedOnly?: boolean;
 };
 
+export function isSandboxProviderKey(key: string): boolean {
+  return SANDBOX_PROVIDER_OPTIONS.some(({ envKey }) => envKey === key);
+}
+
+type SandboxOwner = Id<"githubRepos"> | Id<"teams">;
+
+function providerEntries(vars: EnvVarEntry[]) {
+  return vars.filter(({ key }) => VERCEL_KEYS.includes(key) || isSandboxProviderKey(key))
+    .map(({ key, value }) => ({ key, value }));
+}
+
+function providerRow(db: GenericDatabaseReader<DataModel>, ownerId: SandboxOwner) {
+  return db.query("sandboxProviderVars").withIndex("by_owner", q => q.eq("ownerId", ownerId)).unique();
+}
+
+/** Keep only the stored provider ciphertext. An empty row means no provider keys are configured. */
+export async function syncProviderVars(db: DatabaseWriter, ownerId: SandboxOwner, vars: EnvVarEntry[]) {
+  const row = await providerRow(db, ownerId);
+  const entries = providerEntries(vars);
+  if (!row) {
+    await db.insert("sandboxProviderVars", { ownerId, entries });
+  } else if (entries.length !== row.entries.length ||
+    entries.some(({ key, value }, i) => row.entries[i].key !== key || row.entries[i].value !== value)) {
+    await db.patch(row._id, { entries });
+  }
+}
+
+export async function clearProviderVars(db: DatabaseWriter, ownerId: SandboxOwner) {
+  const row = await providerRow(db, ownerId);
+  if (row) await db.delete(row._id);
+}
+
+/** Pre-backfill environments use the original document, with identical key selection. */
+export async function sandboxProviderVars(db: GenericDatabaseReader<DataModel>, ownerId: SandboxOwner) {
+  const row = await providerRow(db, ownerId);
+  if (row) return row.entries;
+  const repoId = db.normalizeId("githubRepos", ownerId);
+  const teamId = db.normalizeId("teams", ownerId);
+  const doc = repoId ? await findRepoEnvVarDoc(db, repoId) : teamId ? await findTeamEnvVarDoc(db, teamId) : null;
+  return providerEntries(doc?.vars ?? []);
+}
+
+/**
+ * Adds or replaces one entry. A sandbox provider's key controls every sandbox
+ * in its account, so it stays out of sandboxes until someone allows it there.
+ */
 export function upsertEnvVarEntry(
   vars: EnvVarEntry[],
   entry: EnvVarEntry,
@@ -38,7 +87,14 @@ export function upsertEnvVarEntry(
   const next = vars.filter((candidate) => candidate.key !== entry.key);
   const keepSeedOnly =
     existing?.seedOnly === true && entry.sandboxExclude === true;
-  next.push(keepSeedOnly ? { ...entry, seedOnly: true } : entry);
+  if (keepSeedOnly) next.push({ ...entry, seedOnly: true });
+  else if (isSandboxProviderKey(entry.key)) {
+    next.push({
+      ...entry,
+      sandboxExclude:
+        entry.sandboxExclude || (existing?.sandboxExclude ?? true),
+    });
+  } else next.push(entry);
   return next;
 }
 

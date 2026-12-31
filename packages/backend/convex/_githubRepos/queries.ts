@@ -1,14 +1,15 @@
 import { requiredEnv } from "@vvedantb/server";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import type { StorageReader } from "convex/server";
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
-import { authQuery, hasTeamAccess, userCanAccessRepo } from "../functions";
+import { authQuery, hasTeamAccess, scopedListQuery, userCanAccessRepo } from "../functions";
 import {
   findReposByOwnerAndName,
   findSiblingRepos,
   findSiblingsOf,
   gatherAccessibleRepos,
+  gatherAppsAndComputers,
   githubRepoValidator,
   githubRepoWithLogoValidator,
   findRepoByPath,
@@ -17,10 +18,11 @@ import {
   getAIProviderAvailability,
   PROVIDER_PRIMARY_AUTH_KEY,
 } from "../validators";
-import { filterActiveEntities } from "../numId";
+import { githubRepoFields } from "../_validators/tableFields";
+import { findRepoEnvVarDoc, findTeamEnvVarDoc, sandboxProviderVars } from "../_envVars/documentStore";
+import { teamForKeys } from "./teamForKeys";
 import { resolveLogoUrl } from "./logo";
-import { isSessionArchived } from "../_sessions/archive";
-import { isStandaloneSession } from "../_sessions/owner";
+import { activeStandaloneSessions } from "../_sessions/owner";
 import { listTeammateUserIds } from "../_userProviderAccounts/sharing";
 import {
   LIST_LIMIT,
@@ -57,7 +59,15 @@ export const list = authQuery({
   },
 });
 
-export const listActiveSessionStarters = authQuery({
+/** `list`, and the user's own computers, for everything that shows or starts chats. */
+export const listWithComputers = authQuery({
+  args: {},
+  returns: v.array(githubRepoWithLogoValidator),
+  handler: async (ctx) =>
+    await attachLogoUrls(ctx.storage, await gatherAppsAndComputers(ctx.db, ctx.userId, false)),
+});
+
+export const listActiveSessionStarters = scopedListQuery({
   args: {},
   returns: v.array(
     v.object({
@@ -66,20 +76,13 @@ export const listActiveSessionStarters = authQuery({
     }),
   ),
   handler: async (ctx) => {
-    const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, false);
+    const repoIds = ctx.person && ctx.scope
+      ? ctx.scope.repoIds
+      : (await gatherAppsAndComputers(ctx.db, ctx.userId, false)).map(repo => repo._id);
     const perRepo = await Promise.all(
-      repos.map(async (repo) => {
-        const sessions = filterActiveEntities(
-          await ctx.db
-            .query("sessions")
-            .withIndex("by_repo_and_status", (q) =>
-              q.eq("repoId", repo._id).eq("status", "active"),
-            )
-            .take(64),
-        );
-        return sessions
-          .filter((s) => isStandaloneSession(s) && !isSessionArchived(s))
-          .map(({ userId, createdBy }) => ({ userId, createdBy }));
+      repoIds.map(async repoId => {
+        const sessions = await activeStandaloneSessions(ctx.db, repoId).take(64);
+        return sessions.map(({ userId, createdBy }) => ({ userId, createdBy }));
       }),
     );
     return perRepo.flat();
@@ -146,45 +149,26 @@ export const getProviderAvailability = authQuery({
       return unavailable;
     }
 
-    const repoEnvDoc = await ctx.db
-      .query("repoEnvVars")
-      .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-      .first();
-    const { teamId } = repo;
-    const teamEnvDoc = teamId
-      ? await ctx.db
-          .query("teamEnvVars")
-          .withIndex("by_team", (q) => q.eq("teamId", teamId))
-          .first()
-      : null;
-
+    const [repoEnvDoc, teamEnvDoc, accounts, shared] = await Promise.all([
+      findRepoEnvVarDoc(ctx.db, args.repoId),
+      teamForKeys(ctx.db, repo).then((teamId) =>
+        teamId === undefined ? null : findTeamEnvVarDoc(ctx.db, teamId),
+      ),
+      ctx.db.query("userProviderAccounts")
+        .withIndex("by_user", q => q.eq("userId", ctx.userId))
+        .take(SMALL_SET_LIMIT),
+      listTeammateUserIds(ctx.db, ctx.userId).then(ids => Promise.all(
+        ids.map(id => ctx.db.query("userProviderAccounts")
+          .withIndex("by_user_shared", q => q.eq("userId", id).eq("shared", true))
+          .take(SMALL_SET_LIMIT)),
+      )),
+    ]);
     const keys = new Set<string>();
-    for (const entry of teamEnvDoc?.vars ?? []) {
-      keys.add(entry.key);
-    }
-    for (const entry of repoEnvDoc?.vars ?? []) {
-      keys.add(entry.key);
-    }
-
-    const accounts = await ctx.db
-      .query("userProviderAccounts")
-      .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-      .take(SMALL_SET_LIMIT);
-    for (const account of accounts) {
+    for (const entry of teamEnvDoc?.vars ?? []) keys.add(entry.key);
+    for (const entry of repoEnvDoc?.vars ?? []) keys.add(entry.key);
+    for (const account of [...accounts, ...shared.flat()]) {
       keys.add(PROVIDER_PRIMARY_AUTH_KEY[account.provider]);
     }
-    for (const teammateId of await listTeammateUserIds(ctx.db, ctx.userId)) {
-      const teammateAccounts = await ctx.db
-        .query("userProviderAccounts")
-        .withIndex("by_user", (q) => q.eq("userId", teammateId))
-        .take(SMALL_SET_LIMIT);
-      for (const account of teammateAccounts) {
-        if (account.shared === true) {
-          keys.add(PROVIDER_PRIMARY_AUTH_KEY[account.provider]);
-        }
-      }
-    }
-
     return getAIProviderAvailability(keys);
   },
 });
@@ -215,6 +199,65 @@ export const findAccessibleIdByOwnerAndName = authQuery({
   },
 });
 
+const sandboxSettingsValidator = v.object({
+  sandboxSize: githubRepoFields.sandboxSize,
+  sandboxProvider: githubRepoFields.sandboxProvider,
+  rootDirectory: githubRepoFields.rootDirectory,
+  entries: v.array(v.object({ key: v.string(), value: v.string() })),
+});
+
+function sandboxSettings(
+  repo: Doc<"githubRepos"> | null,
+  team: Awaited<ReturnType<typeof sandboxProviderVars>>,
+  local: Awaited<ReturnType<typeof sandboxProviderVars>>,
+) {
+  return {
+    sandboxSize: repo?.sandboxSize,
+    sandboxProvider: repo?.sandboxProvider,
+    rootDirectory: repo?.rootDirectory,
+    entries: [...team, ...local],
+  };
+}
+
+export const getSandboxSettings = internalQuery({
+  args: { repoId: v.id("githubRepos") },
+  returns: sandboxSettingsValidator,
+  handler: async (ctx, { repoId }) => {
+    const [repo, local] = await Promise.all([ctx.db.get(repoId), sandboxProviderVars(ctx.db, repoId)]);
+    const teamId = repo && await teamForKeys(ctx.db, repo);
+    const team = teamId ? await sandboxProviderVars(ctx.db, teamId) : [];
+    return sandboxSettings(repo, team, local);
+  },
+});
+
+const SWEEP_APPS_PER_PAGE = 5;
+const sweepPage = v.object({
+  apps: v.array(v.object({ repoId: v.id("githubRepos"), settings: sandboxSettingsValidator })),
+  next: v.union(v.string(), v.null()),
+});
+export type SweepPage = Infer<typeof sweepPage>;
+
+export const visibleSandboxApps = internalQuery({
+  args: { cursor: v.union(v.string(), v.null()) },
+  returns: sweepPage,
+  handler: async (ctx, { cursor }) => {
+    const result = await ctx.db.query("githubRepos")
+      .withIndex("by_computer_hidden", q => q.eq("computerId", undefined).lt("hidden", true))
+      .paginate({ cursor, numItems: SWEEP_APPS_PER_PAGE });
+    const teams = new Map<Id<"teams">, ReturnType<typeof sandboxProviderVars>>();
+    const apps = await Promise.all(result.page.map(async repo => {
+      const { _id: repoId, teamId } = repo;
+      if (teamId && !teams.has(teamId)) teams.set(teamId, sandboxProviderVars(ctx.db, teamId));
+      const [local, team] = await Promise.all([
+        sandboxProviderVars(ctx.db, repoId),
+        teamId ? teams.get(teamId) : undefined,
+      ]);
+      return { repoId, settings: sandboxSettings(repo, team ?? [], local) };
+    }));
+    return { apps, next: result.isDone ? null : result.continueCursor };
+  },
+});
+
 export const getTeamIdForRepo = internalQuery({
   args: { repoId: v.string() },
   returns: v.union(v.id("teams"), v.null()),
@@ -225,7 +268,7 @@ export const getTeamIdForRepo = internalQuery({
     const repo = await ctx.db.get(normalizedId);
     if (!repo) return null;
 
-    return repo.teamId ?? null;
+    return (await teamForKeys(ctx.db, repo)) ?? null;
   },
 });
 
@@ -253,20 +296,6 @@ export const listSiblingRepoIds = internalQuery({
   handler: async (ctx, args) => {
     const siblings = await findSiblingRepos(ctx.db, args.repoId);
     return siblings.map((repo) => repo._id);
-  },
-});
-
-export const getInstallationIdByOwnerAndName = internalQuery({
-  args: { owner: v.string(), name: v.string() },
-  returns: v.union(v.number(), v.null()),
-  handler: async (ctx, args) => {
-    const repo = await ctx.db
-      .query("githubRepos")
-      .withIndex("by_owner_and_name", (q) =>
-        q.eq("owner", args.owner).eq("name", args.name),
-      )
-      .first();
-    return repo ? repo.installationId : null;
   },
 });
 
@@ -299,19 +328,6 @@ export const getAppSlug = authQuery({
   args: {},
   returns: v.string(),
   handler: async () => requiredEnv("GITHUB_APP_SLUG"),
-});
-
-export const findParentRepoByOwnerAndName = internalQuery({
-  args: {
-    owner: v.string(),
-    name: v.string(),
-  },
-  returns: v.union(githubRepoValidator, v.null()),
-  handler: async (ctx, args) => {
-    const repos = await findReposByOwnerAndName(ctx.db, args);
-    const parent = repos.find((repo) => !repo.rootDirectory);
-    return parent ?? repos[0] ?? null;
-  },
 });
 
 export const getInternal = internalQuery({
@@ -355,75 +371,5 @@ export const getInstallationAccessState = authQuery({
       if (await userCanAccessRepo(ctx.db, repo, ctx.userId)) return "member";
     }
     return "denied";
-  },
-});
-
-export const listGroupedByCodebase = authQuery({
-  args: {},
-  returns: v.array(
-    v.object({
-      codebase: v.string(),
-      displayName: v.string(),
-      isMonorepo: v.boolean(),
-      apps: v.array(
-        v.object({
-          _id: v.id("githubRepos"),
-          appName: v.string(),
-          rootDirectory: v.union(v.string(), v.null()),
-        }),
-      ),
-    }),
-  ),
-  handler: async (ctx) => {
-    const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, false);
-
-    const codebaseMap = new Map<
-      string,
-      {
-        owner: string;
-        name: string;
-        apps: Array<{
-          _id: (typeof repos)[number]["_id"];
-          appName: string;
-          rootDirectory: string | null;
-        }>;
-      }
-    >();
-
-    for (const repo of repos) {
-      const codebaseKey = `${repo.owner}/${repo.name}`;
-      if (!codebaseMap.has(codebaseKey)) {
-        codebaseMap.set(codebaseKey, {
-          owner: repo.owner,
-          name: repo.name,
-          apps: [],
-        });
-      }
-
-      const appName = repo.rootDirectory
-        ? (repo.rootDirectory.split("/").pop() ?? repo.name)
-        : repo.name;
-
-      codebaseMap.get(codebaseKey)?.apps.push({
-        _id: repo._id,
-        appName,
-        rootDirectory: repo.rootDirectory ?? null,
-      });
-    }
-
-    const result = Array.from(codebaseMap.entries()).map(
-      ([codebase, { name, apps }]) => ({
-        codebase,
-        displayName: name,
-        isMonorepo: apps.length > 1,
-        apps: apps.sort((a, b) => {
-          if (a.rootDirectory === null) return -1;
-          if (b.rootDirectory === null) return 1;
-          return a.appName.localeCompare(b.appName);
-        }),
-      }),
-    );
-
-    return result.sort((a, b) => a.displayName.localeCompare(b.displayName));
   },
 });

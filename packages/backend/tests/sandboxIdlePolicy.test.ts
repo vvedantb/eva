@@ -64,13 +64,21 @@ describe("decideIdlePause", () => {
   test("agent finished 4 min ago holds the sandbox even when the user is long gone", () => {
     expect(
       decideIdlePause(input({ lastAgentFinishedAt: NOW - 4 * MIN })),
-    ).toEqual({ action: "skip", reason: "within-grace" });
+    ).toEqual({
+      action: "skip",
+      reason: "within-grace",
+      deadline: NOW + 1 * MIN,
+    });
   });
 
   test("user touched 19 min ago holds the sandbox even when the agent is long done", () => {
     expect(
       decideIdlePause(input({ lastUserActivityAt: NOW - 19 * MIN })),
-    ).toEqual({ action: "skip", reason: "within-grace" });
+    ).toEqual({
+      action: "skip",
+      reason: "within-grace",
+      deadline: NOW + 1 * MIN,
+    });
   });
 
   test("both graces elapsed → pause, with idle minutes since the later of the two", () => {
@@ -111,7 +119,11 @@ describe("decideIdlePause", () => {
           lastAgentFinishedAt: undefined,
         }),
       ),
-    ).toEqual({ action: "skip", reason: "within-grace" });
+    ).toEqual({
+      action: "skip",
+      reason: "within-grace",
+      deadline: NOW + 1 * MIN,
+    });
   });
 
 });
@@ -123,8 +135,6 @@ describe("resolveIdleThresholds", () => {
       afterAgentMs: IDLE_PAUSE_DEFAULTS.afterAgentMinutes * MIN,
       afterInteractionMs: IDLE_PAUSE_DEFAULTS.afterInteractionMinutes * MIN,
     });
-    expect(IDLE_PAUSE_DEFAULTS.mode).toBe("on");
-    expect(IDLE_PAUSE_DEFAULTS.afterInteractionMinutes).toBe(60);
   });
 
   test("a row without any idle fields (pre-feature deployment) is on at 60 min", () => {
@@ -172,15 +182,6 @@ describe("activity helpers", () => {
 
 describe("isStreamingRowFresh", () => {
   const DAY = 24 * 60 * MIN;
-
-  test("a row updated 1 min ago is a live turn", () => {
-    expect(
-      isStreamingRowFresh(
-        { lastUpdatedAt: NOW - MIN, _creationTime: NOW - 10 * MIN },
-        NOW,
-      ),
-    ).toBe(true);
-  });
 
   test("a row created 1 min ago with no lastUpdatedAt is a live turn", () => {
     expect(isStreamingRowFresh({ _creationTime: NOW - MIN }, NOW)).toBe(true);

@@ -3,6 +3,7 @@ import { parseGeneratedTags } from "@eva/shared";
 import { internalMutation } from "../_generated/server";
 import { loadWorkSession } from "../_sessions/record";
 import { normalizeTaskTags } from "./helpers";
+import { patchTaskState } from "./closeTimes";
 
 export const applyGeneratedTags = internalMutation({
   args: { sessionId: v.id("sessions"), tags: v.array(v.string()) },
@@ -15,7 +16,7 @@ export const applyGeneratedTags = internalMutation({
     if (generated.length === 0) return null;
     const merged = normalizeTaskTags([...current, ...generated]);
     if (!merged || merged.length === current.length) return null;
-    await ctx.db.patch(args.sessionId, { tags: merged, updatedAt: Date.now() });
+    await patchTaskState(ctx, session, { tags: merged, updatedAt: Date.now() });
     return null;
   },
 });

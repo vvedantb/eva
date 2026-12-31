@@ -12,6 +12,7 @@ import {
   aiModelValidator,
   getAIModelProvider,
   normalizeAIModel,
+  PROJECT_TASK_DEFAULT_MODEL,
   reasoningLevelValidator,
 } from "../validators";
 import { resolveProjectBranchName } from "../_git/branchNames";
@@ -21,7 +22,6 @@ import {
   type ChatSettingsSource,
 } from "../_sessionChats/helpers";
 import { resolveSessionBaseBranch } from "./baseBranch";
-import { projectTaskModel } from "../_projects/modelBudget";
 import {
   archiveSession,
   isSessionArchived,
@@ -173,7 +173,7 @@ export const chatSeedValidator = v.object({
 /** See `chatSeedValidator`. */
 export type ChatSeed = typeof chatSeedValidator.type;
 
-/** The model and traits a work or coordinator chat starts on: the project's model budget for project work, else the repo's defaults. */
+/** The model and traits a work or coordinator chat starts on: the project task default for project work, else the repo's defaults. */
 export async function chatSeedSettings(
   db: DatabaseReader,
   entity: OwnerEntity,
@@ -182,13 +182,10 @@ export async function chatSeedSettings(
     entity.kind === "work" ? entity.session.repoId : entity.project.repoId;
   const projectId =
     entity.kind === "work" ? entity.session.projectId : undefined;
-  const [repo, project] = await Promise.all([
-    db.get(repoId),
-    projectId !== undefined ? db.get(projectId) : null,
-  ]);
+  const repo = await db.get(repoId);
   const model =
     projectId !== undefined
-      ? projectTaskModel(project)
+      ? PROJECT_TASK_DEFAULT_MODEL
       : normalizeAIModel(repo?.defaultModel);
   const providerAccountId = await resolveDefaultProviderAccountId(
     db,
@@ -366,19 +363,19 @@ export async function liveOwnedSessionStatuses(
   return byOwner;
 }
 
-/** Stops an owned session's sandbox and archives it. */
-export async function retireOwnedSession(
+/** Stops a session's sandbox and archives it, deleted or not, so the sandbox goes after the grace time. */
+export async function retireSession(
   ctx: MutationCtx,
-  owner: OwnedSessionOwner,
+  sessionId: Id<"sessions">,
 ): Promise<void> {
-  const session = await findOwnedSession(ctx.db, owner);
+  const session = await ctx.db.get(sessionId);
   if (!session) return;
   if (session.status !== "closed") {
-    await requestSessionSandboxStop(ctx, session._id, {
+    await requestSessionSandboxStop(ctx, sessionId, {
       stopReason: { kind: "task" },
     });
   }
-  const stopped = await ctx.db.get(session._id);
+  const stopped = await ctx.db.get(sessionId);
   if (stopped) await archiveSession(ctx, stopped);
 }
 
@@ -398,7 +395,10 @@ async function syncOwnedSessionWithTerminal(
   wasTerminal: boolean,
   isTerminal: boolean,
 ): Promise<void> {
-  if (isTerminal && !wasTerminal) await retireOwnedSession(ctx, owner);
+  if (isTerminal && !wasTerminal) {
+    const session = await findOwnedSession(ctx.db, owner);
+    if (session) await retireSession(ctx, session._id);
+  }
   if (wasTerminal && !isTerminal) await reviveOwnedSession(ctx, owner);
 }
 

@@ -1,4 +1,4 @@
-import { IconStar, IconUser } from "@tabler/icons-react";
+import { IconStar, IconUser } from "@vvedantb/ui/icons";
 import { m } from "motion/react";
 import { tokenTransition, staggerDelay } from "@vvedantb/ui";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
@@ -9,8 +9,8 @@ import { ScoreBar } from "./ScoreBar";
 import { StatusChip } from "./StatusChip";
 
 type LeaderboardEntry = FunctionReturnType<
-  typeof api.analytics.getLeaderboard
->[number];
+  typeof api.analytics.getImpactStats
+>["leaderboard"][number];
 
 interface LeaderboardProps {
   entries: LeaderboardEntry[];

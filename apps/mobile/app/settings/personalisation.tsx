@@ -1,6 +1,6 @@
 import { api, PERSONALISATION_PRESETS } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChevronDown, IconChevronUp } from "@tabler/icons-react-native";
+import { IconChevronDown, IconChevronUp } from "@vvedantb/native-ui/icons";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsField, SettingsSection } from "@vvedantb/native-ui/layout";
 import { CenteredSpinner, Input, Textarea } from "@vvedantb/native-ui/primitives";
@@ -78,7 +78,7 @@ function CustomInstructionsSection({ saved }: { saved: string }) {
   const dirty = draft !== saved;
   const save = () => {
     setSaving(true);
-    setCustomInstructions({ customInstructions: draft })
+    void setCustomInstructions({ customInstructions: draft })
       .catch(() => toast.error("Couldn't save instructions", { id: "personalisation-instructions" }))
       .then(() => setSaving(false));
   };
@@ -120,7 +120,7 @@ function WorkProfileSection() {
   const loading = profile === undefined;
   const save = () => {
     setSaving(true);
-    upsert(draft)
+    void upsert(draft)
       .catch(() => toast.error("Couldn't save work profile", { id: "work-profile" }))
       .then(() => setSaving(false));
   };

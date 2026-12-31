@@ -1,4 +1,4 @@
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle } from "@vvedantb/ui/icons";
 import { Button, ErrorBoundary } from "@vvedantb/ui";
 import { AVE_COPY } from "@eva/shared/ave";
 import { ChatBody } from "@/lib/components/chat/ChatBody";

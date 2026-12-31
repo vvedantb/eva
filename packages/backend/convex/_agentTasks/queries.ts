@@ -1,3 +1,4 @@
+import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 import type { Id } from "../_generated/dataModel";
@@ -9,12 +10,14 @@ import {
 } from "../validators";
 import {
   authQuery,
+  scopedListQuery,
   hasRepoAccess,
   hasTaskAccess,
   isTaskVisibleTo,
   listProjectTaskRows,
 } from "../functions";
 import { workSessionValidator } from "./helpers";
+import { repoTaskTags } from "./boardTags";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { sessionStatusValidator } from "../_validators/enums";
 import { resolveStorageEntries } from "../_chat/storageUrls";
@@ -79,22 +82,10 @@ async function pointReadLookups(
   userId: Id<"users">,
   sessions: ReadonlyArray<WorkSession>,
 ) {
-  const [summaries, flags] = await Promise.all([
-    Promise.all(
-      sessions.map((session) =>
-        db
-          .query("agentTaskRunSummaries")
-          .withIndex("by_session", (q) => q.eq("sessionId", session._id))
-          .first(),
-      ),
-    ),
+  const [lastRuns, flags] = await Promise.all([
+    lastRunStarts(db, sessions),
     chatTurnFlagsForSessions(db, sessions.map((session) => session._id)),
   ]);
-  const lastRuns = new Map<string, number>();
-  sessions.forEach((session, i) => {
-    const at = summaries[i]?.lastRunStartedAt;
-    if (at !== undefined) lastRuns.set(String(session._id), at);
-  });
   return {
     lastRuns,
     flags,
@@ -172,14 +163,16 @@ function createdAtOf(session: WorkSession): number {
   return session.createdAt ?? session._creationTime;
 }
 
-export const listByProject = authQuery({
+export const listByProject = scopedListQuery({
   args: { projectId: v.id("projects"), archived: v.optional(v.boolean()) },
   returns: v.array(workRowValidator),
   handler: async (ctx, args) => {
     const project = await ctx.db.get(args.projectId);
-    if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
-      return [];
-    const listed = await listProjectTaskRows(ctx.db, args.projectId, ctx.userId, args.archived === true);
+    if (!project || !(await ctx.canAccessRepo(project.repoId))) return [];
+    const listed = await listProjectTaskRows(ctx.db, args.projectId, ctx.userId, {
+      deleted: args.archived,
+      canAccessRepo: ctx.canAccessRepo,
+    });
     if (!listed.length) return [];
     const rows = listed.sort((a, b) => createdAtOf(a.session) - createdAtOf(b.session));
     const accessible = rows.filter((row) => row.canAccess).map((row) => row.session);
@@ -283,7 +276,7 @@ async function listBoardSessions(
       readAllPages((cursor) =>
         pagedReader(ctx.db)
           .query("sessions")
-          .withIndex("by_repo_project_workStatus_deleted_updatedAt", (q) => {
+          .withIndex("by_repo_project_workStatus_deleted_personal_updatedAt", (q) => {
             const inStatus = q
               .eq("repoId", repoId)
               .eq("projectId", undefined)
@@ -300,25 +293,29 @@ async function listBoardSessions(
 }
 
 /** Every tag on the repo's quick tasks, sorted: the suggestions of the tag pickers. */
-export const listTags = authQuery({
+export const listTags = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(v.string()),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    if (!(await ctx.canAccessRepo(args.repoId))) return [];
+    const summary = ctx.person ? await repoTaskTags(ctx.db, args.repoId) : null;
+    if (summary) return summary.counts.map(({ tag }) => tag).sort();
     const sessions = await listBoardSessions(ctx, args.repoId, false);
     return [...new Set(sessions.flatMap((session) => session.tags ?? []))].sort();
   },
 });
 
 export async function lastRunStarts(
-  ctx: QueryCtx,
+  db: QueryCtx["db"],
   sessions: readonly WorkSession[],
 ): Promise<Map<string, number>> {
   const summaries = await Promise.all(
     sessions.map((session) =>
-      ctx.db
+      db
         .query("agentTaskRunSummaries")
-        .withIndex("by_session", (q) => q.eq("sessionId", session._id))
+        .withIndex("by_session_started", (q) =>
+          q.eq("sessionId", session._id).gt("lastRunStartedAt", undefined),
+        )
         .first(),
     ),
   );
@@ -335,7 +332,9 @@ export const listDeletedWork = authQuery({
   returns: v.array(workRowValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const sessions = await listBoardSessions(ctx, args.repoId, true);
+    const sessions = (await listBoardSessions(ctx, args.repoId, true)).filter(
+      (session) => !isSomeoneElsesPersonal(session, ctx.userId),
+    );
     sessions.sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0));
     return enrichTasksWithLastRun(ctx.db, ctx.userId, sessions);
   },

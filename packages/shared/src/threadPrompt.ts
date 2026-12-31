@@ -67,7 +67,7 @@ function authorLabel(author: ThreadPostAuthor): string {
   }
 }
 
-function postTime(at: number): string {
+export function postTime(at: number): string {
   return `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 

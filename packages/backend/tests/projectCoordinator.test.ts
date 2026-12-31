@@ -7,6 +7,7 @@ import type { MutationCtx } from "../convex/_generated/server";
 import schema from "../convex/schema";
 import { DEFAULT_AI_MODEL } from "../convex/validators";
 import { requestCoordinatorWake } from "../convex/_projects/coordinatorWake";
+import { loadProjectTaskRows } from "../convex/_projects/taskTable";
 import { fileTaskReport } from "../convex/_projects/reports";
 import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
 import { settleSessionPrs } from "../convex/_agentTasks/settle";
@@ -16,7 +17,6 @@ import { findCoordinatorSession } from "../convex/_sessions/owner";
 import { loadWorkSession } from "../convex/_sessions/record";
 import { createProjectSession, sessionAndChat } from "./_helpers/projectSessions";
 import {
-  applyProjectToolPolicy,
   projectCallerOf,
   projectTargetRefusal,
   projectToolAccess,
@@ -25,8 +25,6 @@ import {
   type ProjectTargetFacts,
 } from "../convex/mcp/projectScope";
 import { routineOwnerOf } from "../convex/mcp/routineTools";
-import { defineTool, type EvaTool } from "../convex/mcp/registry";
-import { toolJsonResult } from "@vvedantb/server";
 import { modules } from "./_helpers/convexModules";
 
 const TIMEOUT_MS = 30_000;
@@ -85,6 +83,39 @@ const ask = (f: Fixture, sessionId: Id<"sessions">, text: string) =>
 const reports = (f: Fixture) =>
   f.asUser.query(api.projects.listTaskReports, { projectId: f.projectId });
 
+test("live and archived task lists follow the same task across deletion and restoration", async () => {
+  const f = await fixture();
+  const list = async (archived: boolean) =>
+    (await f.asUser.query(api.sessions.listByProject, { projectId: f.projectId, archived })).map(task => task._id);
+  await f.t.run(({ db }) => db.patch(f.a, { deletedAt: 123 }));
+  expect(await list(false)).toEqual([f.b]);
+  expect(await list(true)).toEqual([f.a]);
+  await f.t.run(({ db }) => db.patch(f.a, { deletedAt: undefined }));
+  expect(new Set(await list(false))).toEqual(new Set([f.a, f.b]));
+  expect(await list(true)).toEqual([]);
+}, TIMEOUT_MS);
+
+test("reports follow current task visibility and project membership", async () => {
+  const f = await fixture();
+  const other = await f.t.run(async ({ db }) => {
+    const other = await db.insert("users", { clerkId: "other" });
+    for (const sessionId of [f.a, f.b, f.a]) {
+      await db.insert("projectTaskReports", {
+        projectId: f.projectId, sessionId, kind: "ask", state: "open", text: "Question", createdAt: 10,
+      });
+    }
+    return other;
+  });
+  expect((await reports(f)).map(row => row.sessionId)).toEqual([f.a, f.b, f.a]);
+  await f.t.run(async ({ db }) => {
+    await db.patch(f.b, { deletedAt: 20 });
+    await db.patch(f.a, { workStatus: "draft", createdBy: other });
+  });
+  expect(await reports(f)).toEqual([]);
+  await f.t.run(({ db }) => db.patch(f.a, { workStatus: "in_progress", projectId: undefined }));
+  expect(await reports(f)).toEqual([]);
+}, TIMEOUT_MS);
+
 const wakes = (f: Fixture) =>
   f.t.run((ctx) =>
     ctx.db
@@ -99,6 +130,31 @@ const factsOf = async (f: Fixture, taskId: Id<"sessions">) => {
   });
   return rows.find((row) => row._id === taskId)?.facts;
 };
+
+test("the task table shows the newest reply with text, not an alert or a blank row", async () => {
+  const f = await fixture();
+  const rows = await f.t.run(async (ctx) => {
+    const { mainChat } = await sessionAndChat(ctx, f.a);
+    await ctx.db.patch(f.a, { prState: "open" });
+    const add = (content: string, isSystemAlert?: boolean) =>
+      ctx.db.insert("messages", {
+        parentId: mainChat._id,
+        role: "assistant",
+        content,
+        timestamp: 1,
+        isSystemAlert,
+      });
+    await add("Old reply");
+    await add(" Newest reply ");
+    await add("Handed off", true);
+    await add("");
+    const project = await ctx.db.get(f.projectId);
+    if (!project) throw new Error("project missing");
+    return await loadProjectTaskRows(ctx.db, project, undefined);
+  });
+  const row = rows.find((entry) => entry.sessionId === f.a);
+  expect(row?.locked === false ? row.latestReply : null).toBe("Newest reply");
+}, TIMEOUT_MS);
 
 describe("a child task's ask", () => {
   test(
@@ -518,6 +574,7 @@ describe("project tool rules", () => {
           "create_and_start_session",
           "stop_agent",
           "update_project_summary",
+          "update_project_estimate",
           "retry_session",
           "start_session",
           "merge_session_into",
@@ -532,6 +589,7 @@ describe("project tool rules", () => {
       create_and_start_session: "hide",
       stop_agent: "allow",
       update_project_summary: "allow",
+      update_project_estimate: "allow",
       retry_session: "allow",
       start_session: "allow",
       merge_session_into: "allow",
@@ -545,6 +603,7 @@ describe("project tool rules", () => {
       create_and_start_session: "allow",
       stop_agent: "hide",
       update_project_summary: "hide",
+      update_project_estimate: "hide",
       retry_session: "hide",
       start_session: "hide",
       merge_session_into: "hide",
@@ -558,6 +617,7 @@ describe("project tool rules", () => {
       create_and_start_session: "allow",
       stop_agent: "allow",
       update_project_summary: "hide",
+      update_project_estimate: "hide",
       retry_session: "hide",
       start_session: "hide",
       merge_session_into: "hide",
@@ -605,18 +665,6 @@ describe("project tool rules", () => {
     expect(resolveNewSessionProject(coordinator, { standalone: true }).kind).toBe(
       "refused",
     );
-  });
-
-  test("update_plan is left out of project chats and kept elsewhere", () => {
-    const tool: EvaTool = defineTool({
-      name: "update_plan",
-      description: "",
-      mutating: true,
-      input: {},
-      handler: async () => toolJsonResult({ ok: true }),
-    });
-    expect(applyProjectToolPolicy([tool], coordinator)).toEqual([]);
-    expect(applyProjectToolPolicy([tool], undefined)[0]).toBe(tool);
   });
 
   test("a child writes only to itself; a coordinator only to its project", () => {

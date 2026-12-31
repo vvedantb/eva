@@ -472,7 +472,6 @@ test("the turn prompt tells the agent to keep the Log", () => {
     customInstructionsBlock: "",
     devPort: 5173,
   });
-  expect(prompt).toContain("## Chat log (Documents tab):");
   expect(prompt).toContain("log_entry");
   expect(prompt).toContain("read_chat_log");
 });

@@ -1,6 +1,6 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconFileText, IconTrash } from "@tabler/icons-react-native";
+import { IconFileText, IconTrash } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -20,11 +20,11 @@ export function quickTaskDraftRoute(draft: Pick<QuickTaskDraft, "_id" | "repoId"
 export function DraftsMenu({
   drafts,
   onLoad,
-  onDeleted,
+  onDelete,
 }: {
   drafts: QuickTaskDraft[] | undefined;
   onLoad: (draft: QuickTaskDraft) => void;
-  onDeleted: (draftId: Id<"sessions">) => void;
+  onDelete: (draftId: Id<"sessions">) => void;
 }) {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
@@ -35,14 +35,14 @@ export function DraftsMenu({
   if (!drafts || drafts.length === 0) return null;
 
   const remove = async (draftId: Id<"sessions">) => {
+    setConfirmId(null);
+    onDelete(draftId);
     try {
       await removeDraft({ id: draftId });
     } catch {
       toast.error("Couldn't delete draft", { id: "draft-delete" });
       return;
     }
-    setConfirmId(null);
-    onDeleted(draftId);
   };
 
   return (

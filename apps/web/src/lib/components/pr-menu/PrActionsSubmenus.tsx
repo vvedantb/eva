@@ -29,7 +29,7 @@ import {
   IconGitPullRequestClosed,
   IconLink,
   IconStack2,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { PrRow } from "./PrRow";
 import { requestPrClose } from "./prCloseRequest";
 import { preloadPrCloseDialog } from "./PrCloseDialogHost";
@@ -46,6 +46,7 @@ export interface PrMenuPullRequest {
   title?: string;
   repoId: Id<"githubRepos">;
   watching: boolean;
+  primary: boolean;
 }
 
 const INLINE_PR_LIMIT = 2;

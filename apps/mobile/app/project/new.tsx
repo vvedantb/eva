@@ -21,13 +21,14 @@ import { useScheme } from "@/ui/theme";
 import { FieldCompletion } from "@/chat/ComposerSuggestions";
 import { useCompletionHint } from "@/chat/useCompletionHint";
 import { EvaAurora } from "@/ui/EvaAurora";
+import { chatHref } from "@/ui/screenTabs";
 
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 
 export default function NewProjectScreen() {
   const router = useRouter();
   const { repoId: repoParam } = useLocalSearchParams<{ repoId?: string }>();
-  const leave = () => goBackOrReplace(router, "/projects");
+  const leave = () => goBackOrReplace(router, "/sessions");
   const repos = useQuery(api.githubRepos.list, {});
   const lastRepoId = useLastRepoId();
   const first =
@@ -78,7 +79,7 @@ function NewProjectForm({ repos, initialRepo, onLeave: leave }: { repos: Repo[];
         priority,
         run,
       });
-      router.replace({ pathname: "/chat/[target]", params: { target: projectId } });
+      router.replace(chatHref(projectId));
     } catch {
       toast.error("Couldn't create project");
       setSaving(null);

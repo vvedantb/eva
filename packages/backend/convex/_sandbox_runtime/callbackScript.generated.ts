@@ -13,7 +13,7 @@ import { mkdirSync as mkdirSync10, unlinkSync as unlinkSync3 } from "fs";
 import { existsSync } from "fs";
 
 // packages/shared/src/agentTurnLimits.ts
-var TURN_MAX_RUNTIME_MS = 3 * 60 * 60 * 1e3;
+var TURN_MAX_RUNTIME_MS = 8 * 60 * 60 * 1e3;
 var TURN_BACKSTOP_MS = TURN_MAX_RUNTIME_MS + 30 * 60 * 1e3;
 var TURN_MAX_RUNTIME_HOURS = TURN_MAX_RUNTIME_MS / 36e5;
 var TURN_BACKSTOP_ERROR = \`Turn exceeded the \${TURN_BACKSTOP_MS / 36e5}-hour limit\`;
@@ -148,6 +148,7 @@ var UPDATE_GOAL_MUTATION = process.env.UPDATE_GOAL_MUTATION;
 var PROVIDER = process.env.AI_PROVIDER || "claude";
 var MODEL = process.env.AI_MODEL || process.env.CLAUDE_MODEL || "claude:sonnet";
 var ALLOWED_TOOLS = process.env.ALLOWED_TOOLS || "Read,Glob,Grep";
+var READ_ONLY_AGENT = process.env.EVA_READ_ONLY_AGENT === "1";
 var BLOCKING_QUESTIONS_ENABLED = RUN_ID === null && ENTITY_ID_FIELD === "chatId";
 var CALLBACK_SCRIPT_FP = process.env.CALLBACK_SCRIPT_FP || "";
 var DAEMON_OPTS_SIG = process.env.EVA_DAEMON_OPTS || "";
@@ -396,6 +397,10 @@ import {
 
 // packages/shared/src/redactSecrets.ts
 var TOKEN_START = String.raw\`(?:(?<![A-Za-z0-9_])|(?<=%[0-9A-Fa-f]{2}))\`;
+var KEY_BREAK = String.raw\`(?:\\s|\\\\[nr]|\\d{1,5}[\\t→:])\`;
+var KEY_BODY = String.raw\`(?:\${KEY_BREAK}*[A-Za-z0-9+/]{16,}={0,2})+(?:\${KEY_BREAK}*[A-Za-z0-9+/]{1,15}={0,2}(?=\${KEY_BREAK}*-----END))?\`;
+var KEY_END = /-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
+var KEY_LINE_LENGTH = 40;
 var SECRET_PATTERNS = [
   [/gh[spour]_[A-Za-z0-9_]+/g, "***"],
   [new RegExp(String.raw\`\${TOKEN_START}github_pat_[A-Za-z0-9_]+\`, "g"), "***"],
@@ -403,10 +408,45 @@ var SECRET_PATTERNS = [
   [new RegExp(String.raw\`\${TOKEN_START}AKIA[0-9A-Z]{16}\\b\`, "g"), "***"],
   [/(?<=\\bBearer\\s+)[A-Za-z0-9._~+/=-]{20,}/gi, "***"],
   [new RegExp(String.raw\`\${TOKEN_START}eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9._-]+\`, "g"), "***"],
+  [new RegExp(String.raw\`(-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----)\${KEY_BODY}\`, "g"), "\$1***"],
+  [new RegExp(String.raw\`MII[A-Za-z0-9+/]{3}IBA[AD]\${KEY_BODY}\`, "g"), "***"],
+  [/(\\\\?"d\\\\?"\\s*:\\s*\\\\?")[A-Za-z0-9_-]{40,}/g, "\$1***"],
   [/\\/\\/([^/\\s:@]+):[^@\\s/]+@/g, "//\$1:***@"]
 ];
+function beforeKeyBreaks(text, end) {
+  let index = end;
+  for (; ; ) {
+    if (/[nr]/.test(text.charAt(index - 1)) && text.charAt(index - 2) === "\\\\") index -= 2;
+    else if (/[\\s\\\\]/.test(text.charAt(index - 1))) index -= 1;
+    else return index;
+  }
+}
+function keyBodyStart(text, end) {
+  let start = end;
+  let foundKeyLine = false;
+  for (; ; ) {
+    const lineEnd = beforeKeyBreaks(text, start);
+    let lineStart = lineEnd;
+    while (/[A-Za-z0-9+/=]/.test(text.charAt(lineStart - 1))) lineStart -= 1;
+    const isKeyLine = lineEnd - lineStart >= KEY_LINE_LENGTH;
+    const isShortLastLine = start === end && lineEnd > lineStart;
+    if (!isKeyLine && !isShortLastLine) return foundKeyLine ? start : end;
+    foundKeyLine ||= isKeyLine;
+    start = lineStart;
+  }
+}
+function redactKeyTails(text) {
+  let out = "";
+  let from = 0;
+  for (const { index } of text.matchAll(KEY_END)) {
+    const start = Math.max(from, keyBodyStart(text, index));
+    out += text.slice(from, start) + (start < index ? "***" : "");
+    from = index;
+  }
+  return out + text.slice(from);
+}
 function redactSecrets(text) {
-  let out = text;
+  let out = redactKeyTails(text);
   for (const [pattern, replacement] of SECRET_PATTERNS) {
     out = out.replace(pattern, replacement);
   }
@@ -635,7 +675,7 @@ var callbackState = {
   consecutiveHeartbeatFailures: 0,
   heartbeatFailureStreakStartedAt: 0,
   inFlightToolUses: 0,
-  codexToolItemIds: /* @__PURE__ */ new Set(),
+  inFlightToolIds: /* @__PURE__ */ new Set(),
   cursorKnownToolIds: /* @__PURE__ */ new Set(),
   cursorTerminalToolIds: /* @__PURE__ */ new Set(),
   todoState: [],
@@ -703,6 +743,7 @@ function resetDaemonTurnStreamingState() {
   callbackState.lastProcessed = 0;
   callbackState.realtimeOutputBuffer = "";
   callbackState.inFlightToolUses = 0;
+  callbackState.inFlightToolIds.clear();
   callbackState.pendingQuestionData = "";
   callbackState.todoState.length = 0;
   callbackState.lastStepType = "thinking";
@@ -723,7 +764,7 @@ function resetAttemptState() {
   callbackState.fatalHeartbeatErrorMessage = "";
   callbackState.heartbeatFailureStreakStartedAt = 0;
   callbackState.inFlightToolUses = 0;
-  callbackState.codexToolItemIds.clear();
+  callbackState.inFlightToolIds.clear();
   callbackState.cursorKnownToolIds.clear();
   callbackState.cursorTerminalToolIds.clear();
   callbackState.questionAnswers.clear();
@@ -1077,7 +1118,7 @@ function loadRepoMcpServers(evaServers) {
   return merged.servers;
 }
 var consumed = consumeEvaMcpEnvironment(process.env);
-var evaMcpServers = loadRepoMcpServers(consumed.servers);
+var evaMcpServers = READ_ONLY_AGENT ? {} : loadRepoMcpServers(consumed.servers);
 var evaMcpWorkerHandoffEnv = consumed.workerHandoffEnv;
 var hasEvaMcpConfig = Object.keys(evaMcpServers).length > 0;
 
@@ -1421,9 +1462,12 @@ async function postSignedForm(url, body, label) {
 var renewal = process.env.EVA_VM_RENEWAL;
 delete process.env.EVA_VM_RENEWAL;
 var accessToken = CONVEX_TOKEN;
-var refreshAt = Date.now() + 12 * 6e4;
+var RENEW_AFTER_MS = 12 * 6e4;
+var MAX_RENEWAL_BACKOFF_MS = 15e3;
+var refreshAt = Date.now() + RENEW_AFTER_MS;
+var failedRenewals = 0;
 var refreshing;
-async function renewVmToken(ticket) {
+async function fetchVmToken(ticket) {
   const response = await fetchWithTimeout(CONVEX_URL + "/api/action", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1437,12 +1481,27 @@ async function renewVmToken(ticket) {
   if (!response.ok || !isJsonObject(data) || typeof data.value !== "string") {
     throw new Error("Sandbox session renewal failed");
   }
-  accessToken = data.value;
-  refreshAt = Date.now() + 12 * 6e4;
+  return data.value;
+}
+async function renewVmToken(ticket) {
+  try {
+    accessToken = await fetchVmToken(ticket);
+    failedRenewals = 0;
+    refreshAt = Date.now() + RENEW_AFTER_MS;
+  } catch (error) {
+    const backoffMs = Math.min(
+      1e3 * 2 ** failedRenewals,
+      MAX_RENEWAL_BACKOFF_MS
+    );
+    failedRenewals++;
+    refreshAt = Date.now() + backoffMs * (0.5 + Math.random() / 2);
+    log("vm token renewal failed: " + String(error));
+  }
   return accessToken;
 }
-async function currentVmToken() {
-  if (!renewal || Date.now() < refreshAt) return accessToken;
+async function currentVmToken(forceRefreshToken = false) {
+  const due = Date.now() >= refreshAt || forceRefreshToken && failedRenewals === 0;
+  if (!renewal || !due) return accessToken;
   refreshing ??= renewVmToken(renewal).finally(() => {
     refreshing = void 0;
   });
@@ -2582,7 +2641,7 @@ function buildClaudeStartupStep() {
     detail: "Launching Claude process..."
   };
 }
-var CONTEXT_LOST_NOTICE = "Note from Eva: the saved conversation for this chat could not be restored, so this turn starts without it. Earlier messages and instructions are not available to you. Check git status and git log for the work so far, and ask the user if you need context.";
+var CONTEXT_LOST_NOTICE = "Note from Eva: the saved conversation for this chat could not be restored, so this turn starts without it. Earlier messages and instructions are not available to you. Before you act on the message below, read what was said: call eva MCP \`read_chat_log\`, then \`get_agent_state\` with \`transcriptTail\` 50 and no \`id\`. Check git status and git log for the work so far.";
 var contextLostReason = null;
 function markClaudeContextLost(reason) {
   contextLostReason = reason;
@@ -2896,6 +2955,17 @@ async function flushBackgroundShellQueue() {
   drain = { phase: "idle" };
 }
 
+// packages/shared/src/contextCompaction.ts
+var CONTEXT_COMPACTED_LABEL = "Context compacted";
+function shortTokens(count) {
+  if (count >= 1e6) return \`\${Number((count / 1e6).toFixed(1))}M\`;
+  if (count >= 1e3) return \`\${Number((count / 1e3).toFixed(1))}k\`;
+  return String(count);
+}
+function compactionTokenChange(before, after) {
+  return \`\${shortTokens(before)} \\u2192 \${shortTokens(after)}\`;
+}
+
 // packages/backend/callback-src/runtime/usageLimits.ts
 var REPORT_MUTATION = "usageLimits:report";
 var NOTE_REFRESH_MUTATION = "usageLimits:noteRefreshAttempt";
@@ -3197,6 +3267,12 @@ async function waitForPendingClaudeUsageReport() {
 // packages/backend/callback-src/parse/sdkTaxonomy.ts
 var loggedUnknownKinds = /* @__PURE__ */ new Set();
 var knownBackgroundTaskIds = /* @__PURE__ */ new Set();
+function readCompactionChange(metadata) {
+  if (!isJsonObject(metadata)) return void 0;
+  const { pre_tokens: before, post_tokens: after } = metadata;
+  if (typeof before !== "number" || typeof after !== "number") return void 0;
+  return compactionTokenChange(before, after);
+}
 function readStringArray(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
@@ -3417,7 +3493,7 @@ function parseClaudeSdkTaxonomy(event) {
   }
   completeActiveStatusStep();
   if (subtype === "compact_boundary") {
-    return pushNoticeStep2("Context compacted");
+    return pushNoticeStep2(CONTEXT_COMPACTED_LABEL, readCompactionChange(event.compact_metadata));
   }
   if (subtype === "files_persisted") {
     const names = readFileNamesFromPersisted(event);
@@ -4447,7 +4523,9 @@ function markLastComplete() {
   if (callbackState.accumulatedSteps.length === 0) return;
   markStepComplete(callbackState.accumulatedSteps[callbackState.accumulatedSteps.length - 1]);
 }
-function completeToolStep(trackingId, result) {
+function completeTool(trackingId, result) {
+  const wasInFlight = trackingId === void 0 || callbackState.inFlightToolIds.delete(trackingId);
+  if (wasInFlight && callbackState.inFlightToolUses > 0) callbackState.inFlightToolUses--;
   if (trackingId) {
     for (let i = callbackState.accumulatedSteps.length - 1; i >= 0; i--) {
       const step = callbackState.accumulatedSteps[i];
@@ -4458,6 +4536,7 @@ function completeToolStep(trackingId, result) {
       }
     }
   }
+  if (!wasInFlight) return;
   for (let i = callbackState.accumulatedSteps.length - 1; i >= 0; i--) {
     const step = callbackState.accumulatedSteps[i];
     if (step.type === "response") continue;
@@ -4606,19 +4685,13 @@ function applyCanonicalEvents(events) {
         clearThinkingStep();
         pushProgressStep(ev.step);
         if (shouldRecordProgressStep(ev.step)) {
-          if (ev.trackingId) callbackState.codexToolItemIds.add(ev.trackingId);
+          if (ev.trackingId) callbackState.inFlightToolIds.add(ev.trackingId);
           callbackState.inFlightToolUses++;
         }
         break;
       case "complete_tool":
         clearThinkingStep();
-        completeToolStep(ev.trackingId, ev.result);
-        if (ev.trackingId !== void 0) {
-          callbackState.codexToolItemIds.delete(ev.trackingId);
-        }
-        if (callbackState.inFlightToolUses > 0) {
-          callbackState.inFlightToolUses--;
-        }
+        completeTool(ev.trackingId, ev.result);
         break;
       case "mark_last_complete":
         clearThinkingStep();
@@ -4711,6 +4784,27 @@ var EVENT_LOOP_STALL_LOG_MS = 3e4;
 function measureTickStallMs(input) {
   const lateBy = input.now - input.previousTickAt - input.intervalMs;
   return lateBy > input.toleranceMs ? lateBy : 0;
+}
+
+// packages/backend/callback-src/runtime/remoteTurn.ts
+var ABORT_TIMEOUT_MS = 2500;
+var abortHeldTurn = null;
+async function abortRemoteTurn() {
+  const abort = abortHeldTurn;
+  if (abort === null) return;
+  abortHeldTurn = null;
+  await Promise.race([abort().catch(() => void 0), sleep(ABORT_TIMEOUT_MS)]);
+}
+function abortThenExit() {
+  void abortRemoteTurn().then(() => process.exit(143));
+}
+function holdRemoteTurn(abort) {
+  abortHeldTurn = abort;
+  process.once("SIGTERM", abortThenExit);
+  return () => {
+    abortHeldTurn = null;
+    process.off("SIGTERM", abortThenExit);
+  };
 }
 
 // packages/backend/callback-src/runtime/branchWatcher.ts
@@ -5112,10 +5206,10 @@ function buildStreamingPayload() {
     callbackState.transientThinkingStep ? [...callbackState.accumulatedSteps, callbackState.transientThinkingStep] : callbackState.accumulatedSteps
   );
 }
-function markHeartbeatSuccess(payload) {
+function markHeartbeatSuccess(payload, shape, content) {
   callbackState.lastSentPayload = payload;
-  lastSentShape = streamingShape();
-  callbackState.lastSentContent = callbackState.currentStreamedContent;
+  lastSentShape = shape;
+  callbackState.lastSentContent = content;
   callbackState.lastStreamingSentAt = Date.now();
   if (callbackState.consecutiveHeartbeatFailures > 0) {
     console.error(
@@ -5154,15 +5248,13 @@ function noteHeartbeatFailure(error) {
 async function sendStreamingHeartbeatUpdate(payload) {
   if (!ownsHeartbeatLease()) return true;
   try {
+    const shape = streamingShape();
+    const content = callbackState.currentStreamedContent;
+    const question = callbackState.pendingQuestionData || void 0;
     await oneAtATime(
-      () => callStreamingHeartbeat(
-        STREAMING_ENTITY_ID ?? "",
-        payload,
-        callbackState.currentStreamedContent,
-        callbackState.pendingQuestionData || void 0
-      )
+      () => callStreamingHeartbeat(STREAMING_ENTITY_ID ?? "", payload, content, question)
     );
-    markHeartbeatSuccess(payload);
+    markHeartbeatSuccess(payload, shape, content);
     return true;
   } catch (error) {
     noteHeartbeatFailure(error instanceof Error ? error : String(error));
@@ -5174,7 +5266,6 @@ async function flushStreamingPass(force) {
     void flushBackgroundShellQueue();
     return;
   }
-  let hasNew = false;
   if (callbackState.rawOutput.length > callbackState.lastProcessed) {
     const pending = callbackState.rawOutput.slice(callbackState.lastProcessed);
     const lastNewline = pending.lastIndexOf("\\n");
@@ -5184,7 +5275,6 @@ async function flushStreamingPass(force) {
         const clean = line.trim();
         if (!clean) continue;
         if (parseStreamEvent(clean)) {
-          hasNew = true;
           callbackState.parsedStreamEventCount++;
         }
       }
@@ -5193,8 +5283,9 @@ async function flushStreamingPass(force) {
   const payload = buildStreamingPayload();
   const contentChanged = callbackState.currentStreamedContent !== callbackState.lastSentContent;
   const activityChanged = payload !== callbackState.lastSentPayload;
-  if (hasNew || contentChanged || activityChanged) {
-    if (force || streamingShape() !== lastSentShape || Date.now() - callbackState.lastStreamingSentAt >= TEXT_ONLY_SEND_INTERVAL_MS) {
+  const shapeChanged = streamingShape() !== lastSentShape;
+  if (shapeChanged || contentChanged || activityChanged) {
+    if (force || shapeChanged || Date.now() - callbackState.lastStreamingSentAt >= TEXT_ONLY_SEND_INTERVAL_MS) {
       await sendStreamingHeartbeatUpdate(payload);
     }
   } else if (callbackState.inFlightToolUses > 0 && Date.now() - callbackState.lastStreamingSentAt > 15e3) {
@@ -5250,12 +5341,13 @@ async function heartbeatPing() {
     if (callbackState.waitingForFirstAssistantEvent) {
       const startupStep = buildClaudeStartupStep();
       updateThinkingStep(startupStep.label, startupStep.detail);
-      await sendStreamingHeartbeatUpdate(buildStreamingPayload());
-      return;
     }
-    if (callbackState.transientThinkingStep) {
-      await sendStreamingHeartbeatUpdate(buildStreamingPayload());
-      return;
+    if (callbackState.waitingForFirstAssistantEvent || callbackState.transientThinkingStep) {
+      const payload = buildStreamingPayload();
+      if (payload !== callbackState.lastSentPayload || callbackState.currentStreamedContent !== callbackState.lastSentContent || streamingShape() !== lastSentShape) {
+        await sendStreamingHeartbeatUpdate(payload);
+        return;
+      }
     }
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (!entityId) return;
@@ -5280,13 +5372,15 @@ async function initialHeartbeat() {
   while (attempt <= 1) {
     try {
       const payload = buildStreamingPayload();
+      const shape = streamingShape();
+      const content = callbackState.currentStreamedContent;
       await callStreamingHeartbeat(
         STREAMING_ENTITY_ID ?? "",
         payload,
         callbackState.currentStreamedContent,
         callbackState.pendingQuestionData || void 0
       );
-      markHeartbeatSuccess(payload);
+      markHeartbeatSuccess(payload, shape, content);
       log(
         "initialHeartbeat succeeded in " + String(Date.now() - startedAt) + "ms attempts=" + String(attempt + 1)
       );
@@ -5346,13 +5440,16 @@ function enforceTurnLease() {
   if (flushInterval) clearInterval(flushInterval);
   if (heartbeatInterval) clearInterval(heartbeatInterval);
   callbackState.streamingLoopsStopped = true;
+  const remoteTurnAborted = abortRemoteTurn();
   if (decision.reason !== "superseded") {
     log(
       "persisting turn work before lease-terminal exit (" + decision.reason + ")"
     );
     persistTurnWork();
   }
-  setTimeout(() => process.exit(0), LEASE_EXIT_GRACE_MS).unref();
+  void Promise.all([remoteTurnAborted, sleep(LEASE_EXIT_GRACE_MS)]).then(
+    () => process.exit(0)
+  );
   return true;
 }
 async function setFinalizingState() {
@@ -5389,9 +5486,7 @@ var DAEMON_CLAIM_POLL_TIMING = {
   fastPollIntervalMs: 50,
   busyPollIntervalMs: 250,
   idlePollIntervalMs: 1e3,
-  fastPollWindowMs: 3e4,
-  quietBusyClaimMs: 5e3,
-  quietIdleClaimMs: 15e3
+  fastPollWindowMs: 3e4
 };
 function selectClaimPollIntervalMs(params) {
   if (params.busy) return DAEMON_CLAIM_POLL_TIMING.busyPollIntervalMs;
@@ -5540,6 +5635,56 @@ async function bootWarmDaemon(params) {
   if (!preflightOk2) {
     log(\`\${logPrefix}: preflight failed\`);
     process.exit(1);
+  }
+}
+
+// packages/backend/callback-src/runtime/steering.ts
+var pendingAcks = [];
+function readSteers(result) {
+  const payload = unwrapConvexMutationPayload(result);
+  const field = payload?.steers;
+  if (!Array.isArray(field)) return [];
+  const steers = [];
+  for (const item of field) {
+    if (!isJsonObject(item)) {
+      continue;
+    }
+    const { id, text, prompt } = item;
+    if (typeof id === "string" && typeof text === "string") {
+      steers.push({ id, text, prompt: typeof prompt === "string" ? prompt : text });
+    }
+  }
+  return steers;
+}
+function steerClaimArgs(acceptSteer) {
+  return pendingAcks.length > 0 ? { acceptSteer, steerAcks: [...pendingAcks] } : { acceptSteer };
+}
+function confirmSteerAcks(sent) {
+  const confirmed = new Set(sent.steerAcks);
+  const waiting = pendingAcks.filter((ack) => !confirmed.has(ack));
+  pendingAcks.splice(0, pendingAcks.length, ...waiting);
+}
+async function flushSteerAcks() {
+  const sent = steerClaimArgs(false);
+  if (sent.steerAcks === void 0 || !CLAIM_MUTATION) return;
+  try {
+    await callConvexWithRetry(
+      "mutation",
+      CLAIM_MUTATION,
+      entityMutationArgs({ ...sent, acksOnly: true })
+    );
+    confirmSteerAcks(sent);
+  } catch (error) {
+    log(
+      "daemon: steer confirmation failed \\u2014 " + (error instanceof Error ? error.message : String(error))
+    );
+  }
+}
+async function deliverSteers(steers, inject) {
+  for (const steer of steers) {
+    const delivered = await inject(steer.prompt).catch(() => false);
+    if (delivered) pushSteerStep(steer.text);
+    pendingAcks.push({ id: steer.id, delivered });
   }
 }
 
@@ -5932,6 +6077,7 @@ async function sendTurnCompletion(mutation, args) {
     const value = args[field];
     if (typeof value === "string") args[field] = redactSecrets(value);
   }
+  await flushSteerAcks();
   appendTurnCheckpoint(args);
   releaseTurnLeaseForCompletion();
   await callConvexWithRetry("mutation", mutation, args);
@@ -6205,6 +6351,24 @@ function buildCanUseTool() {
   };
 }
 
+// packages/backend/callback-src/runtime/maskToolSecrets.ts
+var maskToolSecrets = async (input) => {
+  if (input.hook_event_name !== "PostToolUse") return {};
+  const original = JSON.stringify(input.tool_response) ?? "null";
+  const masked = JSON.stringify(
+    JSON.parse(
+      original,
+      (_key, value) => typeof value === "string" ? redactSecrets(value) : value
+    )
+  );
+  return masked === original ? {} : {
+    hookSpecificOutput: {
+      hookEventName: "PostToolUse",
+      updatedToolOutput: JSON.parse(masked)
+    }
+  };
+};
+
 // packages/backend/callback-src/providers/attemptResult.ts
 function beginSdkAttempt(name, sessionMode, startupStep) {
   resetAttemptState();
@@ -6396,10 +6560,12 @@ var UNSUPPORTED_TOOLS = [
   "ScheduleWakeup",
   "ListAgents"
 ];
+var READ_ONLY_DENIED_TOOLS = ["Agent", "Task", "WebFetch", "WebSearch", "Skill"];
 function deniedTools() {
   const allowed = new Set(ALLOWED_TOOLS.split(","));
   return [
     ...UNSUPPORTED_TOOLS,
+    ...READ_ONLY_AGENT ? READ_ONLY_DENIED_TOOLS : [],
     ...["Bash", "Write", "Edit"].filter((tool) => !allowed.has(tool)),
     ...allowed.has("Edit") ? [] : ["NotebookEdit"]
   ];
@@ -6456,13 +6622,14 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     ...sessionMode.mode === "session" && sessionMode.sessionId ? { sessionId: sessionMode.sessionId } : {},
     ...sessionMode.mode === "resume" && sessionMode.sessionId ? { resume: sessionMode.sessionId } : {},
     extraArgs,
-    ...hasRepoMcpFile ? { strictMcpConfig: true } : {},
+    ...hasRepoMcpFile || READ_ONLY_AGENT ? { strictMcpConfig: true } : {},
     ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {},
     ...effortOption,
     ...thinkingOption,
     ...outputFormatOption,
     hooks: {
       PreToolUse: [{ matcher: "Bash", hooks: [warnOnMemoryPressure] }],
+      PostToolUse: [{ matcher: "Bash", hooks: [maskToolSecrets] }],
       UserPromptSubmit: [{ hooks: [sendInstructionUpdate] }]
     }
   };
@@ -6648,8 +6815,8 @@ function attachmentExtensionForMimeType(mimeType) {
   if (known) return known;
   return type.startsWith("image/") ? ".png" : ".bin";
 }
-function attachmentSandboxPath(index, extension) {
-  return \`/tmp/eva-attachment-\${index}\${extension}\`;
+function attachmentSandboxPath(turnId, index, extension) {
+  return \`/tmp/eva-attachment-\${turnId}-\${index}\${extension}\`;
 }
 function buildAttachmentPromptNote(paths2) {
   if (paths2.length === 0) return "";
@@ -6675,6 +6842,7 @@ async function materializeTurnAttachments(turn) {
         continue;
       }
       const path3 = attachmentSandboxPath(
+        turn.turnLease.turnId,
         index,
         attachmentExtensionForMimeType(
           response.headers.get("content-type") ?? ""
@@ -6692,42 +6860,10 @@ async function materializeTurnAttachments(turn) {
   turn.prompt += buildAttachmentPromptNote(paths2);
 }
 
-// packages/backend/callback-src/runtime/steering.ts
-var pendingAcks = [];
-function readSteers(result) {
-  const payload = unwrapConvexMutationPayload(result);
-  const field = payload?.steers;
-  if (!Array.isArray(field)) return [];
-  const steers = [];
-  for (const item of field) {
-    if (!isJsonObject(item)) {
-      continue;
-    }
-    const { id, text, prompt } = item;
-    if (typeof id === "string" && typeof text === "string") {
-      steers.push({ id, text, prompt: typeof prompt === "string" ? prompt : text });
-    }
-  }
-  return steers;
-}
-function steerClaimArgs(acceptSteer) {
-  return pendingAcks.length > 0 ? { acceptSteer, steerAcks: [...pendingAcks] } : { acceptSteer };
-}
-function confirmSteerAcks(sent) {
-  pendingAcks.splice(0, sent.steerAcks?.length ?? 0);
-}
-async function deliverSteers(steers, inject) {
-  for (const steer of steers) {
-    const delivered = await inject(steer.prompt).catch(() => false);
-    if (delivered) pushSteerStep(steer.text);
-    pendingAcks.push({ id: steer.id, delivered });
-  }
-}
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/index.js
+var version = "1.52.0";
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/index.js
-var version = "1.40.0";
-
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/values/base64.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/values/base64.js
 var base64_exports = {};
 __export(base64_exports, {
   byteLength: () => byteLength,
@@ -6834,7 +6970,7 @@ function fromByteArrayUrlSafeNoPadding(uint8) {
   return fromByteArray(uint8).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=/g, "");
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/common/index.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/common/index.js
 function parseArgs(args) {
   if (args === void 0) {
     return {};
@@ -6884,13 +7020,32 @@ function isSimpleObject(value) {
   return isObject && isSimple;
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/values/value.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/values/value.js
 var LITTLE_ENDIAN = true;
 var MIN_INT64 = BigInt("-9223372036854775808");
 var MAX_INT64 = BigInt("9223372036854775807");
 var ZERO = BigInt("0");
 var EIGHT = BigInt("8");
 var TWOFIFTYSIX = BigInt("256");
+var COMMIT_TS_UNRESOLVED = "This commit timestamp is unresolved: its value is assigned when the mutation commits. Read the document after the mutation completes to get its value.";
+var CommitTsPlaceholder = class {
+  [Symbol.toPrimitive](hint) {
+    if (hint === "string") {
+      return this.toString();
+    }
+    throw new Error(COMMIT_TS_UNRESOLVED);
+  }
+  valueOf() {
+    throw new Error(COMMIT_TS_UNRESOLVED);
+  }
+  toJSON() {
+    throw new Error(COMMIT_TS_UNRESOLVED);
+  }
+  toString() {
+    return "[unresolved commit timestamp]";
+  }
+};
+var commitTsPlaceholder = new CommitTsPlaceholder();
 function isSpecial(n) {
   return Number.isNaN(n) || !Number.isFinite(n) || Object.is(n, -0);
 }
@@ -7018,6 +7173,12 @@ function jsonToConvex(value) {
       }
       return float;
     }
+    if (key === "\$commitTs") {
+      if (value.\$commitTs !== null) {
+        throw new Error(\`Malformed \$commitTs field on \${value}\`);
+      }
+      return commitTsPlaceholder;
+    }
     if (key === "\$set") {
       throw new Error(
         \`Received a Set which is no longer supported as a Convex type.\`
@@ -7041,6 +7202,12 @@ function stringifyValueForError(value) {
   const str = JSON.stringify(value, (_key, value2) => {
     if (value2 === void 0) {
       return "undefined";
+    }
+    if (typeof value2 === "function") {
+      return "[Function]";
+    }
+    if (typeof value2 === "symbol") {
+      return String(value2);
     }
     if (typeof value2 === "bigint") {
       return \`\${value2.toString()}n\`;
@@ -7095,6 +7262,9 @@ function convexToJsonInternal(value, originalValue, context, includeTopLevelUnde
   }
   if (value instanceof ArrayBuffer) {
     return { \$bytes: fromByteArray(new Uint8Array(value)) };
+  }
+  if (value instanceof CommitTsPlaceholder) {
+    return { \$commitTs: null };
   }
   if (Array.isArray(value)) {
     return value.map(
@@ -7167,7 +7337,7 @@ function convexToJson(value) {
   return convexToJsonInternal(value, value, "", false);
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/values/errors.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/values/errors.js
 var __defProp2 = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp2(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -7184,12 +7354,12 @@ var ConvexError = class extends (_b = Error, _a = IDENTIFYING_FIELD, _b) {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/values/compare_utf8.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/values/compare_utf8.js
 var arr = () => Array.from({ length: 4 }, () => 0);
 var aBytes = arr();
 var bBytes = arr();
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/logging.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/logging.js
 var __defProp3 = Object.defineProperty;
 var __defNormalProp2 = (obj, key, value) => key in obj ? __defProp3(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField2 = (obj, key, value) => __defNormalProp2(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -7311,7 +7481,7 @@ function forwardData(result, error) {
   return error;
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/udf_path_utils.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/udf_path_utils.js
 function canonicalizeUdfPath(udfPath) {
   const pieces = udfPath.split(":");
   let moduleName;
@@ -7335,7 +7505,7 @@ function serializePathAndArgs(udfPath, args) {
   });
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/local_state.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/local_state.js
 var __defProp4 = Object.defineProperty;
 var __defNormalProp3 = (obj, key, value) => key in obj ? __defProp4(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField3 = (obj, key, value) => __defNormalProp3(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -7624,7 +7794,7 @@ var LocalSyncState = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/request_manager.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/request_manager.js
 var __defProp5 = Object.defineProperty;
 var __defNormalProp4 = (obj, key, value) => key in obj ? __defProp5(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField4 = (obj, key, value) => __defNormalProp4(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -7831,10 +8001,10 @@ var RequestManager = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/server/functionName.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/server/functionName.js
 var functionName = Symbol.for("functionName");
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/server/components/paths.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/server/components/paths.js
 var toReferencePath = Symbol.for("toReferencePath");
 function extractReferencePath(reference) {
   return reference[toReferencePath] ?? null;
@@ -7862,7 +8032,7 @@ function getFunctionAddress(functionReference) {
   return functionAddress;
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/server/api.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/server/api.js
 function getFunctionName(functionReference) {
   const address = getFunctionAddress(functionReference);
   if (address.name === void 0) {
@@ -7917,7 +8087,7 @@ function createApi(pathParts = []) {
 }
 var anyApi = createApi();
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/optimistic_updates_impl.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/optimistic_updates_impl.js
 var __defProp6 = Object.defineProperty;
 var __defNormalProp5 = (obj, key, value) => key in obj ? __defProp6(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField5 = (obj, key, value) => __defNormalProp5(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -8072,7 +8242,7 @@ var OptimisticQueryResults = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/vendor/long.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/vendor/long.js
 var __defProp7 = Object.defineProperty;
 var __defNormalProp6 = (obj, key, value) => key in obj ? __defProp7(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField6 = (obj, key, value) => __defNormalProp6(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -8149,7 +8319,7 @@ var TWO_PWR_32_DBL = TWO_PWR_16_DBL * TWO_PWR_16_DBL;
 var TWO_PWR_64_DBL = TWO_PWR_32_DBL * TWO_PWR_32_DBL;
 var MAX_UNSIGNED_VALUE = new Long(4294967295 | 0, 4294967295 | 0);
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/remote_query_set.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/remote_query_set.js
 var __defProp8 = Object.defineProperty;
 var __defNormalProp7 = (obj, key, value) => key in obj ? __defProp8(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField7 = (obj, key, value) => __defNormalProp7(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -8224,7 +8394,7 @@ var RemoteQuerySet = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/protocol.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/protocol.js
 function u64ToLong(encoded) {
   const integerBytes = base64_exports.toByteArray(encoded);
   return Long.fromBytesLE(Array.from(integerBytes));
@@ -8294,7 +8464,7 @@ function encodeClientMessage(message) {
   return void 0;
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/web_socket_manager.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/web_socket_manager.js
 var __defProp9 = Object.defineProperty;
 var __defNormalProp8 = (obj, key, value) => key in obj ? __defProp9(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField8 = (obj, key, value) => __defNormalProp8(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -8332,7 +8502,7 @@ var serverDisconnectErrors = {
   TableSummariesUnavailable: { timeout: 1e3 },
   // More ErrorMetadata::overloaded()
   VectorIndexTooLarge: { timeout: 3e3 },
-  SearchIndexTooLarge: { timeout: 3e3 },
+  TextIndexTooLarge: { timeout: 3e3 },
   TooManyWritesInTimePeriod: { timeout: 3e3 }
 };
 function classifyDisconnectError(s) {
@@ -8934,18 +9104,37 @@ var WebSocketManager = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/session.js
-function newSessionId() {
-  return uuidv4();
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/session.js
+var warnedAboutMathRandomFallback = false;
+function newSessionId(logger) {
+  const bytes = randomBytes(16, logger);
+  bytes[6] = bytes[6] & 15 | 64;
+  bytes[8] = bytes[8] & 63 | 128;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
+    ""
+  );
+  return \`\${hex.slice(0, 8)}-\${hex.slice(8, 12)}-\${hex.slice(12, 16)}-\${hex.slice(16, 20)}-\${hex.slice(20)}\`;
 }
-function uuidv4() {
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-    const r = Math.random() * 16 | 0, v2 = c === "x" ? r : r & 3 | 8;
-    return v2.toString(16);
-  });
+function randomBytes(length, logger) {
+  const bytes = new Uint8Array(length);
+  const crypto = globalThis.crypto;
+  if (typeof crypto?.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    if (!warnedAboutMathRandomFallback) {
+      warnedAboutMathRandomFallback = true;
+      logger.warn(
+        '\`crypto.getRandomValues\` is not available, so Convex session IDs are generated with \`Math.random()\`. To improve security in React Native, run \`npm install react-native-get-random-values\` and add \`import "react-native-get-random-values";\` at the top of your entry file, before creating the Convex client.'
+      );
+    }
+    for (let i = 0; i < length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return bytes;
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/vendor/jwt-decode/index.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/vendor/jwt-decode/index.js
 var InvalidTokenError = class extends Error {
 };
 InvalidTokenError.prototype.name = "InvalidTokenError";
@@ -9009,7 +9198,7 @@ function jwtDecode(token, options) {
   }
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/authentication_manager.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/authentication_manager.js
 var __defProp10 = Object.defineProperty;
 var __defNormalProp9 = (obj, key, value) => key in obj ? __defProp10(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField9 = (obj, key, value) => __defNormalProp9(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -9028,6 +9217,7 @@ var AuthenticationManager = class {
     __publicField9(this, "clearAuth");
     __publicField9(this, "logger");
     __publicField9(this, "refreshTokenLeewaySeconds");
+    __publicField9(this, "initialAuthTokenReuse");
     __publicField9(this, "lastRefreshChange");
     __publicField9(this, "tokenConfirmationAttempts", 0);
     this.syncState = syncState;
@@ -9039,6 +9229,7 @@ var AuthenticationManager = class {
     this.clearAuth = callbacks.clearAuth;
     this.logger = config.logger;
     this.refreshTokenLeewaySeconds = config.refreshTokenLeewaySeconds;
+    this.initialAuthTokenReuse = config.initialAuthTokenReuse;
     this.lastRefreshChange = false;
   }
   notifyRefreshChange(isRefreshing) {
@@ -9094,7 +9285,12 @@ var AuthenticationManager = class {
     this.syncState.markAuthCompletion();
     if (this.authState.state === "waitingForServerConfirmationOfCachedToken") {
       this._logVerbose("server confirmed auth token is valid");
-      void this.refetchToken();
+      const cachedToken = this.syncState.getAuth()?.value;
+      if (this.initialAuthTokenReuse && cachedToken) {
+        this.scheduleTokenRefetch(cachedToken, serverMessage.clientClockSkew);
+      } else {
+        void this.refetchToken();
+      }
       this.authState.config.onAuthChange(true);
       return;
     }
@@ -9225,7 +9421,7 @@ var AuthenticationManager = class {
     );
     this.tryRestartSocket();
   }
-  scheduleTokenRefetch(token) {
+  scheduleTokenRefetch(token, clientClockSkewMs) {
     if (this.authState.state === "noAuth") {
       return;
     }
@@ -9243,12 +9439,22 @@ var AuthenticationManager = class {
       );
       return;
     }
-    const tokenValiditySeconds = exp - iat;
-    if (tokenValiditySeconds <= 2) {
+    const fullLifetimeSeconds = exp - iat;
+    if (fullLifetimeSeconds <= 2) {
       this.logger.error(
         "Auth token does not live long enough, cannot refetch the token"
       );
       return;
+    }
+    let tokenValiditySeconds;
+    if (clientClockSkewMs !== void 0) {
+      const estimatedServerNowSeconds = (Date.now() - clientClockSkewMs) / 1e3;
+      tokenValiditySeconds = exp - estimatedServerNowSeconds;
+      if (tokenValiditySeconds <= 0) {
+        tokenValiditySeconds = 0;
+      }
+    } else {
+      tokenValiditySeconds = fullLifetimeSeconds;
     }
     let delay = Math.min(
       MAXIMUM_REFRESH_DELAY,
@@ -9348,7 +9554,7 @@ var AuthenticationManager = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/metrics.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/metrics.js
 var markNames = [
   "convexClientConstructed",
   "convexWebSocketOpen",
@@ -9379,7 +9585,7 @@ function getMarksReport(sessionId) {
   return allMarks.map(performanceMarkToJson);
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/client.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/client.js
 var __defProp11 = Object.defineProperty;
 var __defNormalProp10 = (obj, key, value) => key in obj ? __defProp11(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField10 = (obj, key, value) => __defNormalProp10(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -9493,7 +9699,8 @@ var BaseConvexClient = class {
       },
       {
         logger: this.logger,
-        refreshTokenLeewaySeconds: authRefreshTokenLeewaySeconds
+        refreshTokenLeewaySeconds: authRefreshTokenLeewaySeconds,
+        initialAuthTokenReuse: options.initialAuthTokenReuse ?? false
       }
     );
     this.optimisticQueryResults = new OptimisticQueryResults();
@@ -9501,7 +9708,7 @@ var BaseConvexClient = class {
       onTransition(transition.queries.map((q) => q.token));
     });
     this._nextRequestId = 0;
-    this._sessionId = newSessionId();
+    this._sessionId = newSessionId(this.logger);
     const { unsavedChangesWarning } = options;
     if (typeof window === "undefined" || typeof window.addEventListener === "undefined") {
       if (unsavedChangesWarning === true) {
@@ -10088,74 +10295,94 @@ var BaseConvexClient = class {
   }
 };
 
+// packages/backend/callback-src/runtime/turnClaim.ts
+import { randomUUID } from "crypto";
+var claimId;
+function hasUnconfirmedClaim() {
+  return claimId !== void 0;
+}
+async function requestTurnClaim(fields) {
+  claimId ??= randomUUID();
+  const reply = await callConvexWithRetry(
+    "mutation",
+    CLAIM_MUTATION ?? "",
+    entityMutationArgs({ ...fields, claimId })
+  );
+  claimId = void 0;
+  return reply;
+}
+
 // packages/backend/callback-src/runtime/claimGate.ts
 var HAS_PENDING_CLAIM = "sessionWorkflow:hasPendingClaim";
-var REAUTHENTICATE_AFTER_MS = 3e4;
+var RECOVERY_CHECK_MS = 3e4;
+var REFRESH_LEEWAY_SECONDS = 4 * 60;
 var ClaimGate = class {
   constructor(isConnected) {
     this.isConnected = isConnected;
   }
   signal = "unknown";
-  lastClaimAtMs = 0;
-  wakePending = false;
-  wakeSleeper = null;
+  wakeState = { kind: "idle" };
   receive(signal) {
     this.signal = signal;
     if (signal !== "pending") return;
-    if (this.wakeSleeper) this.wakeSleeper();
-    else this.wakePending = true;
+    if (this.wakeState.kind === "sleeping") this.wakeState.wake();
+    else this.wakeState = { kind: "notified" };
   }
-  takeClaimSlot(params) {
-    const now = params.now ?? Date.now();
-    const safetyMs = params.busy ? DAEMON_CLAIM_POLL_TIMING.quietBusyClaimMs : DAEMON_CLAIM_POLL_TIMING.quietIdleClaimMs;
-    const skip = this.signal === "quiet" && !params.hasSteerAcks && now - this.lastClaimAtMs < safetyMs && this.isConnected();
-    if (skip) return false;
-    this.lastClaimAtMs = now;
-    return true;
+  shouldClaim(hasSteerAcks = false) {
+    return this.signal !== "quiet" || hasSteerAcks || hasUnconfirmedClaim() || !this.isConnected();
   }
   sleep(ms) {
-    if (this.wakePending) {
-      this.wakePending = false;
+    if (this.wakeState.kind === "notified") {
+      this.wakeState = { kind: "idle" };
       return Promise.resolve();
     }
     return new Promise((resolve) => {
       const wake = () => {
         clearTimeout(timer);
-        this.wakeSleeper = null;
+        this.wakeState = { kind: "idle" };
         resolve();
       };
       const timer = setTimeout(wake, ms);
-      this.wakeSleeper = wake;
+      this.wakeState = { kind: "sleeping", wake };
     });
   }
 };
 function openClaimGate() {
-  if (!CONVEX_URL || typeof WebSocket === "undefined") {
+  const url = CONVEX_URL;
+  if (!url || typeof WebSocket === "undefined") {
     return new ClaimGate(() => false);
   }
   const target2 = entityMutationArgs({});
-  const client = new BaseConvexClient(
-    CONVEX_URL,
-    () => gate.receive(readClaimSignal(client, target2)),
-    {
-      skipConvexDeploymentUrlCheck: true,
-      unsavedChangesWarning: false,
-      logger: false
-    }
-  );
-  const gate = new ClaimGate(
-    () => client.connectionState().isWebSocketConnected
-  );
-  const authenticate = () => {
-    client.setAuth(
-      () => currentVmToken().catch(() => null),
-      (authenticated) => {
-        if (!authenticated) setTimeout(authenticate, REAUTHENTICATE_AFTER_MS);
+  const connect = () => {
+    const client2 = new BaseConvexClient(
+      url,
+      () => gate.receive(readClaimSignal(client2, target2)),
+      {
+        skipConvexDeploymentUrlCheck: true,
+        unsavedChangesWarning: false,
+        logger: false,
+        authRefreshTokenLeewaySeconds: REFRESH_LEEWAY_SECONDS
       }
     );
+    client2.setAuth(
+      ({ forceRefreshToken }) => currentVmToken(forceRefreshToken),
+      () => {
+      }
+    );
+    client2.subscribe(HAS_PENDING_CLAIM, target2);
+    return client2;
   };
-  authenticate();
-  client.subscribe(HAS_PENDING_CLAIM, target2);
+  const isLive = () => client.connectionState().isWebSocketConnected && Number(client.getCurrentAuthClaims()?.decoded.exp) * 1e3 > Date.now();
+  const gate = new ClaimGate(isLive);
+  let client = connect();
+  setInterval(async () => {
+    if (isLive()) return;
+    const token = await currentVmToken();
+    if (token === client.getCurrentAuthClaims()?.token) return;
+    void client.close();
+    gate.receive("unknown");
+    client = connect();
+  }, RECOVERY_CHECK_MS);
   return gate;
 }
 function readClaimSignal(client, target2) {
@@ -10173,6 +10400,7 @@ function readClaimSignal(client, target2) {
 var DaemonSupervisor = class {
   active = { phase: "idle" };
   pendingClaimValue = null;
+  claimInFlight = false;
   shutdown = "active";
   get phase() {
     return this.active.phase;
@@ -10199,7 +10427,15 @@ var DaemonSupervisor = class {
     return this.active.phase === "cancelling";
   }
   get hasWork() {
-    return this.active.phase !== "idle" || this.pendingClaimValue !== null;
+    return this.active.phase !== "idle" || this.pendingClaimValue !== null || this.claimInFlight;
+  }
+  async whileClaiming(claim) {
+    this.claimInFlight = true;
+    try {
+      await claim();
+    } finally {
+      this.claimInFlight = false;
+    }
   }
   beginSyntheticOpen() {
     if (this.active.phase !== "idle") return false;
@@ -11080,11 +11316,11 @@ function canTakeSteer() {
 }
 async function claimAndRoute(agentRunner, steerArgs) {
   const acceptTurn = supervisor.phase === "idle" && supervisor.pendingClaim === null;
-  const claimed = await callConvexWithRetry(
-    "mutation",
-    CLAIM_MUTATION ?? "",
-    entityMutationArgs({ model: MODEL, acceptTurn, ...steerArgs })
-  );
+  const claimed = await requestTurnClaim({
+    model: MODEL,
+    acceptTurn,
+    ...steerArgs
+  });
   confirmSteerAcks(steerArgs);
   const stopIds = readStopTaskToolUseIds(claimed);
   for (const toolUseId of stopIds) {
@@ -11151,12 +11387,13 @@ function startClaimWatcher(agentRunner) {
         process.exit(0);
       }
       const steerArgs = steerClaimArgs(canTakeSteer());
-      const claimIsDue = claimGate.takeClaimSlot({
-        busy: supervisor.hasWork,
-        hasSteerAcks: steerArgs.steerAcks !== void 0
-      });
+      const claimIsDue = claimGate.shouldClaim(steerArgs.steerAcks !== void 0);
       try {
-        if (claimIsDue) await claimAndRoute(agentRunner, steerArgs);
+        if (claimIsDue) {
+          await supervisor.whileClaiming(
+            () => claimAndRoute(agentRunner, steerArgs)
+          );
+        }
         await dispatchPendingAgentStops(agentRunner);
       } catch {
       }
@@ -11440,6 +11677,7 @@ async function runSdkDaemon() {
     } catch {
     }
   } finally {
+    supervisor.stop();
     cleanOwnedMarkers(daemonPaths);
     await stopStreamingLoops();
   }
@@ -12249,7 +12487,7 @@ function nestedId(value, field) {
 }
 function resetTurnState2() {
   resetDaemonTurnStreamingState();
-  callbackState.codexToolItemIds.clear();
+  callbackState.inFlightToolIds.clear();
   activeTurnStartedAt = 0;
   finalText = "";
 }
@@ -12461,50 +12699,48 @@ async function runCodexAppServerDaemon() {
         busy: supervisor2.hasWork,
         lastIdleActivityAtMs: lastIdleActivityAt,
         now: claimNow
-      }) && claimGate.takeClaimSlot({
-        busy: supervisor2.hasWork,
-        hasSteerAcks: steerArgs.steerAcks !== void 0,
-        now: claimNow
-      })) {
+      }) && claimGate.shouldClaim(steerArgs.steerAcks !== void 0)) {
         lastClaimAt = claimNow;
-        const acceptTurn = supervisor2.phase === "idle" && supervisor2.pendingClaim === null;
-        const claimed = await callConvexWithRetry(
-          "mutation",
-          CLAIM_MUTATION,
-          entityMutationArgs({ model: MODEL, acceptTurn, ...steerArgs })
-        );
-        confirmSteerAcks(steerArgs);
-        const providerTurnId = supervisor2.currentTurn?.providerTurnId ?? "";
-        if (readCancelRequested(claimed) && providerTurnId && supervisor2.beginCancellation()) {
-          void client.request("turn/interrupt", {
-            threadId: callbackState.activeCodexThreadId,
-            turnId: providerTurnId
-          }).catch((error) => {
-            const message = error instanceof Error ? error.message : String(error);
-            log("codex daemon: interrupt failed \\u2014 " + message);
+        await supervisor2.whileClaiming(async () => {
+          const acceptTurn = supervisor2.phase === "idle" && supervisor2.pendingClaim === null;
+          const claimed = await requestTurnClaim({
+            model: MODEL,
+            acceptTurn,
+            ...steerArgs
           });
-        }
-        await deliverSteers(readSteers(claimed), async (text) => {
-          const turnId = liveProviderTurnId();
-          if (!turnId) return false;
-          await client.request("turn/steer", {
-            threadId: callbackState.activeCodexThreadId,
-            expectedTurnId: turnId,
-            input: [{ type: "text", text }]
+          confirmSteerAcks(steerArgs);
+          const providerTurnId = supervisor2.currentTurn?.providerTurnId ?? "";
+          if (readCancelRequested(claimed) && providerTurnId && supervisor2.beginCancellation()) {
+            void client.request("turn/interrupt", {
+              threadId: callbackState.activeCodexThreadId,
+              turnId: providerTurnId
+            }).catch((error) => {
+              const message = error instanceof Error ? error.message : String(error);
+              log("codex daemon: interrupt failed \\u2014 " + message);
+            });
+          }
+          await deliverSteers(readSteers(claimed), async (text) => {
+            const turnId = liveProviderTurnId();
+            if (!turnId) return false;
+            await client.request("turn/steer", {
+              threadId: callbackState.activeCodexThreadId,
+              expectedTurnId: turnId,
+              input: [{ type: "text", text }]
+            });
+            lastEventAt = Date.now();
+            return true;
           });
-          lastEventAt = Date.now();
-          return true;
+          const claimedTurn = readClaimedTurn(claimed);
+          if (claimedTurn) {
+            routeClaimedTurn({
+              turn: claimedTurn,
+              hasActiveRealTurn: supervisor2.currentTurn !== null,
+              isCancellationInFlight: supervisor2.isCancellationInFlight,
+              park: () => supervisor2.parkClaim(claimedTurn),
+              logPrefix: "codex daemon"
+            });
+          }
         });
-        const claimedTurn = readClaimedTurn(claimed);
-        if (claimedTurn) {
-          routeClaimedTurn({
-            turn: claimedTurn,
-            hasActiveRealTurn: supervisor2.currentTurn !== null,
-            isCancellationInFlight: supervisor2.isCancellationInFlight,
-            park: () => supervisor2.parkClaim(claimedTurn),
-            logPrefix: "codex daemon"
-          });
-        }
       }
       if (supervisor2.currentTurn === null && supervisor2.pendingClaim !== null) {
         const next = supervisor2.takeClaim();
@@ -12994,6 +13230,7 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
     apiKey: (process.env.CURSOR_API_KEY || "").trim(),
     model: await resolveCursorModelSelection(sdk),
     local: { cwd: AGENT_CWD, store: store4 },
+    ...READ_ONLY_AGENT ? { tools: ["read", "grep", "glob", "ls"] } : {},
     ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {}
   };
   const persistAgentId = (agentId) => {
@@ -13482,14 +13719,10 @@ function startTurnWatchdog2() {
   timer.unref?.();
 }
 async function claimAndRoute2() {
-  const claimed = await callConvexWithRetry(
-    "mutation",
-    CLAIM_MUTATION ?? "",
-    entityMutationArgs({
-      model: MODEL,
-      acceptTurn: supervisor3.phase === "idle" && supervisor3.pendingClaim === null
-    })
-  );
+  const claimed = await requestTurnClaim({
+    model: MODEL,
+    acceptTurn: supervisor3.phase === "idle" && supervisor3.pendingClaim === null
+  });
   if (readCancelRequested(claimed)) handleCancelRequested2();
   const turn = readClaimedTurn(claimed);
   if (turn !== null) {
@@ -13531,12 +13764,9 @@ function startClaimWatcher2() {
         supervisor3.stop();
         return;
       }
-      const claimIsDue = claimGate.takeClaimSlot({
-        busy: supervisor3.hasWork,
-        hasSteerAcks: false
-      });
+      const claimIsDue = claimGate.shouldClaim();
       try {
-        if (claimIsDue) await claimAndRoute2();
+        if (claimIsDue) await supervisor3.whileClaiming(claimAndRoute2);
       } catch {
       }
       await claimGate.sleep(
@@ -13685,7 +13915,7 @@ async function runCursorDaemon() {
         await runClaimedTurn(turn);
         continue;
       }
-      if (Date.now() - lastIdleActivityAtMs2 > IDLE_EXIT_MS3) {
+      if (!supervisor3.hasWork && Date.now() - lastIdleActivityAtMs2 > IDLE_EXIT_MS3) {
         log("cursor daemon: idle timeout \\u2014 exiting");
         break;
       }
@@ -14023,6 +14253,8 @@ var SDK_ENTRY_RELPATH2 = "/dist/client.js";
 var IDLE_PROBE_AFTER_MS = 6e4;
 var IDLE_PROBE_INTERVAL_MS = 15e3;
 var IDLE_PROBE_STREAK = 2;
+var LEFTOVER_POLL_MS = 100;
+var LEFTOVER_TIMEOUT_MS = 1e4;
 async function loadOpencodeSdk() {
   const mod = await import(resolvePinnedSdkEntry({
     packageName: SDK_PACKAGE3,
@@ -14156,6 +14388,30 @@ function requireData(result, what) {
   }
   return result.data;
 }
+async function stopLeftoverTurn(client, sessionId, timeoutMs = LEFTOVER_TIMEOUT_MS) {
+  let expired = false;
+  const isBusy = async () => {
+    const status = (await client.session.status()).data?.[sessionId];
+    return status !== void 0 && status.type !== "idle";
+  };
+  const settle = async () => {
+    if (!await isBusy()) return true;
+    log("opencode session is still busy with an earlier turn \\u2014 aborting it");
+    await client.session.abort({ path: { id: sessionId } });
+    while (await isBusy()) {
+      if (expired) return false;
+      await sleep(LEFTOVER_POLL_MS);
+    }
+    return true;
+  };
+  return await Promise.race([
+    settle(),
+    sleep(timeoutMs).then(() => {
+      expired = true;
+      return false;
+    })
+  ]);
+}
 async function runOpencodeSdkAttempt(sessionMode) {
   beginSdkAttempt("runOpencodeSdkAttempt", sessionMode, () => ({
     label: "Starting Opencode agent...",
@@ -14177,7 +14433,6 @@ async function runOpencodeSdkAttempt(sessionMode) {
     baseUrl,
     directory: AGENT_CWD
   });
-  const mcpRegistered = ensureEvaMcpServers(client);
   const persistSessionId = (sessionId2) => {
     callbackState.activeOpencodeSessionId = sessionId2;
     writeOpencodeSessionState();
@@ -14204,6 +14459,12 @@ async function runOpencodeSdkAttempt(sessionMode) {
     if (existing.data) {
       sessionId = existing.data.id;
       persistSessionId(sessionId);
+      if (!await stopLeftoverTurn(client, sessionId)) {
+        await ensureOpencodeServer();
+        if (!await stopLeftoverTurn(client, sessionId)) {
+          throw new Error("The previous Opencode turn did not stop");
+        }
+      }
     } else {
       log(
         "runOpencodeSdkAttempt: session " + sessionMode.sessionId + " unknown to the server \\u2014 starting a fresh session"
@@ -14214,6 +14475,7 @@ async function runOpencodeSdkAttempt(sessionMode) {
   } else {
     sessionId = await createFreshSession();
   }
+  const mcpRegistered = ensureEvaMcpServers(client);
   const combinedPrompt = withSystemPrompt(readTurnPrompt());
   const model = splitOpencodeModel(normalizedOpencodeModel);
   const emitState = createPartEmitState();
@@ -14229,6 +14491,7 @@ async function runOpencodeSdkAttempt(sessionMode) {
     terminalReached = true;
     resolveTerminal();
   };
+  const userMessageIds = /* @__PURE__ */ new Set();
   let assistantMessageId = "";
   let usage = ZERO_USAGE2;
   let turnErrorMessage = "";
@@ -14244,8 +14507,11 @@ async function runOpencodeSdkAttempt(sessionMode) {
     const line = opencodePartToCliLine(part, emitState);
     if (line) pushLine(line + "\\n");
   };
+  const abortSession = async () => {
+    await client.session.abort({ path: { id: sessionId } });
+  };
   const abortTurn = () => {
-    client.session.abort({ path: { id: sessionId } }).catch(() => {
+    abortSession().catch(() => {
     });
     markTerminal();
   };
@@ -14309,10 +14575,14 @@ async function runOpencodeSdkAttempt(sessionMode) {
       idleProbeStreak = 0;
       const part = event.properties?.part;
       if (event.type === "message.part.updated" && part) {
-        emitPart(part);
+        if (!userMessageIds.has(part.messageID)) emitPart(part);
         continue;
       }
       const info = event.properties?.info;
+      if (event.type === "message.updated" && info?.role === "user") {
+        userMessageIds.add(info.id);
+        continue;
+      }
       if (event.type === "message.updated" && info?.role === "assistant") {
         assistantMessageId = info.id;
         usage = readTurnUsage(info);
@@ -14329,12 +14599,15 @@ async function runOpencodeSdkAttempt(sessionMode) {
       }
     }
   };
+  let releaseRemoteTurn = () => {
+  };
   try {
     const events = await client.event.subscribe({ signal: streamAbort.signal });
     const consumed2 = consumeEvents(events.stream);
     consumed2.catch(() => {
     });
     await mcpRegistered;
+    releaseRemoteTurn = holdRemoteTurn(abortSession);
     const accepted = await client.session.promptAsync({
       path: { id: sessionId },
       body: {
@@ -14390,6 +14663,7 @@ async function runOpencodeSdkAttempt(sessionMode) {
       extraStderr: readOpencodeServerLogTail(1e3)
     });
   } finally {
+    releaseRemoteTurn();
     clearInterval(healthTimer);
     markTerminal();
     streamAbort.abort();

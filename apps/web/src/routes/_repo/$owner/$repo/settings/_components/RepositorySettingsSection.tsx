@@ -24,7 +24,6 @@ type RepoConfigFields = {
   defaultThinkingEnabled?: boolean;
   defaultUse1mContext?: boolean;
   defaultFastMode?: boolean;
-  sandboxReadExcluded?: boolean;
   agentMemoryEnabled?: boolean;
 };
 
@@ -36,7 +35,6 @@ type UpdateRepoConfig = (args: {
   defaultThinkingEnabled?: boolean;
   defaultUse1mContext?: boolean;
   defaultFastMode?: boolean;
-  sandboxReadExcluded?: boolean;
   agentMemoryEnabled?: boolean;
 }) => void;
 
@@ -103,18 +101,6 @@ export function RepositorySettingsSection({
         title="Sandboxes"
         bodyVariant="list"
       >
-        <SettingsToggleRow
-          title="Usable by other sandboxes"
-          action={
-            <Switch
-              checked={repo.sandboxReadExcluded !== true}
-              onCheckedChange={(nextOn) =>
-                updateConfig({ repoId, sandboxReadExcluded: !nextOn })
-              }
-              aria-label="Usable by other sandboxes"
-            />
-          }
-        />
         <SettingsToggleRow
           title="Agent memory"
           action={

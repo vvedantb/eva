@@ -1,3 +1,5 @@
+import { runModeValidator } from "../validators";
+import { openActivity } from "../_chat/openActivity";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
@@ -5,6 +7,7 @@ import { loadWorkSession } from "../_sessions/record";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { findMainChat } from "../_sessionChats/helpers";
 import { recordTaskRun } from "./taskRuns";
+import { patchTaskState } from "./closeTimes";
 
 export type TaskRunOutcome = {
   id: string;
@@ -29,13 +32,7 @@ export async function hasOpenReplyTurn(
   db: DatabaseReader,
   sessionId: Id<"sessions">,
 ): Promise<boolean> {
-  const open = await db
-    .query("turns")
-    .withIndex("by_session_open", (q) =>
-      q.eq("sessionId", sessionId).eq("open", true),
-    )
-    .first();
-  return open !== null;
+  return (await openActivity(db, { sessionId })).length > 0;
 }
 
 async function turnOutcome(
@@ -75,32 +72,50 @@ async function sessionLastRunOutcome(
   db: DatabaseReader,
   sessionId: Id<"sessions">,
 ): Promise<TaskRunOutcome | null> {
-  for await (const turn of closedReplyTurns(db, sessionId)) {
-    if (turn.taskRun !== undefined) return await turnOutcome(db, turn);
+  const runs = await Promise.all(runModeValidator.members.map(({ value }) =>
+    db.query("turns").withIndex("by_session_open_mode", q =>
+      q.eq("sessionId", sessionId).eq("open", false).eq("taskRun.mode", value),
+    ).order("desc").first(),
+  ));
+  const latest = runs.filter(run => run !== null).sort((a, b) => b._creationTime - a._creationTime)[0];
+  return latest ? turnOutcome(db, latest) : null;
+}
+
+export async function syncLastReplyFailure(
+  ctx: MutationCtx,
+  session: Doc<"sessions">,
+) {
+  const latest = await closedReplyTurns(ctx.db, session._id).first();
+  const failed = latest?.taskRun !== undefined && latest.state === "error";
+  if (failed !== session.lastReplyFailedRun) {
+    await ctx.db.patch(session._id, { lastReplyFailedRun: failed });
   }
-  return null;
 }
 
 export type TaskRunFailure = { at: number; error?: string };
 
 export async function taskRunFailure(
   db: DatabaseReader,
-  session: SessionRef,
+  session: SessionRef & Pick<Doc<"sessions">, "lastReplyFailedRun">,
 ): Promise<TaskRunFailure | null> {
+  if (session.lastReplyFailedRun === false) return null;
+  if (session.lastReplyFailedRun === undefined) {
+    const failed = await db.query("turns")
+      .withIndex("by_session_state_run", q =>
+        q.eq("sessionId", session._id).eq("state", "error").gt("taskRun.mode", undefined))
+      .first();
+    if (!failed) return null;
+  }
   const turn = await closedReplyTurns(db, session._id).first();
   if (turn?.taskRun === undefined || turn.state !== "error") return null;
   if (await hasOpenReplyTurn(db, session._id)) return null;
   return { at: turn.finishedAt ?? turn.turnStartedAt, error: turn.error };
 }
 
-async function openReplyTurns(db: DatabaseReader, sessionId: Id<"sessions">) {
-  return await readAllPages((cursor) =>
-    pagedReader(db)
-      .query("turns")
-      .withIndex("by_session_open", (q) =>
-        q.eq("sessionId", sessionId).eq("open", true),
-      )
-      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+/** Unindexed task messages keep the main chat lookup live until the queue backfill catches up. */
+export function queuedTaskRun(db: DatabaseReader, sessionId: Id<"sessions"> | undefined) {
+  return db.query("queuedMessages").withIndex("by_task_session_mode", q =>
+    q.eq("taskSessionId", sessionId).gt("taskRun.mode", undefined),
   );
 }
 
@@ -108,15 +123,17 @@ async function hasQueuedTaskRun(
   db: DatabaseReader,
   sessionId: Id<"sessions">,
 ): Promise<boolean> {
+  const candidate = await queuedTaskRun(db, sessionId).first();
+  if (!candidate && !(await queuedTaskRun(db, undefined).first())) return false;
   const chat = await findMainChat(db, sessionId);
   if (!chat) return false;
-  const queued = await readAllPages((cursor) =>
-    pagedReader(db)
-      .query("queuedMessages")
-      .withIndex("by_parent_and_order", (q) => q.eq("parentId", chat._id))
-      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-  );
-  return queued.some((row) => row.taskRun !== undefined);
+  if (candidate?.parentId === chat._id) return true;
+  const queued = db.query("queuedMessages")
+    .withIndex("by_parent_and_order", q => q.eq("parentId", chat._id));
+  for await (const row of queued) {
+    if (row.taskRun !== undefined) return true;
+  }
+  return false;
 }
 
 export async function taskRunState(
@@ -129,7 +146,7 @@ export async function taskRunState(
   turnOpen: boolean;
 }> {
   const [openTurns, latest] = await Promise.all([
-    openReplyTurns(db, session._id),
+    openActivity(db, { sessionId: session._id }),
     withLatest ? sessionLastRunOutcome(db, session._id) : null,
   ]);
   const active =
@@ -142,14 +159,14 @@ export async function taskTurnOpen(
   db: DatabaseReader,
   session: SessionRef,
 ): Promise<boolean> {
-  return (await openReplyTurns(db, session._id)).length > 0;
+  return (await openActivity(db, { sessionId: session._id })).length > 0;
 }
 
 export async function hasActiveTaskRun(
   db: DatabaseReader,
   session: SessionRef,
 ): Promise<boolean> {
-  const openTurns = await openReplyTurns(db, session._id);
+  const openTurns = await openActivity(db, { sessionId: session._id });
   if (openTurns.some((turn) => turn.taskRun !== undefined)) return true;
   return await hasQueuedTaskRun(db, session._id);
 }
@@ -187,7 +204,7 @@ export async function onTaskRunTurnOpened(
 ): Promise<void> {
   const session = await loadWorkSession(ctx.db, sessionId);
   if (session?.workStatus !== "todo") return;
-  await ctx.db.patch(sessionId, {
+  await patchTaskState(ctx, session, {
     workStatus: "in_progress",
     updatedAt: Date.now(),
   });
@@ -217,7 +234,7 @@ export async function onTaskRunTurnClosed(
   const projectId = session.projectId;
   if (projectId === undefined) return;
   if (session.workStatus === "in_progress" && (await returnsToTodo(ctx.db, turn, session, state))) {
-    await ctx.db.patch(session._id, { workStatus: "todo", updatedAt: Date.now() });
+    await patchTaskState(ctx, session, { workStatus: "todo", updatedAt: Date.now() });
   }
   if (state === "cancelled") {
     const open = await readAllPages((cursor) =>

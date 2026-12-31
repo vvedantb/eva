@@ -1,5 +1,5 @@
 import { CrossfadeIconSlot, ListEnter, RelativeDateTime } from "@vvedantb/ui";
-import { IconArrowUpRight } from "@tabler/icons-react";
+import { IconArrowUpRight } from "@vvedantb/ui/icons";
 import { ToneIcon, type PrOverview, type StatusTone } from "./prOverviewMeta";
 
 type PrPreview = PrOverview["previews"][number];

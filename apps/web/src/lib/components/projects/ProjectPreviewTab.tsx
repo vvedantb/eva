@@ -10,7 +10,7 @@ import {
 import { previewWakeUrl } from "@eva/shared/previewWake";
 import type { FunctionReturnType } from "convex/server";
 import { Button, CenteredSpinner } from "@vvedantb/ui";
-import { IconRefresh, IconWorld } from "@tabler/icons-react";
+import { IconRefresh, IconWorld } from "@vvedantb/ui/icons";
 import { useSandboxAnnotationSend } from "@/lib/components/chat/sandboxChatBinding";
 import { SandboxAsleepState } from "@/lib/components/sandbox/SandboxAsleepState";
 import { SandboxAutoWake } from "@/lib/components/sandbox/SandboxAutoWake";

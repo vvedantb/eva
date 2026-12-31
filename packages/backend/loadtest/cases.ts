@@ -1,6 +1,6 @@
 import { getFunctionName } from "convex/server";
 import type { FunctionArgs, FunctionReference } from "convex/server";
-import { transcriptTailArgs } from "@eva/shared/chatTranscript";
+import { transcriptOpenArgs } from "@eva/shared/chatTranscript";
 import { z } from "zod";
 import { api } from "../convex/_generated/api.js";
 import type { Id, TableNames } from "../convex/_generated/dataModel.js";
@@ -85,6 +85,7 @@ export const CASES: ReadonlyArray<QueryCase> = [
   q("githubRepos.listActiveSessionStarters", "sidebar badges", api.githubRepos.listActiveSessionStarters, () => ({})),
   q("githubRepos.listActiveSandboxCounts", "sidebar badges", api.githubRepos.listActiveSandboxCounts, () => ({})),
   q("sessions.list", "sessions sidebar", api.sessions.list, (r) => ({ repoId: r.repoId })),
+  q("sessions.listTodo", "sessions sidebar", api.sessions.listTodo, (r) => ({ repoId: r.repoId })),
   q("sessions.listRepos", "session header", api.sessions.listRepos, (r) => ({ sessionId: r.sessionId })),
   q("messages.listByParent", "chat transcript", api.messages.listByParent, (r) => ({ parentId: r.mainChatId })),
   q("sessions.getByNumId", "session open", api.sessions.getByNumId, (r) => ({ repoId: r.repoId, numId: 1 })),
@@ -100,7 +101,7 @@ export const CASES: ReadonlyArray<QueryCase> = [
   q("feedback.listForChat", "session open", api.feedback.listForChat, (r) => ({ parentId: r.mainChatId })),
   q("pendingQuestions.getActive", "session open", api.pendingQuestions.getActive, (r) => ({ entityId: r.mainChatId })),
   q("chatReads.isUnread", "session open", api.chatReads.isUnread, (r) => ({ parentId: r.mainChatId })),
-  q("messages.listByParent.tail", "session open", api.messages.listByParent, (r) => transcriptTailArgs(r.mainChatId)),
+  q("messages.listByParent.tail", "session open", api.messages.listByParent, (r) => transcriptOpenArgs(r.mainChatId, r.now)),
   q("pullRequests.listForOwner", "session PR chrome", api.pullRequests.listForOwner, (r) => ({ owner: sessionOwner(r.sessionId) })),
   q("projects.list", "projects page", api.projects.list, (r) => ({ repoId: r.repoId })),
   q("projects.listAwakeProjectOwners", "sidebar badge", api.projects.listAwakeProjectOwners, (r) => ({ repoId: r.repoId })),
@@ -114,21 +115,18 @@ export const CASES: ReadonlyArray<QueryCase> = [
   q("sessions.listByProject", "project page", api.sessions.listByProject, (r) => ({ projectId: r.projectId })),
   q("sessions.getRunFacts", "task page", api.sessions.getRunFacts, (r) => ({ sessionId: r.taskSessionId })),
   q("needsYou.list", "rail badge, every page", api.needsYou.list, () => ({})),
-  q("inbox.list", "inbox", api.inbox.list, () => ({})),
   q("notifications.list", "inbox", api.notifications.list, () => ({})),
-  q("notifications.countUnread", "inbox badge", api.notifications.countUnread, () => ({})),
   q("docs.list", "docs page", api.docs.list, (r) => ({ repoId: r.repoId })),
   q("users.listAll", "assignee pickers", api.users.listAll, () => ({})),
   q("teamMembers.list", "team settings", api.teamMembers.list, (r) => ({ teamId: r.teamId })),
   q("chatLog.listForRepo", "log page", api.chatLog.listForRepo, (r) => ({ repoId: r.repoId })),
   q("automations.countUnreadAll", "sidebar badge", api.automations.countUnreadAll, () => ({})),
-  q("automations.listRuns", "automation page", api.automations.listRuns, (r) => ({ automationId: r.automationId })),
+  q("automations.listRuns", "automation page", api.automations.listRuns, (r) => ({ automationId: r.automationId, paginationOpts: { cursor: null, numItems: 1 } })),
   q("today.listStandups", "today page", api.today.listStandups, (r) => ({ repoId: r.repoId })),
   q("today.listStandupPage", "today page", api.today.listStandupPage, (r) => ({ repoIds: [r.repoId], paginationOpts: FIRST_PAGE(10) })),
-  q("analytics.getImpactStats", "analytics page", api.analytics.getImpactStats, (r) => ({ repoIds: [r.repoId], startTime: r.now - 30 * DAY, previousStartTime: r.now - 60 * DAY })),
-  q("analytics.getActivityTimeline", "analytics page", api.analytics.getActivityTimeline, (r) => ({ repoIds: [r.repoId], startTime: r.now - 30 * DAY, endTime: r.now, bucketSizeMs: DAY })),
-  q("analytics.getActivityHeatmap", "analytics page", api.analytics.getActivityHeatmap, (r) => ({ repoIds: [r.repoId], startTime: r.now - 30 * DAY })),
-  q("analytics.getLeaderboard", "analytics page", api.analytics.getLeaderboard, (r) => ({ repoIds: [r.repoId], startTime: r.now - 30 * DAY })),
+  q("analytics.getImpactStats", "analytics page", api.analytics.getImpactStats, (r) => ({ repoIds: [r.repoId], range: "30d" as const, now: r.now })),
+  q("analytics.getRunTimeline", "analytics page", api.analytics.getRunTimeline, (r) => ({ repoIds: [r.repoId], range: "30d" as const, now: r.now })),
+  q("analytics.getActivityHeatmap", "analytics page", api.analytics.getActivityHeatmap, (r) => ({ repoIds: [r.repoId], startTime: r.now - 365 * DAY })),
   q("usage.summary", "usage page", api.usage.summary, (r) => ({ repoIds: [r.repoId], startTime: r.now - 30 * DAY, endTime: r.now, bucket: dayBucket() })),
   q("mentions.listData", "@-mention picker", api.mentions.listData, (r) => ({ repoId: r.repoId })),
   q("spotlight.search", "⌘K search", api.spotlight.search, () => ({ query: "session" })),

@@ -10,32 +10,37 @@ import {
   Authenticated,
   Unauthenticated,
 } from "convex/react";
-import usePresence from "@convex-dev/presence/react";
 import { ConvexQueryCacheProvider } from "convex-helpers/react/cache/provider";
 import { BlurPidEffect } from "@/lib/components/BlurPidEffect";
 import { PageMotionProvider } from "@/lib/components/PageMotionProvider";
 import { FaviconController } from "@/lib/components/FaviconController";
 import { ThemeModeProvider } from "@/lib/components/ThemeModeProvider";
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Navigate, useLocation } from "@tanstack/react-router";
 import {
   ensureRuntimeVisibility,
+  useDocumentVisible,
   useEnsureUser,
 } from "@vvedantb/ui";
 import { ThemeProvider } from "../contexts/ThemeContext";
 import { AuthLoadingScreen } from "./AuthLoadingScreen";
+import { EnsureUserGate } from "./EnsureUserGate";
 import { MaintenanceGate } from "./MaintenanceScreen";
 import { useDevWelcomeSetupPreview } from "@/lib/dev/preview";
 import { convex } from "@/lib/convex";
 import { setConvexAuthenticated } from "@/lib/convexPrefetch";
 import { api } from "@eva/backend";
-import type { Id } from "@eva/backend";
 
 ensureRuntimeVisibility();
 
-function EnsureUser() {
-  useEnsureUser(api.auth.ensureUserExists);
-  return null;
+function EnsureUser({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated } = useConvexAuth();
+  const ensureUser = useEnsureUser(api.auth.ensureUserExists);
+  return (
+    <EnsureUserGate isAuthenticated={isAuthenticated} {...ensureUser}>
+      {children}
+    </EnsureUserGate>
+  );
 }
 
 function TrackConvexAuth() {
@@ -83,29 +88,32 @@ function WelcomeSetupGate() {
   );
 }
 
+const PATH_UPDATE_DEBOUNCE_MS = 400;
+const VISIT_RETRY_MS = 10_000;
+
 function PresenceHeartbeat() {
   const userId = useQuery(api.auth.me);
-  if (!userId) return null;
-  return <PresenceInner userId={userId} />;
-}
-
-const PATH_UPDATE_DEBOUNCE_MS = 400;
-
-function PresenceInner({ userId }: { userId: Id<"users"> }) {
-  usePresence(api.presence, "platform", userId);
+  const visible = useDocumentVisible();
   const location = useLocation();
-  const updatePath = useMutation(api.presence.updatePath);
-  const lastPathRef = useRef("");
+  const visit = useMutation(api.presence.visit);
   const path = `${location.pathname}${location.searchStr}`;
 
   useEffect(() => {
-    if (path === lastPathRef.current) return;
-    const timer = setTimeout(() => {
-      lastPathRef.current = path;
-      updatePath({ path }).catch(() => {});
-    }, PATH_UPDATE_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [path, updatePath]);
+    if (!visible || !userId) return;
+    let timer: number | undefined = window.setTimeout(() => void send(path), PATH_UPDATE_DEBOUNCE_MS);
+    async function send(currentPath?: string) {
+      const next = await visit({ path: currentPath }).catch(() => null);
+      if (timer === undefined) return;
+      timer = window.setTimeout(
+        () => void send(next === null ? currentPath : undefined),
+        next ?? VISIT_RETRY_MS,
+      );
+    }
+    return () => {
+      window.clearTimeout(timer);
+      timer = undefined;
+    };
+  }, [path, userId, visible, visit]);
 
   return null;
 }
@@ -120,14 +128,15 @@ export function ClientProvider({ children }: { children: React.ReactNode }) {
       expiration={QUERY_CACHE_EXPIRATION_MS}
       maxIdleEntries={QUERY_CACHE_MAX_IDLE_ENTRIES}
     >
-      <EnsureUser />
       <TrackConvexAuth />
-      <ThemeModeProvider>
-        <PageMotionProvider>
-          <MaintenanceGate>{children}</MaintenanceGate>
-          <FaviconController />
-        </PageMotionProvider>
-      </ThemeModeProvider>
+      <EnsureUser>
+        <ThemeModeProvider>
+          <PageMotionProvider>
+            <MaintenanceGate>{children}</MaintenanceGate>
+            <FaviconController />
+          </PageMotionProvider>
+        </ThemeModeProvider>
+      </EnsureUser>
     </ConvexQueryCacheProvider>
   );
 }

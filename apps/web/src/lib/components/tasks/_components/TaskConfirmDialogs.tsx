@@ -1,3 +1,4 @@
+import { RESOLVE_CONFLICTS_CONFIRM } from "@eva/shared";
 import { ConfirmDialog } from "@vvedantb/ui";
 
 type TaskConfirmDialogProps = {
@@ -30,9 +31,7 @@ export function ResolveConfirmDialog({
       pending={isLoading}
       onOpenChange={onOpenChange}
       onConfirm={closeThen(onOpenChange, onConfirm)}
-      title="Resolve Conflicts"
-      description="This will start the agent to merge the latest base branch changes and resolve any conflicts. The task will remain in code review after completion."
-      confirmLabel="Resolve Conflicts"
+      {...RESOLVE_CONFLICTS_CONFIRM}
     />
   );
 }

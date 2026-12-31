@@ -3,8 +3,9 @@ import { useEditor, EditorContent } from "@tiptap/react";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
+import { useDraftField } from "@eva/shared/draftField";
 import { cn, CenteredSpinner } from "@vvedantb/ui";
-import { mutationError } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 import {
   SessionSourceDetail,
   sessionSourceDetailTitleClass,
@@ -38,20 +39,24 @@ function DocTitleInput({ id, title }: { id: Id<"docs">; title: string }) {
   const save = (value: string) => {
     const next = value.trim();
     if (!next || next === title) return;
-    updateDoc({ id, title: next }).catch(() =>
-      mutationError("Couldn't rename document", "doc-rename"),
+    return catchMutationError(
+      updateDoc({ id, title: next }),
+      "Couldn't rename document",
+      "doc-rename",
     );
   };
+  const field = useDraftField(title, save);
 
   return (
     <input
-      defaultValue={title}
+      value={field.value}
+      onChange={(event) => field.setDraft(event.target.value)}
       aria-label="Document title"
       className={cn(
         sessionSourceDetailTitleClass,
         "rounded-md bg-transparent outline-hidden hover:bg-surface-secondary focus:bg-surface-secondary",
       )}
-      onBlur={(event) => save(event.target.value)}
+      onBlur={field.commit}
       onKeyDown={(event) => {
         if (event.key === "Enter") event.currentTarget.blur();
       }}

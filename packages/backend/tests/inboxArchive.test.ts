@@ -36,7 +36,7 @@ async function fixture() {
 
 describe("inbox archive", () => {
   test(
-    "archiving takes the row out of the inbox and the unread badge",
+    "archiving takes the row out of the inbox and marks it read",
     async () => {
       const f = await fixture();
       await f.asUser.mutation(api.notifications.archiveMany, {
@@ -46,7 +46,6 @@ describe("inbox archive", () => {
       const inbox = await f.asUser.query(api.notifications.list, {});
       expect(inbox.map((n) => n._id)).toEqual([f.alsoMine]);
 
-      expect(await f.asUser.query(api.notifications.countUnread, {})).toBe(1);
       const row = await f.t.run((ctx) => ctx.db.get(f.mine));
       expect(row?.read).toBe(true);
       expect(row?.archivedAt).toBeTypeOf("number");
@@ -55,7 +54,7 @@ describe("inbox archive", () => {
   );
 
   test(
-    "unarchiving returns the row without resurfacing it as unread",
+    "unarchiving returns the row unread, as it was before Dismiss",
     async () => {
       const f = await fixture();
       await f.asUser.mutation(api.notifications.archiveMany, {
@@ -69,28 +68,7 @@ describe("inbox archive", () => {
       expect(inbox.map((n) => n._id)).toContain(f.mine);
       const row = await f.t.run((ctx) => ctx.db.get(f.mine));
       expect(row?.archivedAt).toBeUndefined();
-      expect(row?.read).toBe(true);
-      expect(await f.asUser.query(api.notifications.countUnread, {})).toBe(1);
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "an archived row still stored unread stays out of the badge",
-    async () => {
-      const f = await fixture();
-      await f.t.run((ctx) =>
-        ctx.db.insert("notifications", {
-          userId: f.userId,
-          type: "system",
-          title: "Archived elsewhere",
-          read: false,
-          archivedAt: Date.now(),
-          createdAt: Date.now(),
-        }),
-      );
-
-      expect(await f.asUser.query(api.notifications.countUnread, {})).toBe(2);
+      expect(row?.read).toBe(false);
     },
     TIMEOUT_MS,
   );

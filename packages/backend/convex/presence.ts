@@ -1,15 +1,12 @@
 import { components } from "./_generated/api";
 import { v } from "convex/values";
-import { DEFAULT_ACCENT_COLOR } from "./validators";
 import { mutation, type QueryCtx } from "./_generated/server";
 import { Presence } from "@convex-dev/presence";
-import { authQuery, authMutation } from "./functions";
+import { authMutation, scopedCaller, scopedListQuery, scopedMutation } from "./functions";
+import { assertNotInMaintenance } from "./maintenance";
+import { cursorData, cursorFields } from "./_presence/cursor";
 import { getCurrentUserId } from "./_auth/currentUser";
-import {
-  getUserPresenceRow,
-  shouldWriteLastSeenAt,
-  upsertUserPresence,
-} from "./_users/lastSeen";
+import { recordVisit } from "./_users/lastSeen";
 
 const presence = new Presence(components.presence);
 
@@ -26,8 +23,6 @@ export async function firstPresentUserInRoom(
   return members[0]?.userId ?? null;
 }
 
-const LAST_SEEN_ROOM_ID = "platform";
-
 function isAppInternalPath(path: string): boolean {
   if (!path.startsWith("/") || path.startsWith("//")) return false;
   if (path.includes("\\")) return false;
@@ -38,7 +33,7 @@ function isAppInternalPath(path: string): boolean {
   return true;
 }
 
-export const heartbeat = authMutation({
+export const heartbeat = mutation({
   args: {
     roomId: v.string(),
     userId: v.string(),
@@ -46,42 +41,30 @@ export const heartbeat = authMutation({
     interval: v.number(),
   },
   handler: async (ctx, { roomId, userId, sessionId, interval }) => {
-    if (userId !== ctx.userId) {
+    if (roomId === "platform" || !userId) {
+      assertNotInMaintenance();
+      if (!(await ctx.auth.getUserIdentity())) throw new Error("Not authenticated");
+      return { roomToken: "", sessionToken: "" };
+    }
+    const caller = await scopedCaller(ctx);
+    if (userId !== caller.userId) {
       throw new Error("Cannot send heartbeat for another user");
     }
-    const result = await presence.heartbeat(
-      ctx,
-      roomId,
-      userId,
-      sessionId,
-      interval,
-    );
-    if (roomId === LAST_SEEN_ROOM_ID) {
-      const row = await getUserPresenceRow(ctx.db, ctx.userId);
-      if (shouldWriteLastSeenAt(row?.lastSeenAt, Date.now())) {
-        await upsertUserPresence(ctx.db, ctx.userId, {
-          lastSeenAt: Date.now(),
-        });
-      }
-    }
-    return result;
+    const tokens = await presence.heartbeat(ctx, roomId, userId, sessionId, interval);
+    return roomId.startsWith("sandbox:") ? { ...tokens, roomToken: "" } : tokens;
   },
 });
 
-export const updatePath = authMutation({
-  args: { path: v.string() },
-  returns: v.null(),
+export const visit = scopedMutation({
+  args: { path: v.optional(v.string()) },
+  returns: v.number(),
   handler: async (ctx, { path }) => {
-    if (!isAppInternalPath(path)) throw new Error("Invalid path");
-    const row = await getUserPresenceRow(ctx.db, ctx.userId);
-    if (row?.lastSeenPath !== path) {
-      await upsertUserPresence(ctx.db, ctx.userId, { lastSeenPath: path });
-    }
-    return null;
+    if (path !== undefined && !isAppInternalPath(path)) throw new Error("Invalid path");
+    return recordVisit(ctx.db, ctx.userId, path);
   },
 });
 
-export const list = authQuery({
+export const list = scopedListQuery({
   args: { roomToken: v.string() },
   handler: async (ctx, { roomToken }) => {
     return await presence.list(ctx, roomToken);
@@ -99,34 +82,18 @@ export const disconnect = mutation({
   },
 });
 
-/**
- * Updates the current user's cursor in a room. `x`/`y` are viewport percent
- * (fallback); `anchor` is the DOM path under the cursor with `ax`/`ay` inside
- * it, `hover` the interactive element under it, `scrollPath`/`scrollRatio` the
- * last scrolled container, and `click` marks a click for the ripple.
- */
+/** Updates the current user's cursor in a room. */
 export const updateCursor = authMutation({
-  args: {
-    roomId: v.string(),
-    x: v.number(),
-    y: v.number(),
-    anchor: v.optional(v.string()),
-    ax: v.optional(v.number()),
-    ay: v.optional(v.number()),
-    hover: v.optional(v.string()),
-    scrollPath: v.optional(v.string()),
-    scrollRatio: v.optional(v.number()),
-    click: v.optional(v.boolean()),
-  },
+  args: { roomId: v.string(), ...cursorFields },
   handler: async (ctx, { roomId, ...cursor }) => {
     const user = await ctx.db.get(ctx.userId);
     if (!user) return;
-    await presence.updateRoomUser(ctx, roomId, ctx.userId, {
-      ...cursor,
-      firstName: user.firstName ?? user.fullName ?? "User",
-      accentColor: user.customTheme?.accentColor ?? DEFAULT_ACCENT_COLOR,
-      updatedAt: Date.now(),
-    });
+    await presence.updateRoomUser(
+      ctx,
+      roomId,
+      ctx.userId,
+      cursorData(user, cursor),
+    );
   },
 });
 

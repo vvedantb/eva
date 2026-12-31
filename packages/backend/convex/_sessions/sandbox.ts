@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import {
   notePreviewStartupFailure,
@@ -13,6 +13,7 @@ import {
 } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
+  assertTaskNotArchived,
   authMutation,
   getSessionWithAccess,
 } from "../functions";
@@ -31,7 +32,7 @@ import {
 import { releaseAllSteers } from "../_chat/steerClaim";
 import { detachPendingQuestions } from "../pendingQuestions";
 import { clearPreviewToolCallsForParent } from "../_previewToolCalls/calls";
-import { settleOrphanedBackgroundAgents } from "./backgroundAgents";
+import { chatAgents, saveChatAgents, settleOrphanedBackgroundAgents } from "./backgroundAgents";
 import {
   ensureMainChat,
   findMainChat,
@@ -47,17 +48,22 @@ import {
   stopReasonValidator,
   type StopReason,
 } from "../_sandbox/stopReason";
+import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { touchUserActivity } from "../_sandbox/activity";
 import { sandboxStartupEntityId } from "@eva/shared";
 import {
   canRequestSandboxStart,
   discardUntrackedSandbox,
   isCurrentSandboxStartAttempt,
+  isSupersededStart,
   nextSandboxStartAttempt,
   ownsSandboxStop,
   scheduleStuckStartExpiry,
   shouldApplySandboxStartFailure,
 } from "../_sandbox/transitions";
+import { waitsForBuild } from "../computerSnapshots";
+import { saysComputerOffline } from "../_computers/offline";
+import { COMPUTER_OFFLINE_MS } from "@eva/shared/computerProtocol";
 import { isEvaOwnedBranch } from "@eva/shared/branchPublish";
 import { buildSessionBranchName } from "../_git/branchNames";
 import { errorMessage } from "@vvedantb/server";
@@ -68,12 +74,18 @@ import {
 } from "../_agentTasks/previewGate";
 
 const SANDBOX_ERROR_MAX_LENGTH = 200;
+const VERCEL_PROJECT_PAUSED = /The project (\S+) is paused/;
 
 export function toUserFacingSandboxError(raw: string): string {
+  const pausedProject = VERCEL_PROJECT_PAUSED.exec(raw)?.[1];
+  if (pausedProject !== undefined) {
+    return `Vercel project ${pausedProject} is paused. Unpause it in Vercel, then try again.`;
+  }
   const cleaned = (raw.split("\n")[0] ?? "")
     .replace(/\[Request ID:[^\]]*\]/g, "")
     .replace(/\[CONVEX[^\]]*\]/g, "")
     .replace(/^(Uncaught\s+)?[A-Za-z]*Error:\s*/, "")
+    .replace(/^([a-z]+[A-Z][A-Za-z.]*:\s+)+/, "")
     .replace(/\s+at\s+\S+\s*\(.*$/, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -94,6 +106,7 @@ export const startSandbox = authMutation({
       args.sessionId,
       ctx.userId,
     );
+    await assertTaskNotArchived(ctx.db, session);
     const blocked = await previewBlockedError(ctx.db, session);
     if (blocked) throw blocked;
     await requestSessionSandboxStart(ctx, session);
@@ -170,7 +183,7 @@ export async function requestSessionSandboxStart(
     await workflow.start(
       ctx,
       internal.sessionWorkflow.sessionSandboxStartupWorkflow,
-      startArgs,
+      { ...startArgs, onComputer: session.computerId !== undefined },
     );
   }
 }
@@ -227,22 +240,6 @@ export const forcePushBranch = authMutation({
       ...(args.sessionRepoId !== undefined
         ? { sessionRepoId: args.sessionRepoId }
         : {}),
-    });
-    return null;
-  },
-});
-
-export const patchSessionDevServer = internalMutation({
-  args: {
-    sessionId: v.id("sessions"),
-    devPort: v.number(),
-    devCommand: v.string(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await ctx.db.patch(args.sessionId, {
-      devPort: args.devPort,
-      devCommand: args.devCommand,
     });
     return null;
   },
@@ -335,10 +332,14 @@ export const stopSandbox = authMutation({
   },
 });
 
-export const requestStopSandbox = internalMutation({
+/** Parks a fork's source. Refused while a turn is open, so a fork never stops a running agent. */
+export const parkForkSource = internalMutation({
   args: { sessionId: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
+    if (await hasOpenChatTurn(ctx.db, args.sessionId)) {
+      throw new ConvexError("Wait for the current turn to finish, then fork.");
+    }
     await requestSessionSandboxStop(ctx, args.sessionId);
     return null;
   },
@@ -539,11 +540,11 @@ export const sandboxReady = internalMutation({
     if (!alreadyActive) {
       await markAllRunningExited(ctx.db, args.sessionId);
       const settledAgents = settleOrphanedBackgroundAgents(
-        mainChat.backgroundAgents,
+        await chatAgents(ctx.db, mainChat),
         Date.now(),
       );
       if (settledAgents) {
-        await ctx.db.patch(mainChat._id, { backgroundAgents: settledAgents });
+        await saveChatAgents(ctx.db, mainChat, settledAgents);
       }
       const content = args.resumeFellBack
         ? "Previous sandbox expired — started a fresh one. Uncommitted changes from the old sandbox are gone."
@@ -655,35 +656,42 @@ export const clearSandboxServicesPending = internalMutation({
   },
 });
 
-export const sandboxError = internalMutation({
-  args: {
-    sessionId: v.id("sessions"),
-    error: v.string(),
-    startAttempt: v.optional(v.number()),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session) return null;
-    if (
-      !isCurrentSandboxStartAttempt(
-        session.sandboxStartAttempt,
-        args.startAttempt,
-      )
-    ) {
-      console.log(
-        `[sessions] sandboxError ignored stale attempt ${args.startAttempt} (current ${session.sandboxStartAttempt}) sessionId=${args.sessionId}`,
-      );
-      return null;
+async function endStart(
+  ctx: MutationCtx,
+  args: { sessionId: Id<"sessions">; error: string; startAttempt?: number },
+): Promise<void> {
+  const session = await ctx.db.get(args.sessionId);
+  if (!session) return;
+  if (
+    !isCurrentSandboxStartAttempt(
+      session.sandboxStartAttempt,
+      args.startAttempt,
+    )
+  ) {
+    console.log(
+      `[sessions] sandboxError ignored stale attempt ${args.startAttempt} (current ${session.sandboxStartAttempt}) sessionId=${args.sessionId}`,
+    );
+    return;
+  }
+  if (!shouldApplySandboxStartFailure(session.status)) {
+    console.log(
+      `[sessions] sandboxError ignored sessionId=${args.sessionId} status=${session.status}: ${args.error}`,
+    );
+    if (session.sandboxSetupPending || session.sandboxServicesPending) {
+      await ctx.db.patch(args.sessionId, {
+        sandboxSetupPending: undefined,
+        sandboxServicesPending: undefined,
+      });
     }
-    if (!shouldApplySandboxStartFailure(session.status)) {
-      console.log(
-        `[sessions] sandboxError ignored sessionId=${args.sessionId} status=${session.status}: ${args.error}`,
-      );
-      return null;
-    }
-    await markAllRunningExited(ctx.db, args.sessionId);
-    const mainChat = await ensureMainChat(ctx, session);
+    return;
+  }
+  await markAllRunningExited(ctx.db, args.sessionId);
+  const mainChat = await ensureMainChat(ctx, session);
+  if (session.computerId !== undefined && saysComputerOffline(args.error)) {
+    await ctx.scheduler.runAfter(COMPUTER_OFFLINE_MS, internal.computers.startAfterBreak, {
+      sessionId: session._id,
+    });
+  } else {
     await ctx.db.insert("messages", {
       parentId: mainChat._id,
       role: "assistant",
@@ -692,21 +700,77 @@ export const sandboxError = internalMutation({
       isSystemAlert: true,
       errorDetail: args.error,
     });
-    await ctx.db.patch(args.sessionId, {
-      status: "closed",
-      sandboxError: toUserFacingSandboxError(args.error),
-      updatedAt: Date.now(),
-    });
-    if (session.watchedByAve !== undefined) {
-      await ctx.scheduler.runAfter(
-        0,
-        internal.orchestratorNotify.notifyOrchestratorOfChild,
-        {
-          child: { kind: "session", sessionId: args.sessionId },
-          status: "sandbox failed to start",
-        },
-      );
+  }
+  await ctx.db.patch(args.sessionId, {
+    status: "closed",
+    sandboxError: toUserFacingSandboxError(args.error),
+    updatedAt: Date.now(),
+  });
+  if (session.watchedByAve !== undefined) {
+    await ctx.scheduler.runAfter(
+      0,
+      internal.orchestratorNotify.notifyOrchestratorOfChild,
+      {
+        child: { kind: "session", sessionId: args.sessionId },
+        status: "sandbox failed to start",
+      },
+    );
+  }
+}
+
+/**
+ * Ends a start that failed or ran out of time. A session that is already up
+ * stays up, but the setup it still waits for is over: the pending flags would
+ * otherwise hold back its turns and preview repairs until the next start.
+ */
+export const sandboxError = internalMutation({
+  args: {
+    sessionId: v.id("sessions"),
+    error: v.string(),
+    startAttempt: v.optional(v.number()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await endStart(ctx, args);
+    return null;
+  },
+});
+
+/**
+ * After its wait for the computer's first snapshot, a start gets its full time again,
+ * as a new attempt. Null when the chat was stopped or started again in the meantime.
+ */
+export const renewStart = internalMutation({
+  args: { sessionId: v.id("sessions"), startAttempt: v.number() },
+  returns: v.union(v.number(), v.null()),
+  handler: async (ctx, { sessionId, startAttempt }) => {
+    const session = await ctx.db.get(sessionId);
+    if (
+      session?.status !== "starting" ||
+      isSupersededStart(session.sandboxStartAttempt, startAttempt)
+    ) {
+      return null;
     }
+    const renewed = nextSandboxStartAttempt(startAttempt);
+    await ctx.db.patch(sessionId, { sandboxStartAttempt: renewed });
+    await scheduleStuckStartExpiry(ctx, sessionId, renewed);
+    return renewed;
+  },
+});
+
+/** Ends a start that takes too long. The wait for the computer's first snapshot does not count. */
+export const expireStuckStart = internalMutation({
+  args: { sessionId: v.id("sessions"), startAttempt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { sessionId, startAttempt }) => {
+    const session = await ctx.db.get(sessionId);
+    if (!session || isSupersededStart(session.sandboxStartAttempt, startAttempt)) return null;
+    if (await waitsForBuild(ctx, session)) {
+      await scheduleStuckStartExpiry(ctx, sessionId, startAttempt);
+      return null;
+    }
+    const error = "Sandbox start timed out. Press Start to retry.";
+    await endStart(ctx, { sessionId, startAttempt, error });
     return null;
   },
 });

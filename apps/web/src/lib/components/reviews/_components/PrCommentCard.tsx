@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cn, Markdown, RelativeDateTime } from "@vvedantb/ui";
-import { IconExternalLink, IconFileCode } from "@tabler/icons-react";
+import { IconExternalLink, IconFileCode } from "@vvedantb/ui/icons";
 import { MARKDOWN_CLASS } from "./prOverviewMeta";
 import { PrAvatar } from "./prReviewParts";
 

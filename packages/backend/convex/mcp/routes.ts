@@ -5,7 +5,7 @@ import { v } from "convex/values";
 import { resolveAllEnvVars } from "../envVarResolver";
 import type { Id } from "../_generated/dataModel";
 
-function isRepoId(id: string): id is Id<"githubRepos"> {
+export function isRepoId(id: string): id is Id<"githubRepos"> {
   return id.length > 0 && !/\s/.test(id);
 }
 

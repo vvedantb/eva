@@ -1,8 +1,7 @@
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test, vi } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
-import { openSessionChatTurn } from "../convex/_chat/turnStore";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "./_helpers/sessions";
 
@@ -14,7 +13,6 @@ async function fixture() {
   const ids = await t.run(async (ctx) => {
     const userId = await ctx.db.insert("users", {
       clerkId: CLERK_ID,
-      experimentalFlags: { scopeCheck: true },
     });
     const repoId = await ctx.db.insert("githubRepos", {
       owner: "vvedantb",
@@ -48,7 +46,7 @@ async function fixture() {
       content: "Seed the invoices table",
       timestamp: 1_000,
     });
-    const mainReplyId = await ctx.db.insert("messages", {
+    await ctx.db.insert("messages", {
       parentId: mainChatId,
       role: "assistant",
       content: "Seeded 12 invoices.",
@@ -62,7 +60,7 @@ async function fixture() {
       content: "Add a test",
       timestamp: 3_000,
     });
-    const sideReplyId = await ctx.db.insert("messages", {
+    await ctx.db.insert("messages", {
       parentId: sideChatId,
       role: "assistant",
       content: "Added a test.",
@@ -70,83 +68,86 @@ async function fixture() {
       beforeSha: "bbb",
       afterSha: "ccc",
     });
-    return { userId, repoId, sessionId, mainChatId, sideChatId, mainReplyId, sideReplyId };
+    return { userId, repoId, sessionId, mainChatId, sideChatId };
   });
   return { t, asUser: t.withIdentity({ subject: CLERK_ID }), ...ids };
 }
 
 describe("session reads go through its chats", () => {
-  test(
-    "restore accepts a reply from any chat of the session and numbers it within that chat",
-    async () => {
-      const f = await fixture();
-      const main = await f.t.query(internal.sessions.getRevertContext, {
-        sessionId: f.sessionId,
-        messageId: f.mainReplyId,
-      });
-      expect(main).toMatchObject({
-        status: "ok",
-        beforeSha: "aaa",
-        turnNumber: 1,
-        chatId: f.mainChatId,
-      });
-      const side = await f.t.query(internal.sessions.getRevertContext, {
-        sessionId: f.sessionId,
-        messageId: f.sideReplyId,
-      });
-      expect(side).toMatchObject({
-        status: "ok",
-        turnNumber: 1,
-        chatId: f.sideChatId,
-      });
-    },
-    TIMEOUT_MS,
-  );
+  test("reopening a legacy chat moves hidden details once and preserves unread state", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      const { t, asUser, mainChatId: parentId } = await fixture();
+      const activityLog = JSON.stringify([{ type: "bash", output: { text: "output".repeat(1000) } }]);
+      const messageId = await t.run(({ db }) => db.insert("messages", {
+        parentId, role: "assistant", content: "Done", timestamp: 5000, finishedAt: 5100, activityLog,
+      }));
+      const open = () => asUser.mutation(api.chatReads.markRead, { parentId, opened: true });
+      await open();
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect((await t.run(({ db }) => db.get(parentId)))?.activityHistoryChecked).toBe(true);
+      expect((await t.run(({ db }) => db.get(messageId)))?.foldedActivity).toBeDefined();
+      await open();
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect((await t.run(({ db }) => db.query("messageActivityLogs").collect()))).toHaveLength(1);
+      expect((await asUser.query(api.chatReads.isUnread, { parentId })).hasUnread).toBe(false);
+      expect(await asUser.query(api.messages.activityLogById, { messageId })).toBe(activityLog);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, TIMEOUT_MS);
 
-  test(
-    "restore refuses while any chat of the session has a turn open",
-    async () => {
-      const f = await fixture();
-      await f.t.run(async (ctx) =>
-        openSessionChatTurn(ctx, {
-          chatId: f.sideChatId,
-          sessionId: f.sessionId,
-          streamingEntityId: String(f.sideChatId),
-          model: "claude:sonnet",
-          repoId: f.repoId,
-        }),
-      );
-      const context = await f.t.query(internal.sessions.getRevertContext, {
-        sessionId: f.sessionId,
-        messageId: f.mainReplyId,
+  test("a project recap picks the most recent live tasks, breaking ties by task number", async () => {
+    const { t, userId, repoId, sessionId, mainChatId } = await fixture();
+    const { recapId, ids } = await t.run(async ({ db }) => {
+      const projectId = await db.insert("projects", { repoId, userId, title: "Project", rawInput: "" });
+      await db.patch(sessionId, { coordinatorOf: projectId, workStatus: undefined });
+      const ids = [];
+      for (let numId = 1; numId <= 23; numId++) {
+        const childId = await db.insert("sessions", {
+          repoId, userId, projectId, title: "Task", numId, status: "closed", workStatus: "done",
+          lastTurnFinishedAt: numId <= 3 ? 100 : 200,
+          deletedAt: numId === 23 ? 300 : undefined,
+        });
+        await db.insert("sessionChats", { sessionId: childId, userId, repoId });
+        ids.push(childId);
+      }
+      const recapId = await db.insert("chatRecaps", {
+        parentId: mainChatId, userId, kind: "full", since: 0, createdAt: 400,
       });
-      expect(context.status).toBe("turn_open");
-    },
-    TIMEOUT_MS,
-  );
+      return { recapId, ids };
+    });
+    const context = () => t.query(internal.chatRecaps.recapContext, { recapId });
+    expect((await context())?.allowedIds).toEqual([...ids.slice(3, 22), ids[0]]);
+    await t.run(({ db }) => db.patch(recapId, { kind: "away", since: 100 }));
+    expect((await context())?.allowedIds).toEqual(ids.slice(3, 22));
+  }, TIMEOUT_MS);
 
-  test(
-    "restore rejects a message from another session",
-    async () => {
-      const f = await fixture();
-      const otherSessionId = await f.t.run(async (ctx) =>
-        insertStandaloneSession(ctx.db, {
-          repoId: f.repoId,
-          userId: f.userId,
-          title: "Other",
-          status: "active",
-          numId: 2,
-        }),
-      );
-      await expect(
-        f.t.query(internal.sessions.getRevertContext, {
-          sessionId: otherSessionId,
-          messageId: f.mainReplyId,
-        }),
-      ).rejects.toThrow("Message not found");
-    },
-    TIMEOUT_MS,
-  );
+  test("folding an old reply preserves its transcript, expanded log and access checks", async () => {
+    const f = await fixture();
+    const parentId = f.mainChatId;
+    const activityLog = JSON.stringify([{ type: "bash", output: { text: "result".repeat(2000) } }]);
+    const messageId = await f.t.run(async ({ db }) => {
+      await db.insert("inboxScopes", { clerkId: CLERK_ID, userId: f.userId, repoIds: [f.repoId], emails: [] });
+      return db.insert("messages", {
+        parentId, role: "assistant", content: "Ran tests", timestamp: 5000, finishedAt: 6000, activityLog,
+      });
+    });
+    const list = () => f.asUser.query(api.messages.listByParent, { parentId });
+    const before = await list();
+    const fold = () => f.t.mutation(internal.migrations.foldRecentActivity, { parentId });
+    expect((await fold()).folded).toBe(1);
+    expect((await fold()).folded).toBe(0);
+    expect(await list()).toEqual(before);
+    expect(await f.asUser.query(api.messages.activityLogById, { messageId })).toBe(activityLog);
+    await f.t.run(async ({ db }) => {
+      const userId = await db.insert("users", { clerkId: "outsider" });
+      await db.insert("inboxScopes", { clerkId: "outsider", userId, repoIds: [], emails: [] });
+    });
+    const outsider = f.t.withIdentity({ subject: "outsider" });
+    await expect(outsider.query(api.messages.listByParent, { parentId })).rejects.toThrow("Not authorized");
+    await expect(outsider.query(api.messages.activityLogById, { messageId })).rejects.toThrow("Not authorized");
+  }, TIMEOUT_MS);
 
   test(
     "title regeneration reads the Main chat",
@@ -194,25 +195,6 @@ describe("session reads go through its chats", () => {
       );
       expect(alerts).toHaveLength(1);
       expect(alerts[0]?.errorDetail).toBe("pg_restore failed");
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "the scope check resolves a session chat's repo",
-    async () => {
-      const f = await fixture();
-      const context = await f.t.query(
-        internal._scopeCheck.queries.getTurnContext,
-        { messageId: f.mainReplyId },
-      );
-      expect(context).toEqual({
-        repoId: f.repoId,
-        beforeSha: "aaa",
-        afterSha: "bbb",
-        prompt: "Seed the invoices table",
-        reply: "Seeded 12 invoices.",
-      });
     },
     TIMEOUT_MS,
   );

@@ -9,7 +9,6 @@ import {
   projectSortFieldParser,
 } from "@/lib/search-params";
 
-type ProjectView = "kanban" | "timeline";
 type SortField = ProjectSortField;
 type SortDir = ProjectSortDir;
 type TimelineRange = "quarterly" | "monthly" | "daily";
@@ -34,8 +33,6 @@ const LOCAL_DEFAULTS: ProjectLocalFilters = {
 };
 
 const STORAGE_KEY = "project-filters-v2";
-
-export type { ProjectView,  ProjectFilters };
 
 export function useProjectFilters(): [
   ProjectFilters,

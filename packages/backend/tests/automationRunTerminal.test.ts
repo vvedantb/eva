@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import type { Doc } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
+import { insertAutomationRun } from "../convex/_automations/runStatus";
 import { modules } from "./_helpers/convexModules";
 
 const TIMEOUT_MS = 30_000;
@@ -62,6 +63,27 @@ async function runWithStatus(status: Doc<"automationRuns">["status"]) {
 }
 
 describe("automation run terminal states", () => {
+  test("the badge tracks only the newest run, including late completions and acknowledgements", async () => {
+    const f = await runWithStatus("running");
+    const count = () => f.owner.query(api.automations.countUnreadAll, {});
+    const first = await f.read();
+    if (!first) throw new Error("Missing run");
+    await f.t.mutation(internal.migrations.backfillAutomationBadges, {});
+    expect(await count()).toBe(0);
+    const runId = await f.t.run(({ db }) => insertAutomationRun(db, {
+      repoId: first.repoId, automationId: first.automationId, status: "queued",
+      startedAt: Date.now(), acknowledged: false,
+    }));
+    await f.t.mutation(internal.automations.updateRunStatus, { runId: first._id, status: "error" });
+    expect(await count()).toBe(0);
+    await f.t.mutation(internal._automationEvents.dispatch.expireEventRun, { runId });
+    expect(await count()).toBe(1);
+    await f.owner.mutation(api.automations.acknowledgeRun, { runId: first._id });
+    expect(await count()).toBe(1);
+    await f.owner.mutation(api.automations.acknowledgeRun, { runId });
+    expect(await count()).toBe(0);
+  }, TIMEOUT_MS);
+
   test(
     "a late success does not overwrite a cancel or send the email",
     async () => {
@@ -138,43 +160,6 @@ describe("automation run terminal states", () => {
       const run = await f.read();
       expect(run?.status).toBe("success");
       expect(run?.finishedAt).toBeUndefined();
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "a late event-run settle keeps the cancel but still advances the cursor",
-    async () => {
-      const f = await runWithStatus("cancelled");
-      await f.t.mutation(internal._automationEvents.dispatch.settleEventRun, {
-        runId: f.runId,
-        status: "success",
-        message: "Sent 2 review comments",
-        eventCursor: 42,
-      });
-      const run = await f.read();
-      expect(run?.status).toBe("cancelled");
-      expect(run?.resultSummary).toBeUndefined();
-      expect(run?.eventCursor).toBe(42);
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "a live event run settles with its status, message and cursor",
-    async () => {
-      const f = await runWithStatus("running");
-      await f.t.mutation(internal._automationEvents.dispatch.settleEventRun, {
-        runId: f.runId,
-        status: "error",
-        message: "PR is closed",
-        eventCursor: 7,
-      });
-      const run = await f.read();
-      expect(run?.status).toBe("error");
-      expect(run?.error).toBe("PR is closed");
-      expect(run?.eventCursor).toBe(7);
-      expect(run?.finishedAt).toBeTypeOf("number");
     },
     TIMEOUT_MS,
   );

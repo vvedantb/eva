@@ -1,134 +1,122 @@
-"use node";
+import type { Spec, UIElement } from "@json-render/core";
+import type { ChatUiBlock, RenderUiInput } from "./schema";
 
-import {
-  experimental_composeSpec,
-  experimental_createEvaluator,
-  type Spec,
-} from "@json-render/core";
-import { chatUiCatalog } from "./catalog";
-import { buildChatUiCandidates } from "./candidates";
-import { appendMissingBlocks } from "./completeness";
-import { AI_GATEWAY_KEY_MISSING, readAiGatewayKey } from "../_env/aiGateway";
-import { errorMessageOf } from "@vvedantb/server/ai";
-import {
-  MAX_PANEL_ELEMENTS,
-  renderUiInput,
-  type ComposeOutcome,
-  type RenderUiInputRaw,
-} from "./schema";
-
-const EVALUATION_TIMEOUT_MS = 15_000;
-const COMPOSITION_TIMEOUT_MS = 60_000;
-const EVALUATION_MODEL = "typesafe-ai/jev";
-
-const INSTRUCTIONS = {
-  root: "Use Panel as the root when the whole thing is one titled card. Use a vertical Stack when there are several sections. Use Grid as root only when every top-level item is a peer of the same kind, such as a row of metrics.",
-  next: "Place metrics side by side in a Grid, buttons side by side in a horizontal Stack, and give tables, code and images a full-width slot of their own. Include every content block exactly once. Prefer a shallow tree.",
-  parent:
-    "Never put a paragraph, table, code block or image inside a horizontal Stack. Buttons belong in the button row, not beside body copy.",
-};
-
-function countElements(spec: Spec): number {
-  return Object.keys(spec.elements).length;
+function blockElement(block: ChatUiBlock): UIElement {
+  switch (block.kind) {
+    case "heading":
+      return { type: "Heading", props: { text: block.text, level: "h3" } };
+    case "text":
+      return { type: "Text", props: { text: block.text, variant: block.emphasis } };
+    case "metric":
+      return {
+        type: "Metric",
+        props: {
+          label: block.label,
+          value: block.value,
+          delta: block.delta ?? null,
+          tone: block.tone,
+        },
+      };
+    case "badge":
+      return { type: "Badge", props: { text: block.text, tone: block.tone } };
+    case "callout":
+      return {
+        type: "Callout",
+        props: { title: block.title ?? null, text: block.text, tone: block.tone },
+      };
+    case "progress":
+      return {
+        type: "Progress",
+        props: { label: block.label ?? null, value: block.value },
+      };
+    case "checklist":
+      return { type: "Checklist", props: { items: block.items } };
+    case "table":
+      return {
+        type: "Table",
+        props: { columns: block.columns, rows: block.rows },
+      };
+    case "keyValue":
+      return { type: "KeyValue", props: { items: block.items } };
+    case "code":
+      return {
+        type: "Code",
+        props: { code: block.code, language: block.language ?? null },
+      };
+    case "image":
+      return {
+        type: "Image",
+        props: { url: block.url, alt: block.alt ?? null },
+      };
+    case "button":
+      return {
+        type: "Button",
+        props: { label: block.label, variant: block.variant },
+        on: block.reply
+          ? { press: { action: "reply", params: { message: block.reply } } }
+          : block.url
+            ? { press: { action: "open_url", params: { url: block.url } } }
+            : {},
+      };
+  }
 }
 
-export async function composeChatUiPanel(
-  input: RenderUiInputRaw,
-): Promise<ComposeOutcome> {
-  const apiKey = readAiGatewayKey();
-  if (!apiKey) {
+function rowElement(
+  kind: ChatUiBlock["kind"],
+  children: string[],
+): UIElement | null {
+  if (kind === "metric" && children.length > 1) {
+    const columns = children.length === 2 || children.length === 4 ? 2 : 3;
+    return { type: "Grid", props: { columns, gap: "md" }, children };
+  }
+  if (kind === "button" || kind === "badge") {
     return {
-      ok: false,
-      errorCode: "missing_config",
-      error: AI_GATEWAY_KEY_MISSING,
+      type: "Stack",
+      props: { direction: "horizontal", gap: "sm", align: "center" },
+      children,
     };
   }
+  return null;
+}
 
-  const parsed = renderUiInput.safeParse(input);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      errorCode: "invalid_request",
-      error: parsed.error.issues
-        .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
-        .join("; "),
-    };
-  }
-  const { prompt, title, blocks } = parsed.data;
+export function composeChatUiPanel({
+  title,
+  blocks,
+}: Pick<RenderUiInput, "title" | "blocks">): Spec {
+  const elements: Record<string, UIElement> = {};
+  const rootChildren: string[] = [];
 
-  const candidates = buildChatUiCandidates(blocks, title);
-  const maxElements = Math.min(blocks.length + 8, MAX_PANEL_ELEMENTS);
-
-  try {
-    let composed: Spec | null = null;
-    let stopReason: "finish" | "limit" | "unavailable" = "unavailable";
-    let elapsedMs = 0;
-    let inputTokens: number | null = null;
-
-    for await (const event of experimental_composeSpec({
-      catalog: chatUiCatalog,
-      candidates,
-      prompt,
-      evaluate: experimental_createEvaluator({
-        apiKey,
-        model: EVALUATION_MODEL,
-        timeoutMs: EVALUATION_TIMEOUT_MS,
-      }),
-      maxElements,
-      maxSteps: maxElements,
-      maxDepth: 4,
-      signal: AbortSignal.timeout(COMPOSITION_TIMEOUT_MS),
-      instructions: INSTRUCTIONS,
-      context: {
-        surface:
-          "An Eva chat panel rendered inline under an agent reply, about the width of a chat message. Buttons post a reply back to the agent when pressed.",
-      },
-    })) {
-      if (event.type !== "complete") continue;
-      composed = event.spec;
-      stopReason = event.stopReason;
-      elapsedMs = event.elapsedMs;
-      inputTokens = event.inputTokens;
+  let start = 0;
+  while (start < blocks.length) {
+    const { kind } = blocks[start];
+    let end = start;
+    const ids: string[] = [];
+    while (end < blocks.length && blocks[end].kind === kind) {
+      const id = `block_${end}`;
+      elements[id] = blockElement(blocks[end]);
+      ids.push(id);
+      end += 1;
     }
+    const row = rowElement(kind, ids);
+    if (row) {
+      elements[`row_${start}`] = row;
+      rootChildren.push(`row_${start}`);
+    } else {
+      rootChildren.push(...ids);
+    }
+    start = end;
+  }
 
-    if (composed === null) {
-      return {
-        ok: false,
-        errorCode: "provider_error",
-        error: `Composition produced no panel (${stopReason}).`,
+  elements.root = title
+    ? {
+        type: "Panel",
+        props: { title, description: null },
+        children: rootChildren,
+      }
+    : {
+        type: "Stack",
+        props: { direction: "vertical", gap: "md", align: "stretch" },
+        children: rootChildren,
       };
-    }
-
-    const { spec: complete, appended } = appendMissingBlocks(
-      composed,
-      candidates,
-    );
-    if (appended > 0) {
-      console.warn(
-        `[generativeUi] composition omitted ${appended} of ${blocks.length} blocks; appended to the root`,
-      );
-    }
-
-    const validated = chatUiCatalog.validate(complete);
-    if (!validated.success) {
-      return {
-        ok: false,
-        errorCode: "provider_error",
-        error: "Composition produced a spec the catalog rejected.",
-      };
-    }
-
-    return {
-      ok: true,
-      spec: JSON.stringify(complete),
-      elementCount: countElements(complete),
-      elapsedMs,
-      inputTokens,
-      stopReason,
-    };
-  } catch (error) {
-    const message = errorMessageOf(error);
-    console.error("[generativeUi] compose failed:", message);
-    return { ok: false, errorCode: "provider_error", error: message };
-  }
+  return { root: "root", elements };
 }

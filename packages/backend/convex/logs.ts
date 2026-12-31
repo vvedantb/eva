@@ -3,11 +3,11 @@ import { paginationOptsValidator, paginationResultValidator } from "convex/serve
 import { mergedStream, stream } from "convex-helpers/server/stream";
 import schema from "./schema";
 import { groupRuns, logTotals } from "@eva/shared/usageLogs";
-import { internalMutation, type DatabaseReader } from "./_generated/server";
+import type { DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { accessibleRepoIds, authQuery, hasRepoAccess } from "./functions";
-import { contextUsageValidator, readContextUsage } from "./_logs/contextUsage";
-import { insertLog } from "./_logs/resultEvents";
+import { accessibleRepoIds, authQuery, scopedListQuery } from "./functions";
+import { contextResult, contextUsageValidator, readContextUsage } from "./_logs/contextUsage";
+import { projectMeter } from "./_logs/projectMeter";
 import { logUsageFields } from "./_validators/tableFields";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 
@@ -90,24 +90,8 @@ const logDtoValidator = v.object({
   ...logUsageFields,
 });
 
-export const log = internalMutation({
-  args: {
-    entityType: v.string(),
-    entityId: v.string(),
-    entityTitle: v.string(),
-    rawResultEvent: v.optional(v.string()),
-    repoId: v.id("githubRepos"),
-    projectId: v.optional(v.id("projects")),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await insertLog(ctx.db, args);
-    return null;
-  },
-});
-
 /** The context meter of one chat, or of a project across every run tagged with it. */
-export const contextUsage = authQuery({
+export const contextUsage = scopedListQuery({
   args: {
     repoId: v.id("githubRepos"),
     scope: v.union(
@@ -117,7 +101,7 @@ export const contextUsage = authQuery({
   },
   returns: v.union(contextUsageValidator, v.null()),
   handler: async (ctx, { repoId, scope }) => {
-    if (!(await hasRepoAccess(ctx.db, repoId, ctx.userId))) return null;
+    if (!(await ctx.canAccessRepo(repoId))) return null;
     if (scope.kind === "chat") {
       return readContextUsage(
         ctx.db,
@@ -126,6 +110,8 @@ export const contextUsage = authQuery({
     }
     const project = await ctx.db.get(scope.projectId);
     if (!project || project.repoId !== repoId) return null;
+    const meter = await projectMeter(ctx.db, scope.projectId);
+    if (meter) return contextResult(meter);
     return readContextUsage(
       ctx.db,
       await readLogsByProject(ctx.db, scope.projectId),

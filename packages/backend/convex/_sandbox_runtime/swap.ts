@@ -1,3 +1,4 @@
+import { sandboxProviderOf } from "../_sandbox/sandboxRef";
 import type { SandboxHandle } from "../_sandbox/provider";
 import {
   lowDiskCleanupLines,
@@ -43,10 +44,13 @@ export function swapProvisioningDisabled(): boolean {
   return process.env.SANDBOX_SWAP_DISABLED === "1";
 }
 
-export function buildEnsureSwapScript(config: SwapConfig): string {
+export function buildEnsureSwapScript(
+  config: SwapConfig,
+  swapFile = SWAP_FILE_PATH,
+): string {
   return [
     "set -u",
-    `SWAP=${SWAP_FILE_PATH}`,
+    `SWAP=${swapFile}`,
     `WANT=${config.sizeMib}`,
     `RESERVE=${config.reserveMib}`,
     `MIN=${config.minMib}`,
@@ -123,10 +127,10 @@ export function buildEnsureSwapScript(config: SwapConfig): string {
   ].join("\n");
 }
 
-export function buildReleaseSwapScript(): string {
+export function buildReleaseSwapScript(swapFile = SWAP_FILE_PATH): string {
   return [
     "set -u",
-    `SWAP=${SWAP_FILE_PATH}`,
+    `SWAP=${swapFile}`,
     'if ! swapon --show=NAME --noheadings 2>/dev/null | grep -qx "$SWAP"; then',
     '  sudo -n rm -f "$SWAP" >/dev/null 2>&1 || true',
     `  echo "${MARKER_PREFIX}release-noop"`,
@@ -175,12 +179,12 @@ async function runSwapScript(
 }
 
 export async function ensureSwapFile(sandbox: SandboxHandle): Promise<string> {
-  if (swapProvisioningDisabled()) return "";
+  if (swapProvisioningDisabled() || sandboxProviderOf(sandbox.id) === "computer") return "";
   return await runSwapScript(
     sandbox,
     "ensureSwapFile",
     ENSURE_SCRIPT_PATH,
-    buildEnsureSwapScript(resolveSwapConfig()),
+    buildEnsureSwapScript(resolveSwapConfig(), sandbox.swapFilePath),
     180,
   );
 }
@@ -190,7 +194,7 @@ export async function releaseSwapFile(sandbox: SandboxHandle): Promise<string> {
     sandbox,
     "releaseSwapFile",
     RELEASE_SCRIPT_PATH,
-    buildReleaseSwapScript(),
+    buildReleaseSwapScript(sandbox.swapFilePath),
     120,
   );
 }

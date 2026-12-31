@@ -1,7 +1,14 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconCrown, IconPhoto, IconTrash, IconUser, IconUserMinus, IconUsers } from "@tabler/icons-react-native";
+import {
+  IconCrown,
+  IconPhoto,
+  IconTrash,
+  IconUser,
+  IconUserMinus,
+  IconUsers,
+} from "@vvedantb/native-ui/icons";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsEmptyState, SettingsSection } from "@vvedantb/native-ui/layout";
 import { Button, CenteredSpinner, ConfirmDialog, MenuSheet, SheetRow } from "@vvedantb/native-ui/primitives";
@@ -98,7 +105,7 @@ function TeamMedia({ team }: { team: Team }) {
   const upload = (kind: "logo" | "background") => {
     setUploading(kind);
     const url = () => (kind === "logo" ? generateLogoUploadUrl({ teamId: team._id }) : generateBackgroundUploadUrl({ teamId: team._id }));
-    pickAndUploadImage(url)
+    void pickAndUploadImage(url)
       .then(async (storageId) => {
         if (!storageId) return;
         await (kind === "logo" ? setLogo({ teamId: team._id, storageId }) : setBackground({ teamId: team._id, storageId }));

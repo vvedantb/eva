@@ -2,7 +2,7 @@ import type { api, Id } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { Badge, Button } from "@vvedantb/ui";
-import { IconFileText } from "@tabler/icons-react";
+import { IconFileText } from "@vvedantb/ui/icons";
 import { SystemSkillContentDialog } from "./SystemSkillContentDialog";
 
 type SystemSkill = FunctionReturnType<

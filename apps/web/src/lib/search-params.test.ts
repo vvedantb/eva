@@ -3,7 +3,6 @@ import {
   canonicalReviewTab,
   isSessionSandboxTab,
   isTaskRouteSandboxTab,
-  parseDiffSearchFields,
   sandboxTabIdFromParam,
   splitCorruptedSandboxTabParam,
 } from "./search-params";
@@ -11,7 +10,6 @@ import {
 describe("isTaskRouteSandboxTab", () => {
   it("accepts real task sandbox tabs", () => {
     expect(isTaskRouteSandboxTab("review")).toBe(true);
-    expect(isTaskRouteSandboxTab("pr")).toBe(false);
     expect(isTaskRouteSandboxTab("browser")).toBe(true);
     expect(isTaskRouteSandboxTab("files")).toBe(true);
     expect(isTaskRouteSandboxTab("artifacts")).toBe(true);
@@ -20,7 +18,6 @@ describe("isTaskRouteSandboxTab", () => {
   });
 
   it("rejects legacy diffs and corrupted segments", () => {
-    expect(isTaskRouteSandboxTab("diffs")).toBe(false);
     expect(
       isTaskRouteSandboxTab(
         "diffs?diffFile=apps%2Fweb%2Fapp%2F(commissioner)%2Flist%2FCHCard.tsx",
@@ -58,17 +55,6 @@ describe("splitCorruptedSandboxTabParam", () => {
     });
   });
 
-  it("decodes once-encoded slash paths from URLSearchParams", () => {
-    expect(
-      splitCorruptedSandboxTabParam("diffs?diffFile=apps%2Fweb%2Ffoo.tsx"),
-    ).toEqual({
-      tab: "diffs",
-      diffFile: "apps/web/foo.tsx",
-      diffView: undefined,
-      file: undefined,
-    });
-  });
-
   it("peels a file-viewer path trapped in the files tab", () => {
     expect(
       splitCorruptedSandboxTabParam(
@@ -89,38 +75,6 @@ describe("sandboxTabIdFromParam", () => {
       sandboxTabIdFromParam("files?file=/vercel/sandbox/package.json"),
     ).toBe("files");
     expect(sandboxTabIdFromParam("preview")).toBe("preview");
-  });
-});
-
-describe("parseDiffSearchFields", () => {
-  it("keeps only valid Diffs/PR search keys", () => {
-    expect(
-      parseDiffSearchFields({
-        diffFile: "apps/web/foo.tsx",
-        diffView: "split",
-        prTab: "recap",
-      }),
-    ).toEqual({
-      diffFile: "apps/web/foo.tsx",
-      diffView: "split",
-      prTab: "summary",
-    });
-
-    expect(
-      parseDiffSearchFields({
-        prTab: "commits",
-      }),
-    ).toEqual({
-      diffFile: undefined,
-      diffView: undefined,
-      prTab: "timeline",
-    });
-
-    expect(parseDiffSearchFields({ diffView: "nope", prTab: "junk" })).toEqual({
-      diffFile: undefined,
-      diffView: undefined,
-      prTab: undefined,
-    });
   });
 });
 

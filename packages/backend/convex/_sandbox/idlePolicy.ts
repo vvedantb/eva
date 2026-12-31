@@ -80,26 +80,30 @@ export function fallbackLastActivity(
   return creationTime;
 }
 
-export type IdlePauseSkipReason =
-  | "off"
-  | "not-active"
-  | "busy"
-  | "present"
-  | "within-grace";
-
 export type IdlePauseDecision =
   | { action: "pause"; idleMinutes: number }
-  | { action: "skip"; reason: IdlePauseSkipReason };
+  | { action: "skip"; reason: "off" | "not-active" | "busy" | "present" }
+  | { action: "skip"; reason: "within-grace"; deadline: number };
 
-export interface IdlePauseInput {
+export interface IdleDeadlineInput {
+  lastUserActivityAt: number;
+  lastAgentFinishedAt?: number;
+  thresholds: Pick<IdleThresholds, "afterAgentMs" | "afterInteractionMs">;
+}
+
+export function idleDeadline(input: IdleDeadlineInput): number {
+  return Math.max(
+    (input.lastAgentFinishedAt ?? 0) + input.thresholds.afterAgentMs,
+    input.lastUserActivityAt + input.thresholds.afterInteractionMs,
+  );
+}
+
+export interface IdlePauseInput extends IdleDeadlineInput {
   now: number;
   mode: SandboxIdlePauseMode;
   status: string | undefined;
   busy: boolean;
   present: boolean;
-  lastUserActivityAt: number;
-  lastAgentFinishedAt: number | undefined;
-  thresholds: Pick<IdleThresholds, "afterAgentMs" | "afterInteractionMs">;
 }
 
 export function decideIdlePause(input: IdlePauseInput): IdlePauseDecision {
@@ -110,12 +114,9 @@ export function decideIdlePause(input: IdlePauseInput): IdlePauseDecision {
   if (input.busy) return { action: "skip", reason: "busy" };
   if (input.present) return { action: "skip", reason: "present" };
 
-  const agentDeadline =
-    (input.lastAgentFinishedAt ?? 0) + input.thresholds.afterAgentMs;
-  const interactionDeadline =
-    input.lastUserActivityAt + input.thresholds.afterInteractionMs;
-  if (input.now < Math.max(agentDeadline, interactionDeadline)) {
-    return { action: "skip", reason: "within-grace" };
+  const deadline = idleDeadline(input);
+  if (input.now < deadline) {
+    return { action: "skip", reason: "within-grace", deadline };
   }
 
   const lastActivity = Math.max(

@@ -4,7 +4,11 @@ import { ActionCache } from "@convex-dev/action-cache";
 import { v } from "convex/values";
 import { action, internalAction } from "../_generated/server";
 import { components, internal } from "../_generated/api";
-import { getInstallationOctokit, getRepoOctokit } from "../githubAuth";
+import {
+  fallbackUnlessLimited,
+  getInstallationOctokit,
+  getRepoOctokit,
+} from "../githubAuth";
 import { invalidatePrHeaderCache } from "./pullRequests";
 import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
@@ -381,7 +385,7 @@ export const fetchPullRequestOverview = internalAction({
           pull_number: args.prNumber,
           per_page: 100,
         })
-        .catch(() => ({ data: [] })),
+        .catch(fallbackUnlessLimited({ data: [] })),
       octokit.rest.pulls
         .listCommits({
           owner: repo.owner,
@@ -389,7 +393,7 @@ export const fetchPullRequestOverview = internalAction({
           pull_number: args.prNumber,
           per_page: MAX_COMMITS,
         })
-        .catch(() => ({ data: [] })),
+        .catch(fallbackUnlessLimited({ data: [] })),
       prPromise
         .then((res) =>
           octokit.rest.checks.listForRef({
@@ -399,7 +403,9 @@ export const fetchPullRequestOverview = internalAction({
             per_page: MAX_CHECKS,
           }),
         )
-        .catch(() => ({ data: { check_runs: [], total_count: 0 } })),
+        .catch(
+          fallbackUnlessLimited({ data: { check_runs: [], total_count: 0 } }),
+        ),
       prPromise
         .then((res) =>
           octokit.rest.repos.getCombinedStatusForRef({
@@ -408,7 +414,7 @@ export const fetchPullRequestOverview = internalAction({
             ref: res.data.head.sha,
           }),
         )
-        .catch(() => ({ data: { statuses: [] } })),
+        .catch(fallbackUnlessLimited({ data: { statuses: [] } })),
       Promise.all([prPromise, deploymentSnapshot])
         .then(async ([res, snapshot]): Promise<PullRequestPreview[]> => {
           if (snapshot?.oid === res.data.head.sha) return snapshot.previews;
@@ -417,7 +423,7 @@ export const fetchPullRequestOverview = internalAction({
             repo: repo.name,
             sha: res.data.head.sha,
             per_page: MAX_PREVIEWS,
-          }).catch(() => ({ data: [] }));
+          }).catch(fallbackUnlessLimited({ data: [] }));
           return (
             await Promise.all(
               deploymentRes.data.slice(0, MAX_PREVIEWS).map(async (deployment) => {
@@ -426,7 +432,7 @@ export const fetchPullRequestOverview = internalAction({
                   owner: repo.owner,
                   repo: repo.name,
                   deploymentId: deployment.id,
-                }).catch(() => null);
+                }).catch(fallbackUnlessLimited(null));
                 return {
                   environment: deployment.environment,
                   url: latest?.environment_url ?? null,
@@ -720,11 +726,15 @@ export const getPullRequestCommits = action({
  * A stacked PR goes through GitHub's asynchronous stack merge, which lands it
  * with every open entry below it. The stack is re-read here rather than taken
  * from the client, so a stale overview cannot decide what gets merged.
+ *
+ * `headSha` is the commit the person saw. A push that landed since then makes
+ * the merge fail instead of merging code nobody looked at.
  */
 export const mergePullRequest = action({
   args: {
     repoId: v.id("githubRepos"),
     prNumber: v.number(),
+    headSha: v.string(),
     method: v.union(
       v.literal("merge"),
       v.literal("squash"),
@@ -752,6 +762,12 @@ export const mergePullRequest = action({
 
     const stack = await fetchPullRequestStack(octokit, target);
     if (stack !== null) {
+      const { data: pull } = await octokit.rest.pulls.get(target);
+      if (pull.head.sha !== args.headSha) {
+        throw new Error(
+          "Head branch was modified. Review and try the merge again.",
+        );
+      }
       const outcome = await mergeStackAsync(octokit, target, args.method);
       if (outcome !== null) {
         await Promise.all(
@@ -782,7 +798,12 @@ export const mergePullRequest = action({
 
     const { data } = await octokit.rest.pulls.merge({
       ...target,
+      sha: args.headSha,
       merge_method: args.method,
+    });
+    await invalidatePrOverviewCache(ctx, {
+      repoId: args.repoId,
+      prNumber: args.prNumber,
     });
 
     return {

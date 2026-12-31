@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { PREVIEW_ORIGIN_PATTERN } from "@eva/shared/previewOrigin";
 import {
   extractFunctionSource,
   previewProxySource,
@@ -39,7 +40,7 @@ const resolveRouteWithReferer: (
 
 const locationFactory = new Function(
   [
-    'const VERCEL_HOST_SUFFIX = ".vercel.run";',
+    `const PREVIEW_ORIGIN_RE = new RegExp(${JSON.stringify(PREVIEW_ORIGIN_PATTERN.source)});`,
     extractFunctionSource("function rewriteLocationHeader(value, route) {"),
     "return rewriteLocationHeader;",
   ].join("\n\n"),
@@ -95,10 +96,6 @@ describe("preview proxy /__tab/<port> routing", () => {
   test("the bare prefix maps to the upstream root", () => {
     expect(resolveRouteWithReferer("/__tab/54323", {}).path).toBe("/");
     expect(resolveRouteWithReferer("/__tab/54323/", {}).path).toBe("/");
-  });
-
-  test("tab routes never inject the nav-sync script", () => {
-    expect(resolveRouteWithReferer("/__tab/54323/", {}).injects).toBe(false);
   });
 
   test("the proxy's own port falls through instead of looping back", () => {

@@ -6,7 +6,7 @@ import {
 import {
   RUNTIME_ENV,
   RUNTIME_ENV_LOADER,
-} from "../convex/_sandbox/vercelEnvFile";
+} from "../convex/_sandbox/evaEnvFile";
 import { HELPER_CONFIG_PATH } from "../convex/_sandbox_runtime/gitCredentials";
 import {
   PREVIEW_GRANT_TTL_SECONDS,

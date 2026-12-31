@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { EmptyState } from "@vvedantb/ui";
-import { IconLayoutKanban } from "@tabler/icons-react";
+import { IconLayoutKanban } from "@vvedantb/ui/icons";
 
 export const Route = createFileRoute("/_global/projects")({
   staticData: { title: "Projects" },

@@ -9,24 +9,25 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   SearchInput,
+  Spinner,
   usePromptInputAttachments,
 } from "@vvedantb/ui";
-import {
-  IconFile,
-  IconSparkles,
-  IconDatabase,
-} from "@tabler/icons-react";
+import { IconFile, IconSparkles, IconDatabase } from "@vvedantb/ui/icons";
 import type { MentionTextareaHandle } from "@/lib/components/chat/MentionTextarea";
 import {
   MentionRow,
-  type MentionItem,
+  mergeMentionItems,
   type SlashItem,
 } from "@/lib/components/mentions";
+import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
+import type { Id } from "@eva/backend";
 import {
   COMPOSER_PLUS_MENU_COPY,
   MENTION_TRIGGERS,
+  dataMentionItems,
   mentionItemChipKind,
 } from "@eva/shared";
+import { useMentionData } from "@eva/shared/pointInTimeQuery";
 
 function matchesQuery(
   query: string,
@@ -79,7 +80,7 @@ function openFilePicker(onFiles: (files: File[]) => void) {
 }
 
 interface ComposerInserts {
-  dataItems: MentionItem[];
+  repoId: Id<"githubRepos"> | undefined;
   skillItems: SlashItem[];
   mentionRef: RefObject<MentionTextareaHandle | null>;
 }
@@ -88,18 +89,21 @@ interface ComposerPlusMenuProps {
   inserts?: ComposerInserts;
   onAttachFiles?: (files: File[]) => void;
   compact?: boolean;
+  disabled?: boolean;
 }
 
 export function ComposerPlusMenu({
   inserts,
   onAttachFiles,
   compact = false,
+  disabled = false,
 }: ComposerPlusMenuProps) {
   const attachments = usePromptInputAttachments();
   return (
     <PromptInputActionMenu>
       <PromptInputActionMenuTrigger
         aria-label={COMPOSER_PLUS_MENU_COPY.trigger}
+        disabled={disabled}
         className={
           compact
             ? "size-8 shrink-0 rounded-full bg-surface-secondary text-foreground hover:bg-surface-secondary/80 hover:text-foreground"
@@ -124,7 +128,11 @@ export function ComposerPlusMenu({
   );
 }
 
-function InsertSubmenus({ dataItems, skillItems, mentionRef }: ComposerInserts) {
+function InsertSubmenus({ repoId, skillItems, mentionRef }: ComposerInserts) {
+  const people = usePeopleMentionItems(repoId);
+  const data = useMentionData(repoId ? { repoId } : "skip");
+  const loading = repoId !== undefined && data === undefined;
+  const { items: dataItems } = mergeMentionItems(people, dataMentionItems(data ?? []));
   const [skillsQuery, setSkillsQuery] = useState("");
   const [dataQuery, setDataQuery] = useState("");
 
@@ -200,7 +208,7 @@ function InsertSubmenus({ dataItems, skillItems, mentionRef }: ComposerInserts) 
           Data
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent className="flex max-h-72 min-w-56 max-w-72 flex-col overflow-hidden p-0">
-          {dataItems.length === 0 ? (
+          {dataItems.length === 0 && !loading ? (
             <DropdownMenuItem disabled className="m-1.5">
               No data to mention
             </DropdownMenuItem>
@@ -212,7 +220,7 @@ function InsertSubmenus({ dataItems, skillItems, mentionRef }: ComposerInserts) 
                 placeholder="Search data…"
               />
               <div className="max-h-56 overflow-y-auto p-1.5">
-                {filteredData.length === 0 ? (
+                {filteredData.length === 0 && !loading ? (
                   <DropdownMenuItem disabled>
                     No matching data
                   </DropdownMenuItem>
@@ -240,6 +248,11 @@ function InsertSubmenus({ dataItems, skillItems, mentionRef }: ComposerInserts) 
                     </DropdownMenuItem>
                   ))
                 )}
+                {loading ? (
+                  <DropdownMenuItem disabled>
+                    <Spinner variant="circle" size="sm" className="size-3.5" />
+                  </DropdownMenuItem>
+                ) : null}
               </div>
             </>
           )}

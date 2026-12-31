@@ -5,7 +5,7 @@ import type {
   ProjectTaskRowLine,
   ProjectTaskView,
 } from "@eva/shared/projectView";
-import { IconLock } from "@tabler/icons-react";
+import { IconLock } from "@vvedantb/ui/icons";
 import {
   cn,
   ContextMenu,

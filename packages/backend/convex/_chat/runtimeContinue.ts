@@ -1,3 +1,4 @@
+import { storedPromptKind } from "./turnPrompt";
 import {
   isTurnMaxRuntimeError,
   TURN_CONTINUE_DISPLAY,
@@ -7,7 +8,7 @@ import {
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import type { ComposerTraitFields } from "../_shared/composerTraits";
-import { newestChatRows } from "../_messages/taskEvents";
+import { scanNewestChatRows } from "../_messages/taskEvents";
 
 export type StickyComposerTraits = ComposerTraitFields<
   NonNullable<Doc<"queuedMessages">["reasoningLevel"]>
@@ -44,32 +45,49 @@ async function isUsageLimitResumeQueued(
   return false;
 }
 
+/** Drops the automatic resume when the person retries the turn themselves. */
+export async function dropUsageLimitResume(
+  ctx: MutationCtx,
+  parentId: QueueParentId,
+): Promise<void> {
+  for await (const row of ctx.db
+    .query("queuedMessages")
+    .withIndex("by_parent_and_order", (q) => q.eq("parentId", parentId))) {
+    if (row.content === USAGE_LIMIT_RESUME_PROMPT) {
+      await ctx.db.delete(row._id);
+    }
+  }
+}
+
 export async function queueAutomaticContinue(
   ctx: MutationCtx,
   parentId: QueueParentId,
   sticky: StickyComposerTraits,
 ): Promise<void> {
-  const recent = await newestChatRows(ctx.db, parentId, 20);
-  const replyIndex = recent.findIndex(
-    (message) => message.role === "assistant" && message.isSystemAlert !== true,
-  );
-  const reply = recent[replyIndex];
-  if (reply === undefined) return;
-  const prompt = recent
-    .slice(replyIndex + 1)
-    .find((message) => message.role === "user");
-  if (prompt?.userId === undefined) return;
+  let reply: Doc<"messages"> | undefined;
+  let prompt: Doc<"messages"> | undefined;
+  for await (const row of scanNewestChatRows(ctx.db, parentId, 20)) {
+    if (reply !== undefined) {
+      if (row.role !== "user") continue;
+      prompt = row;
+      break;
+    }
+    if (row.role !== "assistant" || row.isSystemAlert === true) continue;
+    const cutOff = row.errorType === "rate_limit" || isTurnMaxRuntimeError(row.content);
+    if (!cutOff || row.continueQueued === true) return;
+    reply = row;
+  }
+  if (reply === undefined || prompt?.userId === undefined) return;
 
+  const turn = await lastClosedTurn(ctx, parentId);
   let resume: AutomaticContinue;
   if (reply.errorType === "rate_limit") {
-    const [queued, turn] = await Promise.all([
-      isUsageLimitResumeQueued(ctx, parentId),
-      lastClosedTurn(ctx, parentId),
-    ]);
-    if (queued) return;
+    if (await isUsageLimitResumeQueued(ctx, parentId)) return;
     resume = { kind: "usage_limit", taskRun: turn?.taskRun };
   } else if (isTurnMaxRuntimeError(reply.content)) {
-    if (prompt.content === TURN_CONTINUE_DISPLAY) return;
+    const continued =
+      prompt.content === TURN_CONTINUE_DISPLAY || storedPromptKind(turn) === "continue";
+    if (continued) return;
     resume = { kind: "runtime" };
   } else {
     return;
@@ -85,8 +103,10 @@ export async function queueAutomaticContinue(
   }
 
   const now = Date.now();
+  await ctx.db.patch(reply._id, { continueQueued: true });
   await ctx.db.insert("queuedMessages", {
     parentId,
+    taskSessionId: resume.kind === "usage_limit" && resume.taskRun ? turn?.sessionId : undefined,
     ...(resume.kind === "runtime"
       ? { content: TURN_CONTINUE_PROMPT, displayContent: TURN_CONTINUE_DISPLAY }
       : { content: USAGE_LIMIT_RESUME_PROMPT, taskRun: resume.taskRun }),

@@ -13,8 +13,5 @@ const cursorSdkBundle = readFileSync(
 );
 
 test("the Cursor SDK still reads the model catalog Eva hands it", () => {
-  expect(CURSOR_SDK_LOCAL_MODEL_CATALOG_ENV).toBe(
-    "CURSOR_SDK_LOCAL_MODEL_CATALOG_JSON",
-  );
   expect(cursorSdkBundle).toContain(CURSOR_SDK_LOCAL_MODEL_CATALOG_ENV);
 });

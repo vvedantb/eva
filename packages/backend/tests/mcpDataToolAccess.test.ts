@@ -22,11 +22,8 @@ const replySchema = z.object({
   }),
 });
 
-type EnvVar = { key: string; value: string };
-
 async function ownerWithPrivateOtherRepo() {
   const credentialReads: string[] = [];
-  const envVars = new Map<string, EnvVar[]>();
   const t = convexTest(schema, {
     ...modules,
     "../convex/mcp/routes.ts": async () => ({
@@ -34,7 +31,7 @@ async function ownerWithPrivateOtherRepo() {
         args: { repoId: v.string() },
         handler: async (_ctx, { repoId }) => {
           credentialReads.push(repoId);
-          return envVars.get(repoId) ?? [];
+          return [];
         },
       }),
     }),
@@ -84,7 +81,7 @@ async function ownerWithPrivateOtherRepo() {
       userId: owner,
       lastModel: MODEL,
     });
-    return { owner, teammate, stranger, home, other, foreign, sessionId, chatId };
+    return { owner, teammate, stranger, home, other, foreign, sessionId, chatId, teamId };
   });
 
   const openTurn = (askedBy: Id<"users">) =>
@@ -135,8 +132,27 @@ async function ownerWithPrivateOtherRepo() {
     };
   };
 
-  return { t, ...ids, envVars, openTurn, call: callWithOwnerToken };
+  return { t, ...ids, openTurn, call: callWithOwnerToken };
 }
+
+test("repository discovery checks team and local keys only within the requested scope", async () => {
+  const { t, teamId, home, other, owner, teammate } = await ownerWithPrivateOtherRepo();
+  const envKey = "EXAMPLE";
+  const vars = [{ key: envKey, value: "local" }];
+  await t.run(async ({ db }) => {
+    await db.insert("teamEnvVars", { teamId, vars, updatedAt: 0 });
+    await db.insert("repoEnvVars", { repoId: other, vars, updatedAt: 0 });
+    await db.patch(other, { hidden: true });
+  });
+  const list = async (userId: Id<"users">, includeHidden: boolean) =>
+    (await t.query(internal.mcp.queries.listUserRepos, { userId, envKey, includeHidden }))
+      .map(repo => [repo.id, repo.hasEnvVar]);
+  expect(await list(owner, false)).toEqual([[home, true]]);
+  expect(await list(teammate, true)).toEqual([[home, true]]);
+  expect(await list(owner, true)).toEqual([[home, true], [other, true]]);
+  const missing = await t.query(internal.mcp.queries.listUserRepos, { userId: teammate, envKey: "MISSING" });
+  expect(missing[0]?.hasEnvVar).toBe(false);
+});
 
 const DATA_TOOLS: Array<[string, object]> = [
   ["postgres_query", { sql: "SELECT 1" }],
@@ -350,14 +366,13 @@ test(
   async () => {
     const f = await ownerWithPrivateOtherRepo();
     const calls = stubSupabase();
-    f.envVars.set(f.other, [
-      { key: "SUPABASE_ACCESS_TOKEN", value: "other-token" },
-      { key: "SUPABASE_PROJECT_ID", value: "otherproject" },
-    ]);
     await f.t.run(({ db }) =>
       db.insert("repoEnvVars", {
         repoId: f.other,
-        vars: [{ key: "SUPABASE_ACCESS_TOKEN", value: "encrypted" }],
+        vars: [
+          { key: "SUPABASE_ACCESS_TOKEN", value: "other-token" },
+          { key: "SUPABASE_PROJECT_ID", value: "otherproject" },
+        ],
         updatedAt: Date.now(),
       }),
     );

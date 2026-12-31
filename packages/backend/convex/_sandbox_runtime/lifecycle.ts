@@ -1,5 +1,11 @@
 "use node";
 
+import {
+  ComputerOfflineError,
+  ComputerUnreachableError,
+  SandboxProviderError,
+} from "../_sandbox/provider";
+import { sandboxProviderOf } from "../_sandbox/sandboxRef";
 import { v } from "convex/values";
 import type { GenericActionCtx } from "convex/server";
 import { redactSecrets } from "@eva/shared/redactSecrets";
@@ -10,7 +16,6 @@ import {
   execHandle,
   getRunningSandboxHandle,
   getSandboxHandle,
-  KILL_PRIOR_AGENT_PROCESSES_CMD,
   withTimeout,
 } from "./helpers";
 import { releaseSwapFile } from "./swap";
@@ -22,6 +27,7 @@ import { errorMessage } from "@vvedantb/server";
 
 const STOP_SANDBOX_BUDGET_MS = 480_000;
 
+const COMPUTER_DELETE_RETRY_MS = 60 * 60_000;
 const REFRESH_BUDGET_MS = 30_000;
 const SWAP_RELEASE_BUDGET_MS = 150_000;
 const AGENT_PROCESS_LIVENESS_COMMAND =
@@ -132,26 +138,6 @@ async function probeSandbox(
   }
 }
 
-export const killSandboxProcess = internalAction({
-  args: {
-    sandboxId: v.string(),
-    repoId: v.id("githubRepos"),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    try {
-      const sandbox = await getRunningSandboxHandle(
-        ctx,
-        args.repoId,
-        args.sandboxId,
-      );
-      if (sandbox) await execHandle(sandbox, KILL_PRIOR_AGENT_PROCESSES_CMD, 10);
-    } catch {
-    }
-    return null;
-  },
-});
-
 export const stopSandbox = internalAction({
   args: {
     sandboxId: v.string(),
@@ -228,6 +214,7 @@ export const stopSandbox = internalAction({
       const message = errorMessage(error);
       const benign =
         isSandboxGoneError(error) ||
+        error instanceof ComputerUnreachableError ||
         (/already.?stopped|not found|does not exist|no active session|destroyed|gone/i.test(
           message,
         ) &&
@@ -293,6 +280,10 @@ export const captureStalledTurnDiagnostics = internalAction({
   },
 });
 
+/**
+ * Deletes a sandbox. On a person's computer it tries again each hour, until the files are
+ * gone or the computer is removed from Eva: nothing else would delete them there.
+ */
 export const deleteSandbox = internalAction({
   args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
   returns: v.null(),
@@ -300,7 +291,17 @@ export const deleteSandbox = internalAction({
     try {
       const sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
       await sandbox.delete();
-    } catch {
+    } catch (error) {
+      const computerRemoved =
+        error instanceof ComputerUnreachableError && !(error instanceof ComputerOfflineError);
+      if (
+        error instanceof SandboxProviderError &&
+        sandboxProviderOf(args.sandboxId) === "computer" &&
+        !computerRemoved &&
+        !isSandboxGoneError(error)
+      ) {
+        await ctx.scheduler.runAfter(COMPUTER_DELETE_RETRY_MS, internal.sandbox.deleteSandbox, args);
+      }
     }
     await ctx.runMutation(internal.sandboxGitCredentials.deleteBySandboxId, {
       sandboxId: args.sandboxId,

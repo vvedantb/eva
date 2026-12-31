@@ -9,7 +9,7 @@ export const PERSONALISATION_PRESETS = {
     label: "Developer",
     description: "Technical, code-focused communication",
     prompt:
-      "When explaining your work, be technically precise: name the files, functions and modules you changed, and say why when the reason is not obvious. This only affects how you communicate — make the same code edits you normally would.",
+      "The user writes code. When you report a code change, name the main files or functions you changed, and say why when the reason is not obvious. When they ask how something works, what you think, what is left or for a plan, answer in plain words about behaviour, as in the reply style. This only affects how you communicate — make the same code edits you normally would.",
   },
   designer: {
     label: "Designer",

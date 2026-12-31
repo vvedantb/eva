@@ -38,6 +38,12 @@ export const CONVEX_FUNCTIONS_READY_ATTEMPTS = 60;
 export const CONVEX_AUTH_ENV_MISSING_LOG_LINE =
   "is used in auth config file but its value was not set";
 
+/** `convex dev` prints this when stored documents do not match the schema, then waits for a code or data change. */
+export const CONVEX_SCHEMA_INVALID_LOG_LINE = "Schema validation failed";
+
+/** `convex dev` prints this at the start of every push, retries included. */
+export const CONVEX_PUSH_STARTED_LOG_LINE = "Preparing Convex functions";
+
 function findLocalDeploymentConfig(repoDir: string): string {
   return `find ${repoDir} -name node_modules -prune -o -path "*/.convex/local/*/config.json" -print`;
 }
@@ -61,16 +67,22 @@ function readLocalDeploymentField(field: string): string {
  * The app directory is discovered from the local deployment config the daemon
  * wrote, which keeps this repo-agnostic. Tracing is off around the admin key so
  * it stays out of the stored build log; it is a loopback-only key, but free to
- * withhold. `repoDir` is the seed script's cwd.
+ * withhold. `repoDir` is the seed script's cwd. A push that is not `required`
+ * leaves a warning in the log, and the build goes on.
  */
-export function buildConvexPostSeedPushLines(repoDir: string): string[] {
+export function buildConvexPostSeedPushLines(
+  repoDir: string,
+  { required }: { required: boolean },
+): string[] {
+  const giveUp = required
+    ? 'echo "SEEDRUN-FAILED:convex-push"; exit 1'
+    : 'echo "SEEDRUN-WARN:convex-push"';
   return [
     'echo "SEEDRUN-STAGE:convex-push"',
     `eva_cfg=$(${findLocalDeploymentConfig(repoDir)} 2>/dev/null | head -1)`,
     'if [ -z "$eva_cfg" ]; then',
     `  echo "convex-push: no local deployment config under ${repoDir}"`,
-    '  echo "SEEDRUN-FAILED:convex-push"',
-    "  exit 1",
+    `  ${giveUp}`,
     "else",
     `  eva_app=$(cd "$(dirname "$eva_cfg")/../../.." && pwd)`,
     `  eva_port=$(${readLocalDeploymentField('["ports"]["cloud"]')})`,
@@ -85,7 +97,7 @@ export function buildConvexPostSeedPushLines(repoDir: string): string[] {
     "  done",
     "  unset eva_key",
     "  set -x",
-    '  [ "$eva_pushed" = 1 ] || { echo "SEEDRUN-FAILED:convex-push"; exit 1; }',
+    `  [ "$eva_pushed" = 1 ] || { ${giveUp}; }`,
     "fi",
   ];
 }

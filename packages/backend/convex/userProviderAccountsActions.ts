@@ -44,7 +44,7 @@ export const upsert = authAction({
           ? fullName
           : "Personal";
     void args.label;
-    const encrypted = encryptCredentialEntries(args.credentials);
+    const encrypted = await encryptCredentialEntries(args.credentials);
     if (args.accountId) {
       await ctx.runMutation(internal.userProviderAccounts.updateInternal, {
         accountId: args.accountId,
@@ -79,6 +79,6 @@ export const revealValue = authAction({
     if (!account || account.userId !== userId) {
       throw new Error("Account not found");
     }
-    return decryptStoredEntry(account.credentials, args.key);
+    return await decryptStoredEntry(account.credentials, args.key);
   },
 });

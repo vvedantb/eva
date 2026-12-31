@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useWhileMounted } from "@eva/shared/whileMounted";
 import { useAction } from "convex/react";
 import { api, PROVIDER_LABELS, type AIProvider, type Id } from "@eva/backend";
 import {
@@ -69,6 +70,7 @@ function AddAccountForm({
   );
   const [values, setValues] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const closeAfterSave = useWhileMounted(() => onOpenChange(false));
   const [prefilling, setPrefilling] = useState(editing !== null);
 
   useEffect(() => {
@@ -120,7 +122,7 @@ function AddAccountForm({
         errorMessage,
         "account-upsert",
       );
-      onOpenChange(false);
+      closeAfterSave();
     } catch {
       setSaving(false);
       return;

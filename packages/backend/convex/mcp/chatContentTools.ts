@@ -119,7 +119,7 @@ The reply is the chat's identity with the title it now has.`,
           .boolean()
           .optional()
           .describe(
-            "Sessions only: let Eva write a new title from the conversation instead of passing one. Fails if a regeneration is already running or the session has no messages yet.",
+            "Sessions only: let Eva write a new title from the conversation instead of passing one. Fails if the session has no messages yet.",
           ),
       },
       handler: async ({ title, regenerate, ...ref }) => {
@@ -134,27 +134,24 @@ The reply is the chat's identity with the title it now has.`,
         if ("content" in resolved) return resolved;
         const { target } = resolved;
 
-        if (title === undefined) {
+        let newTitle = title;
+        if (newTitle === undefined) {
           if (target.kind !== "session") {
             return toolErrorResult(
               'regenerate only works on sessions. Pass "title" to rename a project.',
             );
           }
-          const generated = await mcpCallAsUser(
+          const suggested = await mcpCallAsUser(
             ctx,
             clerkUserId,
             {
               type: "action",
-              path: "textGen:regenerateSessionTitle",
+              path: "textGen:suggestSessionTitle",
               args: { sessionId: target.targetId },
             },
             z.object({ title: z.string() }),
           );
-          return toolJsonResult({
-            ...entitySummary(target),
-            title: generated.title,
-            status: "renamed",
-          });
+          newTitle = suggested.title;
         }
 
         await mcpCallAsUser(
@@ -163,13 +160,13 @@ The reply is the chat's identity with the title it now has.`,
           {
             type: "mutation",
             path: RENAME_PATH[target.kind],
-            args: { id: target.targetId, title },
+            args: { id: target.targetId, title: newTitle },
           },
           nullReply,
         );
         return toolJsonResult({
           ...entitySummary(target),
-          title,
+          title: newTitle,
           status: "renamed",
         });
       },

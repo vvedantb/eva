@@ -3,9 +3,9 @@
 import { v, type Infer } from "convex/values";
 import { internalAction } from "../_generated/server";
 import { createClerkClient } from "@clerk/backend";
-import { jwtVerify } from "jose";
 import { z } from "zod";
 import { agentTranscriptTail } from "@eva/shared";
+import { recentActivity } from "@eva/shared/liveActivity";
 import { internal } from "../_generated/api";
 import {
   errorMessage,
@@ -19,12 +19,11 @@ import {
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { ASK_TEAMMATE_TOOL_NAMES, buildVisibleTools } from "./tools";
+import { withoutHiddenChats } from "./privateChats";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import {
   SUPABASE_PREFIX,
-  supabaseProjects,
   supabaseTools,
-  type SupabaseProject,
 } from "./supabase";
 import { mountFlat, type EvaTool } from "./registry";
 import { codeModeTools } from "../_mcp/codeModeTools";
@@ -53,49 +52,9 @@ import {
 } from "../_env/publicConvexUrls";
 import { getEvaBaseUrl } from "../_env/webAppUrl";
 import { signSandboxUserJwt } from "../sandboxJwt";
+import { sandboxPrincipal, verifyInternalToken } from "./authenticate";
 import { evaMcpInstructions, evaMcpServerInfo } from "./serverInfo";
 import { sleep } from "../_shared/async";
-
-const internalTokenClaims = z.object({
-  sub: z.string(),
-  iss: z.literal("eva"),
-  aud: z.literal("mcp-internal"),
-  session: z.object({ sandboxId: z.string(), attempt: z.number() }).optional(),
-  repoId: z.string(),
-  entityId: z.string().optional(),
-  entityKind: z.literal("session").optional(),
-  chatId: z.string().optional(),
-});
-
-async function verifyInternalToken(token: string) {
-  const internalSecret = process.env.MCP_INTERNAL_SECRET;
-  if (!internalSecret) return null;
-  try {
-    const secret = new TextEncoder().encode(internalSecret);
-    const { payload } = await jwtVerify(token, secret);
-    const claims = internalTokenClaims.safeParse(payload);
-    if (!claims.success) {
-      console.error("[MCP][verifyAccessToken] internal token payload invalid");
-      return null;
-    }
-    return {
-      clerkUserId: claims.data.sub,
-      scopedRepoId: claims.data.repoId,
-      session: claims.data.session,
-      ...(claims.data.entityId !== undefined
-        ? { entityId: claims.data.entityId }
-        : {}),
-      ...(claims.data.entityKind !== undefined
-        ? { entityKind: claims.data.entityKind }
-        : {}),
-      ...(claims.data.chatId !== undefined
-        ? { chatId: claims.data.chatId }
-        : {}),
-    };
-  } catch {
-    return null;
-  }
-}
 
 export const verifyAccessToken = internalAction({
   args: { token: v.string() },
@@ -111,20 +70,7 @@ export const verifyAccessToken = internalAction({
   ),
   handler: async (ctx, { token }) => {
     const sandbox = await verifyInternalToken(token);
-    if (sandbox) {
-      const { session, ...identity } = sandbox;
-      if (session) {
-        if (!identity.entityId || identity.entityKind !== "session") return null;
-        const allowed = await ctx.runQuery(internal.sandboxGitCredentials.activeSessionAccess, {
-          ...session,
-          sessionId: identity.entityId,
-          repoId: identity.scopedRepoId,
-          clerkId: identity.clerkUserId,
-        });
-        if (!allowed) return null;
-      }
-      return identity;
-    }
+    if (sandbox) return sandboxPrincipal(ctx, sandbox);
 
     const verified = await verifyClerkAccessToken(
       () => getClerkClient(createClerkClient),
@@ -149,6 +95,7 @@ const convexSuccessResponse = z.object({
 const convexErrorResponse = z.object({
   status: z.literal("error"),
   errorMessage: z.string(),
+  errorData: jsonValue.optional(),
 });
 
 const convexResponse = z.union([convexSuccessResponse, convexErrorResponse]);
@@ -163,7 +110,11 @@ function authHeaders(deployKey: string): Record<string, string> {
 function parseConvexResponse(json: JsonValue) {
   const result = convexResponse.parse(json);
   if (result.status === "error") {
-    throw new Error(result.errorMessage);
+    throw new Error(
+      typeof result.errorData === "string"
+        ? result.errorData
+        : result.errorMessage,
+    );
   }
   return result;
 }
@@ -700,7 +651,11 @@ async function registerWatchIfAve(
   aveThreadId: string | undefined,
 ): Promise<void> {
   if (aveThreadId === undefined) return;
-  await setWatchedByAve(clerkUserId, kind, id, aveThreadId);
+  try {
+    await setWatchedByAve(clerkUserId, kind, id, aveThreadId);
+  } catch (error) {
+    console.error(`[mcp] ${kind} ${id} is started, but its watch failed:`, error);
+  }
 }
 
 const orchestratorAgentStateValidator = v.object({
@@ -716,7 +671,19 @@ const orchestratorAgentStateValidator = v.object({
   projectId: v.optional(v.string()),
   deploymentUrl: v.optional(v.string()),
   deploymentStatus: v.optional(v.string()),
-  currentActivity: v.optional(v.string()),
+  currentActivity: v.optional(
+    v.object({
+      stepCount: v.number(),
+      recentSteps: v.array(
+        v.object({
+          label: v.string(),
+          detail: v.optional(v.string()),
+          status: v.optional(v.string()),
+          isError: v.optional(v.boolean()),
+        }),
+      ),
+    }),
+  ),
   currentContent: v.optional(v.string()),
   pendingQuestion: v.optional(v.string()),
   queuedMessageCount: v.number(),
@@ -747,12 +714,13 @@ export const orchestratorGetAgentState = internalAction({
     clerkUserId: v.string(),
     kind: mcpEntityKindValidator,
     id: v.string(),
+    chatId: v.optional(v.string()),
     transcriptTail: v.number(),
   },
   returns: orchestratorAgentStateValidator,
   handler: async (
     ctx,
-    { clerkUserId, kind, id, transcriptTail },
+    { clerkUserId, kind, id, chatId, transcriptTail },
   ): Promise<Infer<typeof orchestratorAgentStateValidator>> => {
     const rawDoc = await readChatDocAsUser(clerkUserId, kind, id);
 
@@ -769,7 +737,7 @@ export const orchestratorGetAgentState = internalAction({
       ctx.runQuery(internal.mcp.queries.chatPullRequests, { kind, id }),
     ]);
     const transcriptParentId =
-      kind === "session" ? (ownChat?._id ?? id) : owned?.chatId;
+      chatId ?? (kind === "session" ? (ownChat?._id ?? id) : owned?.chatId);
 
     const [rawStreaming, rawMessages, queued] =
       transcriptParentId === undefined
@@ -800,8 +768,8 @@ export const orchestratorGetAgentState = internalAction({
       pullRequests,
       queuedMessageCount,
       transcript,
-      currentActivity: streaming?.currentActivity,
-      currentContent: streaming?.currentContent,
+      currentActivity: streaming ? recentActivity(streaming.currentActivity) : undefined,
+      currentContent: streaming?.currentContent.slice(-TRANSCRIPT_CHAR_LIMIT),
       pendingQuestion: streaming?.pendingQuestion,
       isExecuting,
     };
@@ -1012,7 +980,11 @@ export const orchestratorSendMessage = internalAction({
       },
     );
 
-    await registerWatchIfAve(clerkUserId, kind, id, aveThreadId);
+    try {
+      await registerWatchIfAve(clerkUserId, kind, id, aveThreadId);
+    } catch (error) {
+      console.error("[mcp] message sent, but the watch failed:", error);
+    }
     return { delivered, model: sendModel };
   },
 });
@@ -1169,6 +1141,7 @@ export const orchestratorCreateSession = internalAction({
     installDependencies: v.optional(v.boolean()),
     fromSessionId: v.optional(v.string()),
     providerAccountId: v.optional(v.union(v.string(), v.null())),
+    computerId: v.optional(v.string()),
   },
   returns: v.object({
     sessionId: v.string(),
@@ -1189,6 +1162,7 @@ export const orchestratorCreateSession = internalAction({
       installDependencies,
       fromSessionId,
       providerAccountId,
+      computerId,
     },
   ) => {
     const createArgs: Record<string, JsonValue> = {
@@ -1209,6 +1183,7 @@ export const orchestratorCreateSession = internalAction({
     if (providerAccountId !== undefined) {
       createArgs.providerAccountId = providerAccountId;
     }
+    if (computerId) createArgs.computerId = computerId;
 
     const created = createdSessionSchema.parse(
       await runAsUser(
@@ -1238,6 +1213,24 @@ export const orchestratorCreateSession = internalAction({
   },
 });
 
+/**
+ * Watches work that was just created. A failure is only logged: the work
+ * exists, and an agent that is told it failed creates it again.
+ */
+export const watchCreatedWork = internalAction({
+  args: {
+    clerkUserId: v.string(),
+    kind: mcpEntityKindValidator,
+    id: v.string(),
+    aveThreadId: v.string(),
+  },
+  returns: v.null(),
+  handler: async (_ctx, { clerkUserId, kind, id, aveThreadId }) => {
+    await registerWatchIfAve(clerkUserId, kind, id, aveThreadId);
+    return null;
+  },
+});
+
 export const orchestratorSetWatch = internalAction({
   args: {
     clerkUserId: v.string(),
@@ -1249,50 +1242,6 @@ export const orchestratorSetWatch = internalAction({
   handler: async (_ctx, { clerkUserId, kind, id, aveThreadId }) => {
     await setWatchedByAve(clerkUserId, kind, id, aveThreadId);
     return null;
-  },
-});
-
-const supabaseCredentialsCache = new Map<
-  string,
-  { token: string; projects: SupabaseProject[]; expiresAt: number }
->();
-
-export const resolveSupabaseCredentials = internalAction({
-  args: { repoId: v.string() },
-  returns: v.union(
-    v.object({
-      token: v.string(),
-      projects: v.array(
-        v.object({ ref: v.string(), label: v.union(v.string(), v.null()) }),
-      ),
-    }),
-    v.null(),
-  ),
-  handler: async (
-    ctx,
-    { repoId },
-  ): Promise<{ token: string; projects: SupabaseProject[] } | null> => {
-    const cached = supabaseCredentialsCache.get(repoId);
-    if (cached && cached.expiresAt > Date.now()) {
-      return { token: cached.token, projects: cached.projects };
-    }
-
-    const vars: EnvVar[] = await ctx.runAction(
-      internal.mcp.routes.getDecryptedRepoEnvVars,
-      { repoId },
-    );
-    const token = vars
-      .find((entry) => entry.key === "SUPABASE_ACCESS_TOKEN")
-      ?.value.trim();
-    const projects = supabaseProjects(vars);
-    if (!token || projects.length === 0) return null;
-
-    supabaseCredentialsCache.set(repoId, {
-      token,
-      projects,
-      expiresAt: Date.now() + CACHE_TTL_MS,
-    });
-    return { token, projects };
   },
 });
 
@@ -1327,19 +1276,23 @@ export const handleMcpRequest = internalAction({
         const method = request?.method;
         const handshake =
           method === "initialize" ||
+          method === "server/discover" ||
           method === "notifications/initialized" ||
           method === "ping";
         const name = method === "tools/call" ? request?.params?.name : undefined;
         const catalog =
           !handshake && (name === undefined || name === "execute" || name === "search_tools");
-        const discover = catalog || method === "initialize" || name?.startsWith(SUPABASE_PREFIX);
-        const [owner, user] = await Promise.all([
+        const discover = catalog || name?.startsWith(SUPABASE_PREFIX);
+        const [owner, user, seesPrivate] = await Promise.all([
           !handshake && (entityId !== undefined || chatId !== undefined)
             ? ctx.runQuery(internal.mcp.projectQueries.resolveCallerOwner, { entityId, chatId })
             : null,
           catalog || (name !== undefined && ASK_TEAMMATE_TOOL_NAMES.has(name))
             ? ctx.runQuery(internal.auth.getUserByClerkId, { clerkId: clerkUserId })
             : null,
+          scopedRepoId === undefined ||
+            (!handshake &&
+              ctx.runQuery(internal.mcp.privateChats.worksForUser, { sessionId: entityId, chatId, clerkUserId })),
         ]);
         const aveThreadId = owner?.kind === "ave" ? owner.threadId : undefined;
         const credentials: McpCredentials = {
@@ -1348,6 +1301,7 @@ export const handleMcpRequest = internalAction({
           entityId,
           entityKind,
           chatId,
+          seesPrivate,
           ...(client !== undefined ? { client } : {}),
           ...(aveThreadId !== undefined ? { aveThreadId } : {}),
           ...(owner !== null && owner.kind !== "ave" ? { owner } : {}),
@@ -1364,16 +1318,19 @@ export const handleMcpRequest = internalAction({
         const server = new McpServer(
           evaMcpServerInfo(process.env.WEB_APP_URL),
           {
-            instructions: evaMcpInstructions({
-              hasSupabase: supabase.length > 0,
-            }),
+            instructions: evaMcpInstructions(),
           },
         );
         if (handshake) {
           server.server.registerCapabilities({ tools: { listChanged: true } });
           return server;
         }
-        const tools = buildVisibleTools(credentials, ctx, resolveExperimentalFlags(user).askTeammates);
+        const visible = buildVisibleTools(credentials, ctx, resolveExperimentalFlags(user).askTeammates);
+        const tools = withoutHiddenChats(visible, ctx, {
+          seesPrivate,
+          ownSessionId: entityId,
+          ownRepoId: scopedRepoId,
+        });
         const allTools = [...tools, ...supabase];
         if (catalog) {
           mountFlat(server, [...allTools, ...codeModeTools(allTools)]);

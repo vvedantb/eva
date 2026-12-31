@@ -108,6 +108,12 @@ export {
   type SandboxSize,
 } from "./sandboxSize";
 export {
+  DEFAULT_SANDBOX_PROVIDER,
+  SANDBOX_PROVIDER_OPTIONS,
+  type SandboxProviderKind,
+  sandboxProviderLabel,
+} from "./sandboxProvider";
+export {
   DEFAULT_PREVIEW_PORT,
   DESKTOP_PORT,
   EDITOR_PORT,
@@ -139,11 +145,6 @@ export {
   selectTagsByProbability,
   type TaskTag,
 } from "./taskTags";
-export { isUiImplementationTask } from "./uiTaskPrompt";
-export {
-  TITLE_REGENERATION_STALE_MS,
-  isTitleRegenerating,
-} from "./sessionTitle";
 export { titleFromPrompt } from "./promptTitle";
 export {
   composerTraitFields,
@@ -164,6 +165,8 @@ export {
   type ForkTranscriptTurn,
 } from "./messageFork";
 export { MESSAGE_LINK_PARAM, messageLinkHref } from "./messageLink";
+export { findChatSwitchLines } from "./modelSwitch";
+export type { ChatSwitchLine } from "./modelSwitch";
 export { buildPrecedingUserTurns } from "./precedingUserTurns";
 export {
   chatStreamingEntityId,
@@ -173,6 +176,7 @@ export { isChatTurnExecuting } from "./chatTurnExecuting";
 export {
   threadAnswerContent,
   threadCardText,
+  threadLatestAnswerText,
   threadRootContent,
   threadRootPreview,
   threadTurnStatusText,
@@ -232,18 +236,17 @@ export {
   type PrStateTone,
 } from "./prState";
 export {
+  canJoinProject,
   canSendSessionForReview,
   sessionForkBlockedReason,
   sessionMenuActions,
   type SessionMenuAction,
 } from "./sessionMenu";
-export { DONE_LABELS, sessionDoneCopy, settledPrLabel } from "./sessionDone";
+export { DONE_LABELS, sessionDoneCopy } from "./sessionDone";
 export {
   PROJECT_MENU_LABELS,
   projectCompletedFailure,
-  projectCopyActions,
   projectMenuActions,
-  type ProjectCopyAction,
   type ProjectMenuAction,
 } from "./projectMenu";
 export {
@@ -251,10 +254,7 @@ export {
   draftPrompt,
   draftsAfterRemove,
 } from "./draftVisibility";
-export {
-  archiveCopy,
-  type ArchivableKind,
-} from "./archive";
+export { archiveCopy, deletedChatFilesLine, type ArchivableKind } from "./archive";
 export {
   asProjectTaskSource,
   chatSourceKindLabel,
@@ -265,11 +265,10 @@ export {
   type ChatSourceLabelFields,
   type OwnerLabelKind,
 } from "./chatSourceLabel";
+export { standupEntryHeading, standupEntryTime } from "./standup";
 export {
-  standupEntryHeading,
-  standupEntryTime,
-} from "./standup";
-export {
+  BOARD_SHOWS,
+  BOARD_SHOW_LABELS,
   QUICK_TASK_FILTER_DEFAULTS,
   QUICK_TASK_LIST_DEFAULTS,
   QUICK_TASK_SORT_DEFAULTS,
@@ -303,7 +302,15 @@ export {
   type QuickTaskSortDir,
   type QuickTaskSortField,
   type QuickTaskTimeRange,
+  type BoardShow,
 } from "./quickTaskFilters";
+export {
+  boardCards,
+  boardMove,
+  boardProjects,
+  boardReviewGroups,
+  type BoardCard,
+} from "./workBoard";
 export {
   ENTITY_SECTION,
   entityHref,
@@ -393,9 +400,13 @@ export {
   headerBlocker,
   mergeBlocker,
   mergeButtonLabel,
+  mergeChipLabel,
   parseGithubItemLink,
   prNumberFromGithubUrl,
   prReviewers,
+  prHasConflicts,
+  CONFLICT_POLL_MS,
+  RESOLVE_CONFLICTS_CONFIRM,
   revertSessionRequest,
   reviewStateMeta,
   splitSummaryComments,
@@ -463,10 +474,8 @@ export {
   clearedProjectFilter,
   clearedProjectFilters,
   searchAndSortProjects,
-  searchProjects,
   newProjectSubmitBlocker,
   projectFilterChips,
-  sameHiddenPhases,
   projectProgressSegments,
   toggleHiddenProjectPhase,
   type ProjectFilterKey,
@@ -490,36 +499,37 @@ export {
   SESSION_SORT_ORDERS,
   perRepoQueryCache,
   sessionActivityAt,
-  sessionListEntries,
   sortAppsForSidebar,
   sortSessionsForSidebar,
   type AppSortOrder,
-  type SessionListEntry,
   type SessionSortOrder,
-  isSessionListGrouping,
-  SESSION_LIST_GROUPING_LABELS,
-  SESSION_LIST_GROUPINGS,
-  sessionListSections,
-  type SessionListGrouping,
+  isWorkListGrouping,
+  WORK_LIST_GROUPING_LABELS,
+  WORK_LIST_GROUPINGS,
+  type WorkListGrouping,
 } from "./sessionList";
 export {
-  LIST_SECTION_LABELS,
-  LIST_SECTIONS,
-  listSection,
   liveUnread,
-  sectionRows,
-  sessionListSection,
-  type ListSection,
+  workAppGroups,
+  workItemMark,
+  WORK_SECTION_LABELS,
+  workItemActivityAt,
+  workItemSandbox,
+  workItemUnread,
+  workSections,
   type UnreadOf,
-  type ListSectionGroup,
-} from "./listSections";
+  type WorkSection,
+} from "./workList";
 export {
   OLDER_TRANSCRIPT_FIRST_PAGE,
   OLDER_TRANSCRIPT_PAGED_STEPS,
   TRANSCRIPT_TAIL_MESSAGES,
+  newTranscriptRows,
+  nextTranscriptFeed,
   olderTranscriptArgs,
-  transcriptLiveArgs,
-  transcriptTailArgs,
+  transcriptOpenArgs,
+  transcriptRanges,
+  type TranscriptFeed,
 } from "./chatTranscript";
 export {
   placeChatUiPanels,

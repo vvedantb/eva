@@ -127,14 +127,13 @@ describe("fingerprints", () => {
     });
   });
 
-  test("a startup-only edit keeps the seed fingerprint", () => {
+  test("startup and background edits change their own fingerprint", () => {
     const base = {
       build: [],
       seed: [],
       background: ["a"],
       stop: ["b"],
     };
-    expect(computeSeedFingerprint(base)).toBe(computeSeedFingerprint(base));
     expect(computeStartupFingerprint(["x"])).not.toBe(
       computeStartupFingerprint(["y"]),
     );

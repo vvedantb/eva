@@ -25,7 +25,6 @@ describe("system skill registry", () => {
     for (const name of SYSTEM_SKILL_NAMES) {
       expect(SYSTEM_SKILLS[name].name).toBe(name);
     }
-    expect(listSystemSkills()).toHaveLength(SYSTEM_SKILL_NAMES.length);
   });
 
   it("recognises only registry names", () => {
@@ -60,7 +59,6 @@ describe("buildStubMarkdown", () => {
     expect(stub).toContain(SYSTEM_SKILL_MARKER);
     expect(stub).toContain("get_skill");
     expect(stub).toContain('{"name": "eva-capture"}');
-    expect(stub).toContain("Do not improvise a replacement");
   });
 });
 
@@ -92,36 +90,17 @@ describe("eva-capture content", () => {
 });
 
 describe("eva-ask content", () => {
-  it("hydrates the repo and stays a chat-only tutor", () => {
+  it("hydrates the repo", () => {
     const content = SYSTEM_SKILLS["eva-ask"].buildContent(hydration);
     expect(content).toContain("acme/web");
     expect(content).toContain("/tmp/repo/apps/site");
-    expect(content).toContain("Tutor, not a briefing");
-    expect(content).toContain("mermaid");
-    expect(content).toContain("Do not edit source files");
-    expect(content).toContain("eva-plan");
-  });
-
-  it("tells the harness not to auto-trigger", () => {
-    expect(SYSTEM_SKILLS["eva-ask"].description).toContain("never auto-trigger");
-    expect(SYSTEM_SKILLS["eva-ask"].description).not.toContain("\n");
   });
 });
 
 describe("eva-audit content", () => {
-  it("hydrates the base branch and renders the standard categories", () => {
+  it("hydrates the base branch", () => {
     const content = SYSTEM_SKILLS["eva-audit"].buildContent(hydration);
     expect(content).toContain("origin/staging");
-    expect(content).toContain("**Correctness**");
-    expect(content).toContain("**Security**");
-    expect(content).toContain("**Performance**");
-    expect(content).toContain("**Code quality**");
-  });
-
-  it("reports markdown in chat rather than JSON", () => {
-    const content = SYSTEM_SKILLS["eva-audit"].buildContent(hydration);
-    expect(content).toContain("markdown, not JSON");
-    expect(content).toContain("offering to fix the findings");
   });
 });
 

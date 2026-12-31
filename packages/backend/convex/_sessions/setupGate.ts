@@ -15,7 +15,10 @@ export const waitForSessionSetup = internalAction({
       const session = await ctx.runQuery(internal.sessions.getInternal, {
         id: args.sessionId,
       });
-      if (session?.sandboxSetupPending !== true) {
+      if (
+        !session ||
+        session.sandboxSetupPending !== true
+      ) {
         return Date.now() - startedAt;
       }
       await sleep(POLL_INTERVAL_MS);

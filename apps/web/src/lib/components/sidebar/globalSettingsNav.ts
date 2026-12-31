@@ -2,13 +2,14 @@ import {
   IconActivity,
   IconBell,
   IconCode,
+  IconDeviceLaptop,
   IconFlask,
   IconKey,
   IconKeyboard,
   IconPalette,
   IconServerBolt,
   IconUserCog,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { GrokMark } from "@/lib/components/grokBot/GrokMark";
 
 export const GLOBAL_SETTINGS_NAV = [
@@ -41,6 +42,11 @@ export const GLOBAL_SETTINGS_NAV = [
     name: "Notifications",
     href: "/settings/notifications",
     icon: IconBell,
+  },
+  {
+    name: "Computers",
+    href: "/settings/computers",
+    icon: IconDeviceLaptop,
   },
   {
     name: "Sandboxes",

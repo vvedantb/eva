@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
-import { assertMessageParentAccess, authQuery } from "../functions";
+import { assertMessageReadAccess, scopedListQuery } from "../functions";
 import { chatUiPanelFields, messageFields } from "../validators";
 import { latestChatMessageId, resolveChatParent } from "../_chat/chatParent";
 import { chatEntityKindValidator } from "../_validators/enums";
@@ -19,7 +19,6 @@ export const create = internalMutation({
   args: {
     entityKind: chatEntityKindValidator,
     entityId: v.string(),
-    prompt: v.string(),
     title: v.optional(v.string()),
     spec: v.string(),
     elementCount: v.number(),
@@ -37,7 +36,6 @@ export const create = internalMutation({
       parentId,
       ...(messageId ? { messageId } : {}),
       ...(args.title !== undefined ? { title: args.title } : {}),
-      prompt: args.prompt,
       spec: args.spec,
       elementCount: args.elementCount,
       createdAt: Date.now(),
@@ -45,11 +43,11 @@ export const create = internalMutation({
   },
 });
 
-export const listByParent = authQuery({
+export const listByParent = scopedListQuery({
   args: { parentId: parentIdValidator },
   returns: v.array(panelValidator),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     return await ctx.db
       .query("chatUiPanels")
       .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))

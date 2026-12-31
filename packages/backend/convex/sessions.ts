@@ -1,11 +1,16 @@
 export {
   list,
+  listMine,
+  listEveryone,
+  listTodo,
   listArchived,
   get,
   getByNumId,
   getFirstMessagePreview,
   recordStatus,
+  machine,
   getForkLinks,
+  canOpen,
   countActive,
   getOwnedWithSeed,
 } from "./_sessions/queries";
@@ -30,18 +35,21 @@ export {
   startSandbox,
   forcePushBranch,
   stopSandbox,
-  requestStopSandbox,
+  parkForkSource,
 
-  patchSessionDevServer,
   sandboxReady,
   clearSandboxSetupPending,
   stagedChatDaemonPrewarms,
   clearSandboxServicesPending,
   sandboxError,
+  expireStuckStart,
+  renewStart,
   sandboxStartupWarning,
 } from "./_sessions/sandbox";
 
 export { stopWorkSandbox } from "./_sessions/stop";
+
+export { listManagedBoardRepoIds, setOnBoard } from "./_sessions/personal";
 
 export { addToProject, ownerPageHref } from "./_sessions/addToProject";
 
@@ -64,11 +72,6 @@ export {
   updateDeploymentStatus,
   applyGeneratedTitle,
   getTitleContext,
-  markTitleRegenerating,
-  applyRegeneratedTitle,
-  getRevertContext,
-  beginRestore,
-  finishRestore,
 } from "./_sessions/internal";
 
 export {

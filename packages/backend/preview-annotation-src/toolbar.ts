@@ -6,6 +6,8 @@ import {
   type ToolbarTheme,
 } from "./theme";
 import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
+import type { EvaViewer } from "@eva/shared/previewCommentsApi";
+import { userInitials } from "@eva/shared/userInitials";
 
 export interface ToolbarView {
   selecting: boolean;
@@ -19,6 +21,7 @@ export interface ToolbarView {
   sketchActive: boolean;
   capturing: boolean;
   drawerInset: number;
+  viewers: EvaViewer[];
 }
 
 export interface ToolbarActions {
@@ -40,6 +43,7 @@ const STORAGE_KEY = "eva-preview-toolbar";
 const DRAG_THRESHOLD_PX = 4;
 const TIP_DELAY_MS = 300;
 const EDGE_PX = 8;
+const MAX_AVATARS = 3;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const TOOL_ICONS: Record<ToolName, string[]> = {
@@ -98,6 +102,10 @@ button[hidden], .badge[hidden], .tip[hidden] { display: none; }
 .tools { display: flex; align-items: center; gap: 3px; }
 svg.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .badge { position: absolute; top: -2px; right: -2px; display: flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--badge-bg); color: var(--badge-text); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--surface); }
+.viewers { display: flex; align-items: center; padding: 0 6px 0 4px; }
+.viewers[hidden] { display: none; }
+.viewer { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 999px; background: var(--badge-bg); color: #fff; font-size: 10px; font-weight: 500; box-shadow: 0 0 0 2px var(--surface); cursor: default; user-select: none; }
+.viewer.more { color: var(--badge-text); }
 .tip { position: absolute; bottom: calc(100% + 6px); left: 0; padding: 6px 10px; border-radius: var(--tip-radius); background: var(--surface); color: var(--surface-text); box-shadow: var(--tip-shadow); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); font-size: 13px; white-space: nowrap; pointer-events: none; transform: translateX(-50%); }
 `;
 
@@ -161,6 +169,7 @@ export function mountToolbar(
     sketchActive: false,
     capturing: false,
     drawerInset: 0,
+    viewers: [],
     ...initial,
   };
   const stored = readStored();
@@ -224,10 +233,46 @@ export function mountToolbar(
     tools.appendChild(button);
   }
 
-  bar.append(tools, tip);
+  const viewers = document.createElement("div");
+  viewers.className = "viewers";
+  let shownViewers = "";
+  function viewerAvatar(text: string, label: string): HTMLSpanElement {
+    const avatar = document.createElement("span");
+    avatar.className = "viewer";
+    avatar.textContent = text;
+    avatar.setAttribute("role", "img");
+    avatar.setAttribute("aria-label", label);
+    withTip(avatar, () => label);
+    return avatar;
+  }
+  function renderViewers(): void {
+    const next = JSON.stringify(view.viewers);
+    if (shownViewers === next) return;
+    shownViewers = next;
+    hideTip();
+    viewers.hidden = view.viewers.length === 0;
+    const fits = view.viewers.length <= MAX_AVATARS;
+    const shown = view.viewers.slice(0, fits ? MAX_AVATARS : MAX_AVATARS - 1);
+    const rest = view.viewers.slice(shown.length);
+    viewers.replaceChildren(
+      ...shown.map(({ name, color }) => {
+        const avatar = viewerAvatar(userInitials({ fullName: name }), name);
+        avatar.style.background = color;
+        return avatar;
+      }),
+    );
+    if (rest.length > 0) {
+      const more = viewerAvatar(`+${rest.length}`, rest.map(({ name }) => name).join(", "));
+      more.classList.add("more");
+      viewers.append(more);
+    }
+  }
+
+  bar.append(viewers, tools, tip);
   shadow.append(style, bar);
 
   function render(): void {
+    renderViewers();
     const pressed: Record<ToolName, boolean> = {
       select: view.selecting,
       comments: view.commentsActive,

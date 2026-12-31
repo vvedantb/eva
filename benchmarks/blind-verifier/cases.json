@@ -1,0 +1,21 @@
+{
+  "verifierModel": {
+    "id": "grok-4.7",
+    "params": [
+      { "id": "reasoning_effort", "value": "high" },
+      { "id": "fast", "value": "false" }
+    ]
+  },
+  "cases": [
+    { "pr": 2182, "base": "f474f04908966de271cc4d438c5f111b208e9c4e", "head": "7dcef969e3b09cf12858f856b2df09ae4a11087b" },
+    { "pr": 2174, "base": "0641ecc96580217ea88d77218ef90bf268f5f4fa", "head": "9a7ab342a85fedaad976c8d723f93939be09b138" },
+    { "pr": 2157, "base": "5d824ac2c92da9c8d06c021481cb22aafe1020b4", "head": "70ab04ce9440eb7250832bffbd10f35080507dc1" },
+    { "pr": 2143, "base": "3eeba1814b1d1ef44aff6e7051d6227e8ef55c57", "head": "ae44ecb2762758ca84e5c149d7420208d709e7a6" },
+    { "pr": 2126, "base": "7604db64bd89ae995e4f7463df9d07443b232a96", "head": "747c5b33062cafe6c4298e492caa16ca00971c6c" },
+    { "pr": 2116, "base": "cc95921134ec136ad77f4788a966b71b77f8ccf4", "head": "b5fadcc1b68731fd4cefc838ebe7eeb3bcb52e57" },
+    { "pr": 2103, "base": "6c314b4dcc2d19d087c7213930a23c0d6c68c6c5", "head": "6cdd72824338c78f7b1df03712f83f763078ac0b" },
+    { "pr": 2081, "base": "a7b903d4b4331e52398854667241aee74e244678", "head": "ea91583dc2b7b855cbd998b1fea295b81805d930" },
+    { "pr": 2074, "base": "a16558a8a82348ba186cb2e912678d8a75cc1138", "head": "033f4adc5a0044aba78c943c3923faf8777c0ede" },
+    { "pr": 2063, "base": "93e744ac1b24876cada35606a1673d594c1bb547", "head": "c533f6c93b3b9187781fbe29ce4ac5d0bba7193b" }
+  ]
+}

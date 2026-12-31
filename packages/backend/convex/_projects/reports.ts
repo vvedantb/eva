@@ -10,7 +10,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import {
   authQuery,
   getProjectWithAccess,
-  listProjectTasksForUser,
+  listProjectTaskRows,
   normalizeIdOrThrow,
 } from "../functions";
 import { projectTaskReportFields } from "../validators";
@@ -104,6 +104,8 @@ export async function fileTaskReport(
     text,
   });
   if (kind === "ask") {
+    const project = await ctx.db.get(session.projectId);
+    if (project) await ctx.db.patch(session._id, { inboxProjectRepoId: project.repoId });
     await requestCoordinatorWake(ctx, {
       projectId: session.projectId,
       reason: "ask",
@@ -117,16 +119,19 @@ export async function fileTaskReport(
 
 async function answerOpenAsk(
   ctx: MutationCtx,
-  sessionId: Id<"sessions">,
+  session: WorkSession,
   answeredBy: "coordinator" | Id<"users">,
 ): Promise<Doc<"projectTaskReports"> | null> {
-  const ask = await findOpenAsk(ctx.db, sessionId);
+  const ask = await findOpenAsk(ctx.db, session._id);
   if (!ask) return null;
   await ctx.db.patch(ask._id, {
     state: "answered",
     answeredBy,
     answeredAt: Date.now(),
   });
+  if (session.inboxProjectRepoId && session.coordinatorRetries === undefined) {
+    await ctx.db.patch(session._id, { inboxProjectRepoId: undefined });
+  }
   return ask;
 }
 
@@ -206,7 +211,7 @@ export async function routePersonChatMessage(
   }
   const ask = await findOpenAsk(ctx.db, session._id);
   if (!ask || !(await canResumeAskingTask(ctx, session))) return "continue";
-  await answerOpenAsk(ctx, session._id, params.userId);
+  await answerOpenAsk(ctx, session, params.userId);
   await resumeWithAnswer(ctx, session, {
     userId: params.userId,
     answer: params.message,
@@ -245,7 +250,7 @@ export const answerAskAsCoordinator = internalMutation({
         "The task cannot start its next run now. Try again in a moment.",
       );
     }
-    const ask = open ? await answerOpenAsk(ctx, session._id, "coordinator") : null;
+    const ask = open ? await answerOpenAsk(ctx, session, "coordinator") : null;
     if (ask) {
       await resumeWithAnswer(ctx, session, {
         userId,
@@ -315,18 +320,16 @@ export const listTaskReports = authQuery({
   returns: v.array(reportValidator),
   handler: async (ctx, args) => {
     await getProjectWithAccess(ctx.db, args.projectId, ctx.userId);
-    const visible = new Set(
-      (await listProjectTasksForUser(ctx.db, args.projectId, ctx.userId)).map(
-        (session) => String(session._id),
-      ),
-    );
     const rows = await ctx.db
       .query("projectTaskReports")
       .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
       .order("desc")
       .take(LIST_LIMIT);
+    const sessionIds = rows.flatMap(row => row.sessionId ? [row.sessionId] : []);
+    const tasks = await listProjectTaskRows(ctx.db, args.projectId, ctx.userId, { sessionIds });
+    const visible = new Set(tasks.filter(task => task.canAccess).map(task => task.session._id));
     return rows.filter(
-      (row) => row.sessionId !== undefined && visible.has(String(row.sessionId)),
+      (row) => row.sessionId !== undefined && visible.has(row.sessionId),
     );
   },
 });

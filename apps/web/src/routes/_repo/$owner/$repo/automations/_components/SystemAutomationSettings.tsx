@@ -8,8 +8,10 @@ import { useRepo } from "@/lib/contexts/RepoContext";
 import { AutomationModelSection } from "./AutomationModelSection";
 import { AlertWebhookFields } from "./AlertWebhookFields";
 import { EmailSettingsRows } from "./EmailSettingsRows";
+import { VideoSettingsRow } from "./VideoSettingsRow";
 import { IssueLabelField } from "./TriggerSection";
 import {
+  AUTO_MERGE_DESCRIPTION,
   automationTriggerOf,
   createsTasks,
   describeTrigger,
@@ -102,8 +104,24 @@ export function SystemAutomationSettings({
             }
           />
         ) : null}
+        {triggerHasEvent(trigger, "main_ci_failed") ? (
+          <SettingsToggleRow
+            title="Merge safe fixes automatically"
+            description={AUTO_MERGE_DESCRIPTION}
+            action={
+              <Switch
+                checked={automation.autoMerge === true}
+                onCheckedChange={(next) => commit({ autoMerge: next })}
+                aria-label="Merge safe fixes automatically"
+              />
+            }
+          />
+        ) : null}
         {trigger.kind === "cron" ? (
-          <EmailSettingsRows automation={automation} commit={commit} />
+          <>
+            <EmailSettingsRows automation={automation} commit={commit} />
+            <VideoSettingsRow automation={automation} commit={commit} />
+          </>
         ) : null}
       </SettingsSection>
       ) : null}

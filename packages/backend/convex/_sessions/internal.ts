@@ -1,27 +1,20 @@
 import { internal } from "../_generated/api";
 import { advanceDeploymentPoll, deploymentAttempt, pollObservation, POLL_INTERVAL_MS } from "../_deployment/poll";
-import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { asWorkSession } from "./record";
-import { v, type Infer } from "convex/values";
+import { v } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { DEFAULT_SESSION_TITLE, sessionValidator } from "./helpers";
-import {
-  prStateValidator,
-  repoShaValidator,
-} from "../validators";
+import { prStateValidator } from "../validators";
 import {
   detachPullRequest,
-  findPrimaryPullRequest,
   findPullRequestByUrl,
   recordPullRequest,
   setPullRequestState,
 } from "../_pullRequests/store";
-import { notifyIfSessionPrsSettled } from "./prSettled";
+import { isLivePrState } from "@eva/shared";
 import {
-  schedulePrTitleSync,
   syncPrTitleIfRenamed,
 } from "../_github/prTitleSync";
-import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { findMainChat } from "../_sessionChats/helpers";
 import { findEntitySession, isStandaloneSession } from "./owner";
 import { newestChatRows } from "../_messages/taskEvents";
@@ -75,12 +68,18 @@ export const updateDeploymentStatus = internalMutation({
     if (!session) return null;
     const next = advanceDeploymentPoll(session, args, observation);
     if (!next) return null;
-    await ctx.db.patch(args.sessionId, next);
+    if (
+      session.deploymentPoll?.phase !== next.deploymentPoll.phase ||
+      session.deploymentStatus !== next.deploymentStatus ||
+      session.deploymentUrl !== next.deploymentUrl
+    ) {
+      await ctx.db.patch(args.sessionId, next);
+    }
     if (next.deploymentPoll.phase === "polling") {
       await ctx.scheduler.runAfter(
         POLL_INTERVAL_MS,
         internal.taskWorkflowActions.pollSessionDeploymentStatus,
-        { ...args, generation: next.deploymentPoll.generation, attempt: next.deploymentPoll.attempt },
+        { ...args, generation: next.deploymentPoll.generation, attempt: args.attempt + 1 },
       );
     }
     return null;
@@ -137,10 +136,9 @@ export const setSessionPrState = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const row = await findPullRequestByUrl(ctx.db, args.prUrl);
-    if (!row) return null;
+    if (!row || !isLivePrState(row.state)) return null;
     await setPullRequestState(ctx, row, { state: args.prState });
     await ctx.db.patch(args.sessionId, { updatedAt: Date.now() });
-    await notifyIfSessionPrsSettled(ctx, args.sessionId, row.state);
     return null;
   },
 });
@@ -186,7 +184,6 @@ export const getTitleContext = internalQuery({
       title: v.string(),
       prUrl: v.optional(v.string()),
       repoId: v.id("githubRepos"),
-      titleRegeneration: v.optional(v.object({ startedAt: v.number() })),
       messages: v.array(
         v.object({
           role: v.string(),
@@ -208,163 +205,11 @@ export const getTitleContext = internalQuery({
       title: session.title,
       prUrl: session.prUrl,
       repoId: session.repoId,
-      titleRegeneration: session.titleRegeneration,
       messages: newestFirst.reverse().map((message) => ({
         role: message.role,
         content: message.content,
         isSystemAlert: message.isSystemAlert,
       })),
     };
-  },
-});
-
-export const markTitleRegenerating = internalMutation({
-  args: { sessionId: v.id("sessions"), startedAt: v.number() },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await ctx.db.patch(args.sessionId, {
-      titleRegeneration: { startedAt: args.startedAt },
-    });
-    return null;
-  },
-});
-
-/** Ends a regeneration. Its title applies only if nobody renamed the session meanwhile. */
-export const applyRegeneratedTitle = internalMutation({
-  args: {
-    sessionId: v.id("sessions"),
-    previousTitle: v.string(),
-    title: v.optional(v.string()),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session) return null;
-    const title = args.title?.trim();
-    const shouldApply =
-      title !== undefined &&
-      title.length > 0 &&
-      session.title === args.previousTitle &&
-      title !== session.title &&
-      title !== DEFAULT_SESSION_TITLE;
-    await ctx.db.patch(args.sessionId, {
-      titleRegeneration: undefined,
-      ...(shouldApply ? { title, updatedAt: Date.now() } : {}),
-    });
-    const primaryPr = shouldApply
-      ? await findPrimaryPullRequest(ctx.db, {
-          kind: "session",
-          sessionId: session._id,
-        })
-      : null;
-    if (primaryPr && title !== undefined) {
-      await schedulePrTitleSync(ctx, {
-        repoId: primaryPr.repoId,
-        prUrl: primaryPr.prUrl,
-      });
-    }
-    return null;
-  },
-});
-
-const revertContextValidator = v.union(
-  v.object({
-    status: v.literal("ok"),
-    repoId: v.id("githubRepos"),
-    sandboxId: v.string(),
-    branchName: v.string(),
-    beforeSha: v.string(),
-    beforeShas: v.optional(v.array(repoShaValidator)),
-    turnNumber: v.number(),
-    chatId: v.id("sessionChats"),
-  }),
-  v.object({ status: v.literal("not_running"), repoId: v.id("githubRepos") }),
-  v.object({ status: v.literal("turn_open"), repoId: v.id("githubRepos") }),
-  v.object({ status: v.literal("sha_missing"), repoId: v.id("githubRepos") }),
-);
-
-type RevertContext = Infer<typeof revertContextValidator>;
-
-export const getRevertContext = internalQuery({
-  args: { sessionId: v.id("sessions"), messageId: v.string() },
-  returns: revertContextValidator,
-  handler: async (ctx, args): Promise<RevertContext> => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session) throw new Error("Session not found");
-    const messageId = ctx.db.normalizeId("messages", args.messageId);
-    const message = messageId === null ? null : await ctx.db.get(messageId);
-    const chatId =
-      message === null ? null : ctx.db.normalizeId("sessionChats", message.parentId);
-    const chat = chatId === null ? null : await ctx.db.get(chatId);
-    if (!message || !chat || chat.sessionId !== args.sessionId) {
-      throw new Error("Message not found");
-    }
-    const repoId = session.repoId;
-    if (message.beforeSha === undefined || message.afterSha === undefined) {
-      return { status: "sha_missing", repoId };
-    }
-    if (
-      session.status !== "active" ||
-      !session.sandboxId ||
-      !session.branchName
-    ) {
-      return { status: "not_running", repoId };
-    }
-    if (await hasOpenChatTurn(ctx.db, args.sessionId)) {
-      return { status: "turn_open", repoId };
-    }
-    const messages = await readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("messages")
-        .withIndex("by_parent_and_role", (q) =>
-          q.eq("parentId", chat._id).eq("role", "assistant"),
-        )
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    );
-    const turnNumber = messages.filter(
-      (row) =>
-        row.role === "assistant" &&
-        !row.isSystemAlert &&
-        row.timestamp <= message.timestamp,
-    ).length;
-    return {
-      status: "ok",
-      repoId,
-      sandboxId: session.sandboxId,
-      branchName: session.branchName,
-      beforeSha: message.beforeSha,
-      beforeShas: message.beforeShas,
-      turnNumber,
-      chatId: chat._id,
-    };
-  },
-});
-
-const RESTORE_HOLD_MS = 3 * 60_000;
-
-/**
- * Holds the session for a workspace restore: until `finishRestore`, no agent
- * takes a turn. False when a turn is already open.
- */
-export const beginRestore = internalMutation({
-  args: { sessionId: v.id("sessions") },
-  returns: v.boolean(),
-  handler: async (ctx, { sessionId }) => {
-    if (await hasOpenChatTurn(ctx.db, sessionId)) return false;
-    await ctx.db.patch(sessionId, {
-      restoringUntil: Date.now() + RESTORE_HOLD_MS,
-    });
-    return true;
-  },
-});
-
-export const finishRestore = internalMutation({
-  args: { sessionId: v.id("sessions") },
-  returns: v.null(),
-  handler: async (ctx, { sessionId }) => {
-    if (await ctx.db.get(sessionId)) {
-      await ctx.db.patch(sessionId, { restoringUntil: undefined });
-    }
-    return null;
   },
 });

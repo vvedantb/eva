@@ -12,7 +12,7 @@ import {
   IconGitMerge,
   IconGitPullRequestClosed,
   IconMessageQuestion,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { Avatar, AvatarFallback } from "@vvedantb/ui";
 import type { BadgeProps } from "@vvedantb/ui";
 import type { FunctionReturnType } from "convex/server";
@@ -91,25 +91,6 @@ export function getNotificationAppearance(
 ): NotificationAppearance {
   const { icon, label, tone } = sharedAppearance(notification);
   return { icon: ICONS[icon], label, ...TONE_CLASSES[tone] };
-}
-
-export function NotificationStatusIcon({
-  notification,
-}: {
-  notification: Pick<Notification, "type" | "title" | "message">;
-}) {
-  const config = getNotificationAppearance(notification);
-  const Icon = config.icon;
-  return (
-    <span
-      role="img"
-      aria-label={config.label}
-      title={config.label}
-      className="flex size-4 shrink-0 items-center justify-center"
-    >
-      <Icon size={16} className={config.iconColor} />
-    </span>
-  );
 }
 
 export function NotificationIcon({

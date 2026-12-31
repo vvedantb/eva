@@ -2,9 +2,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
-import { AnimatePresence, m } from "motion/react";
-import { cn, springTransition, useMediaQuery } from "@vvedantb/ui";
-import { PreviewMiniPlayerChrome } from "./_components/PreviewMiniPlayerChrome";
+import { AnimatePresence } from "motion/react";
+import { useMediaQuery } from "@vvedantb/ui";
+import { MiniPlayerWindow } from "./_components/MiniPlayerWindow";
 import { dropPreviewGroup, PreviewAnchor } from "./previewIframeHost";
 import { DEFAULT_MINI_PLAYER_LOGICAL_SIZE } from "./previewContain";
 import {
@@ -12,7 +12,7 @@ import {
   usePreviewMiniPlayer,
   type PreviewMiniPlayerEntry,
 } from "./previewMiniPlayerStore";
-import { usePreviewMiniPlayerFrame } from "./usePreviewMiniPlayerFrame";
+import { PREVIEW_SLOT } from "./usePreviewMiniPlayerFrame";
 
 export function PreviewMiniPlayer() {
   const entry = usePreviewMiniPlayer();
@@ -28,8 +28,6 @@ export function PreviewMiniPlayer() {
 
 function PreviewMiniPlayerWindow({ entry }: { entry: PreviewMiniPlayerEntry }) {
   const navigate = useNavigate();
-  const { style, moveHandlers, resizeHandlers, gesture } =
-    usePreviewMiniPlayerFrame(entry.entryKey);
   const logicalSize = entry.logicalSize ?? DEFAULT_MINI_PLAYER_LOGICAL_SIZE;
   const stale = useOwnerSandboxStale(entry);
 
@@ -40,26 +38,15 @@ function PreviewMiniPlayerWindow({ entry }: { entry: PreviewMiniPlayerEntry }) {
   };
 
   return (
-    <m.div
-      role="dialog"
-      aria-label={`Preview: ${entry.title}`}
-      initial={{ opacity: 0, scale: 0.96 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.96 }}
-      transition={springTransition}
-      style={style}
-      className={cn(
-        "fixed z-40 flex flex-col overflow-hidden rounded-surface bg-background smooth-shadow-ring-xl origin-bottom-right",
-        gesture !== null && "select-none",
-      )}
+    <MiniPlayerWindow
+      entryKey={entry.entryKey}
+      slot={PREVIEW_SLOT}
+      label={`Preview: ${entry.title}`}
+      title={entry.title}
+      expandLabel="Back to session"
+      onExpand={expand}
+      onClose={closePreviewMiniPlayer}
     >
-      <PreviewMiniPlayerChrome
-        title={entry.title}
-        moveHandlers={moveHandlers}
-        isMoving={gesture === "move"}
-        onExpand={expand}
-        onClose={closePreviewMiniPlayer}
-      />
       <div className="relative min-h-0 flex-1 bg-black">
         <PreviewAnchor
           entryKey={entry.entryKey}
@@ -70,19 +57,8 @@ function PreviewMiniPlayerWindow({ entry }: { entry: PreviewMiniPlayerEntry }) {
           role="miniPlayer"
         />
       </div>
-      <div className="relative h-2.5 shrink-0 bg-surface-secondary">
-        <div
-          {...resizeHandlers}
-          role="separator"
-          aria-label="Resize preview"
-          aria-orientation="horizontal"
-          className="absolute right-0 bottom-0 size-5 cursor-nwse-resize touch-none"
-        >
-          <span className="absolute right-1 bottom-1 size-1.5 rounded-full bg-muted-foreground/50" />
-        </div>
-      </div>
       {stale ? <StalePreviewSweeper sandboxId={entry.sandboxId} /> : null}
-    </m.div>
+    </MiniPlayerWindow>
   );
 }
 

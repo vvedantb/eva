@@ -7,14 +7,13 @@ import {
   authMutation,
   authQuery,
   getProjectWithAccess,
-  hasRepoAccess,
   getSessionWithAccess,
   onProjectTasksChanged,
+  hasSessionAccess,
 } from "../functions";
 import { isEntityArchived, isEntityDeleted } from "../numId";
 import { buildSessionBranchName } from "../_git/branchNames";
-import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
-import { ensureSubscribed } from "../taskSubscribers";
+import { patchTaskState, reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
 import { findMainChat } from "../_sessionChats/helpers";
 import { findOpenTurn } from "../_chat/turnStore";
 import { requestCoordinatorWake } from "../_projects/coordinatorWake";
@@ -54,21 +53,27 @@ async function firstPersonMessage(
     : text;
 }
 
+export function assertMayJoinProject({ computerId }: Pick<Doc<"sessions">, "computerId">): void {
+  if (computerId !== undefined) {
+    throw new Error("A chat on your computer is private to you, so it cannot join a project.");
+  }
+}
+
 export async function assertSessionMovable(
   ctx: MutationCtx,
   session: Doc<"sessions">,
   userId: Id<"users">,
-): Promise<Id<"users">> {
+): Promise<void> {
   assertStandaloneSession(session, "be added to a project");
   const creator = session.createdBy ?? session.userId;
   const user = await ctx.db.get(userId);
   if (creator !== userId && user?.isAdmin !== true) {
     throw new Error("Only the session's creator can add it to a project.");
   }
+  assertMayJoinProject(session);
   if (isEntityDeleted(session) || session.archive !== undefined) {
     throw new Error("Unarchive the session first.");
   }
-  return creator;
 }
 
 export async function sessionHasOpenTurn(
@@ -92,21 +97,23 @@ export async function moveSessionIntoProject(
   params: {
     session: Doc<"sessions">;
     project: Doc<"projects">;
-    creator: Id<"users">;
   },
 ): Promise<Id<"sessions">> {
-  const { session, project, creator } = params;
+  const { session, project } = params;
+  assertMayJoinProject(session);
   const chat = await findMainChat(ctx.db, session._id);
   const description = chat ? await firstPersonMessage(ctx, chat._id) : undefined;
   const now = Date.now();
-  await ctx.db.patch(session._id, {
+  await patchTaskState(ctx, session._id, {
     projectId: project._id,
+    inboxProjectRepoId: session.coordinatorRetries !== undefined ? project.repoId : undefined,
     workStatus: addedTaskStatus(session.prState),
     description: description ?? session.title,
     baseBranch: session.baseBranch ?? project.baseBranch,
     branchName: session.branchName ?? buildSessionBranchName(session._id),
     approvedAt: now,
     origin: undefined,
+    personal: undefined,
     updatedAt: now,
     ...(session.groupingProjectId !== undefined
       ? { groupingProjectId: undefined }
@@ -114,8 +121,7 @@ export async function moveSessionIntoProject(
   });
   await reconcileTaskCloseTimes(ctx, session._id);
   await reopenProject(ctx, project._id);
-  await ensureSubscribed(ctx, session._id, creator);
-  await retagTaskLogs(ctx.db, session, project._id);
+  await retagTaskLogs(ctx, session, project._id);
   await requestCoordinatorWake(ctx, {
     projectId: project._id,
     reason: "ask",
@@ -140,14 +146,14 @@ export const addToProject = authMutation({
       getSessionWithAccess(ctx.db, args.sessionId, ctx.userId),
       getProjectWithAccess(ctx.db, args.projectId, ctx.userId),
     ]);
-    const creator = await assertSessionMovable(ctx, session, ctx.userId);
+    await assertSessionMovable(ctx, session, ctx.userId);
     if (isEntityArchived(project)) {
       throw new Error("That project is archived.");
     }
     if (await sessionHasOpenTurn(ctx, session._id)) {
       throw new Error("Stop the running reply first, then add the session.");
     }
-    const sessionId = await moveSessionIntoProject(ctx, { session, project, creator });
+    const sessionId = await moveSessionIntoProject(ctx, { session, project });
     const moved = await ctx.db.get(sessionId);
     return {
       sessionId,
@@ -200,7 +206,7 @@ export const ownerPageHref = authQuery({
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
-    if (!session || !(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) {
+    if (!session || !(await hasSessionAccess(ctx.db, session, ctx.userId))) {
       return null;
     }
     return await ownedSessionHref(ctx.db, session);

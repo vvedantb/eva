@@ -69,6 +69,7 @@ export interface PreviewCommentsUi {
   openPopover: (id: string, pin: PreviewPinRect) => void;
   setDetached: (ids: string[]) => void;
   setSelectShortcut: (binding: string) => void;
+  setLiveCursors: (live: boolean) => void;
 }
 
 export interface PreviewCommentsUiModule {

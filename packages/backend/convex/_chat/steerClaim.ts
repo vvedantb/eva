@@ -12,6 +12,7 @@ export const steerClaimArgs = {
   steerAcks: v.optional(
     v.array(v.object({ id: v.string(), delivered: v.boolean() })),
   ),
+  acksOnly: v.optional(v.boolean()),
 };
 
 const steerClaimValidator = v.object(steerClaimArgs);
@@ -75,12 +76,12 @@ async function listQueue(
   );
 }
 
-export async function drainSteers(
+export async function applySteerAcks(
   ctx: MutationCtx,
-  entity: { _id: ChatEntityId; steerRequestedAt?: number },
-  args: Infer<typeof steerClaimValidator>,
-): Promise<SteerHandoff[]> {
-  for (const ack of args.steerAcks ?? []) {
+  entity: { _id: ChatEntityId },
+  acks: Infer<typeof steerClaimValidator>["steerAcks"],
+): Promise<void> {
+  for (const ack of acks ?? []) {
     const id = ctx.db.normalizeId("queuedMessages", ack.id);
     const row = id ? await ctx.db.get(id) : null;
     if (!row || row.parentId !== entity._id || row.steer !== "delivering") {
@@ -96,6 +97,14 @@ export async function drainSteers(
       await ctx.db.patch(row._id, { steer: undefined });
     }
   }
+}
+
+export async function drainSteers(
+  ctx: MutationCtx,
+  entity: { _id: ChatEntityId; steerRequestedAt?: number },
+  args: Infer<typeof steerClaimValidator>,
+): Promise<SteerHandoff[]> {
+  await applySteerAcks(ctx, entity, args.steerAcks);
   if (
     entity.steerRequestedAt === undefined ||
     entity.steerRequestedAt > Date.now() ||

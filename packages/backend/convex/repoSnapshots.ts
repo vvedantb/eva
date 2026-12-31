@@ -17,7 +17,6 @@ export {
   getBuild,
   triggerScheduledBuild,
   startBuild,
-  startBuildForRepo,
   completeBuild,
   cancelBuild,
   claimPrepSandbox,
@@ -28,8 +27,5 @@ export {
 
 export {
   getRepo,
-  getStartupCommands,
   getAppRunCommands,
-  getBackgroundCommands,
-  getStopCommands,
 } from "./_repoSnapshots/repoMetadata";

@@ -1,30 +1,32 @@
-"use node";
-
 import { decryptValue, encryptValue } from "../encryption";
 
-export function decryptStoredEntry(
-  entries: Array<{ key: string; value: string }>,
+type StoredEntry = { key: string; value: string };
+
+export async function decryptStoredEntry(
+  entries: StoredEntry[],
   key: string,
-): string | null {
+): Promise<string | null> {
   const entry = entries.find((item) => item.key === key);
-  return entry ? decryptValue(entry.value) : null;
+  return entry ? await decryptValue(entry.value) : null;
 }
 
-export function decryptCredentialMap(
-  entries: Array<{ key: string; value: string }>,
-): Record<string, string> {
-  const resolved: Record<string, string> = {};
-  for (const entry of entries) {
-    resolved[entry.key] = decryptValue(entry.value);
-  }
-  return resolved;
+export async function decryptCredentialMap(
+  entries: StoredEntry[],
+): Promise<Record<string, string>> {
+  return Object.fromEntries(
+    await Promise.all(
+      entries.map(async (entry) => [entry.key, await decryptValue(entry.value)]),
+    ),
+  );
 }
 
 export function encryptCredentialEntries(
-  entries: Array<{ key: string; value: string }>,
-): Array<{ key: string; value: string }> {
-  return entries.map((entry) => ({
-    key: entry.key,
-    value: encryptValue(entry.value),
-  }));
+  entries: StoredEntry[],
+): Promise<StoredEntry[]> {
+  return Promise.all(
+    entries.map(async (entry) => ({
+      key: entry.key,
+      value: await encryptValue(entry.value),
+    })),
+  );
 }

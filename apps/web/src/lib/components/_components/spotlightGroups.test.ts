@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import {
   GROUP_LABEL,
   groupHits,
-  iconForHit,
   iconForRecent,
   type HitType,
   type SpotlightHit,
@@ -22,14 +21,9 @@ const ALL_TYPES = Object.keys(GROUP_LABEL).filter((key): key is HitType =>
 );
 
 describe("spotlight grouping", () => {
-  test.each(ALL_TYPES)("shows %s results in their own group", (type) => {
-    expect(groupHits([hit(type)])).toEqual([{ type, items: [hit(type)] }]);
-  });
-
-  test("every type has a label and an icon", () => {
+  test("shows every type of result in its own group", () => {
     for (const type of ALL_TYPES) {
-      expect(GROUP_LABEL[type]).toBeTruthy();
-      expect(iconForHit(type, "A title")).toBeTruthy();
+      expect(groupHits([hit(type)])).toEqual([{ type, items: [hit(type)] }]);
     }
   });
 

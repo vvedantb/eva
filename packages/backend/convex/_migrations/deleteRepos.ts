@@ -1,11 +1,18 @@
+import { invalidateInboxScope } from "../_inboxScope";
+import { deleteRepoRow } from "../repoUtils";
+import { clearProviderVars } from "../_envVars/documentStore";
+import { runBadge } from "../_automations/runStatus";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { v } from "convex/values";
 import { deleteChatLogEntries } from "../chatLog";
+import { deleteProjectEstimates } from "../_projects/ledger";
 import { listSessionChats } from "../_sessionChats/helpers";
 import { deleteChatRows } from "../_sessionChats/purge";
 import { deleteLog } from "../_logs/resultEvents";
+import { projectMeter } from "../_logs/projectMeter";
+import { projectSources } from "../_chatSource/projectSessions";
 import {
   pagedReader,
   READ_PAGE_SIZE,
@@ -76,6 +83,13 @@ export const deleteRepoStep = internalMutation({
             kind: "project",
             projectId: project._id,
           });
+          deleted += await deleteProjectEstimates(ctx, project._id);
+          const [meter, sources] = await Promise.all([
+            projectMeter(ctx.db, project._id),
+            projectSources(ctx.db, project._id),
+          ]);
+          if (meter) await ctx.db.delete(meter._id);
+          if (sources) await ctx.db.delete(sources._id);
           await ctx.db.delete(project._id);
           deleted++;
         }
@@ -137,6 +151,7 @@ export const deleteRepoStep = internalMutation({
             }
           }
           for (const chat of chats) {
+            if (chat.agentRosterId) await ctx.db.delete(chat.agentRosterId);
             await ctx.db.delete(chat._id);
             deleted++;
           }
@@ -156,6 +171,7 @@ export const deleteRepoStep = internalMutation({
             kind: "session",
             sessionId: session._id,
           });
+          if (session.projectActivityId) await ctx.db.delete(session.projectActivityId);
           await ctx.db.delete(session._id);
           deleted++;
         }
@@ -180,6 +196,7 @@ export const deleteRepoStep = internalMutation({
             await ctx.db.delete(e._id);
             deleted++;
           }
+          if (doc.listEntryId) await ctx.db.delete(doc.listEntryId);
           await ctx.db.delete(doc._id);
           deleted++;
         }
@@ -209,6 +226,16 @@ export const deleteRepoStep = internalMutation({
           await ctx.db.delete(snapshot._id);
           deleted++;
         }
+        const contents = await readAllPages((cursor) =>
+          pagedReader(ctx.db)
+            .query("preparedContents")
+            .withIndex("by_repo_and_computer", (q) => q.eq("repoId", repoId))
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        );
+        for (const { _id } of contents) {
+          await ctx.db.delete(_id);
+          deleted++;
+        }
         break;
       }
 
@@ -229,10 +256,14 @@ export const deleteRepoStep = internalMutation({
               .paginate({ cursor, numItems: READ_PAGE_SIZE }),
           );
           for (const r of runs) {
+            if (r.activityLogId) await ctx.db.delete(r.activityLogId);
             await ctx.db.delete(r._id);
             deleted++;
           }
+          const badge = await runBadge(ctx.db, automation._id);
+          if (badge) await ctx.db.delete(badge._id);
           await ctx.db.delete(automation._id);
+          if (automation.sendEmail) await invalidateInboxScope(ctx, automation.createdBy);
           deleted++;
         }
         break;
@@ -275,6 +306,7 @@ export const deleteRepoStep = internalMutation({
             .withIndex("by_repo", (q) => q.eq("repoId", repoId))
             .paginate({ cursor, numItems: READ_PAGE_SIZE }),
         );
+        await clearProviderVars(ctx.db, repoId);
         for (const row of repoEnvVars) {
           await ctx.db.delete(row._id);
           deleted++;
@@ -289,6 +321,16 @@ export const deleteRepoStep = internalMutation({
           await ctx.db.delete(row._id);
           deleted++;
         }
+        const prReviews = await readAllPages((cursor) =>
+          pagedReader(ctx.db)
+            .query("prReviews")
+            .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        );
+        for (const row of prReviews) {
+          await ctx.db.delete(row._id);
+          deleted++;
+        }
         const logs = await readAllPages((cursor) =>
           pagedReader(ctx.db)
             .query("logs")
@@ -296,7 +338,7 @@ export const deleteRepoStep = internalMutation({
             .paginate({ cursor, numItems: READ_PAGE_SIZE }),
         );
         for (const row of logs) {
-          await deleteLog(ctx.db, row._id);
+          await deleteLog(ctx, row);
           deleted++;
         }
         break;
@@ -353,7 +395,7 @@ export const deleteRepoStep = internalMutation({
 
       case "repo": {
         if (repo !== null) {
-          await ctx.db.delete(repoId);
+          await deleteRepoRow(ctx, repo);
           deleted++;
         }
         const grand = totalDeleted + deleted;

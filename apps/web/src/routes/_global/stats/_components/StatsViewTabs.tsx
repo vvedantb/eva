@@ -1,5 +1,6 @@
 import { Tabs, TabsList, TabsTrigger } from "@vvedantb/ui";
-import type { StatsView } from "@/lib/search-params";
+
+export type StatsView = "impact" | "usage" | "runs";
 
 const VIEWS: ReadonlyArray<{ value: StatsView; label: string }> = [
   { value: "impact", label: "Impact" },
@@ -12,6 +13,10 @@ export const STATS_VIEW_ORDER = VIEWS.map((view) => view.value);
 
 function isStatsView(value: string): value is StatsView {
   return VIEWS.some((view) => view.value === value);
+}
+
+export function statsViewFromPath(segment: string | undefined): StatsView {
+  return VIEWS.find((view) => view.value === segment)?.value ?? "impact";
 }
 
 interface StatsViewTabsProps {

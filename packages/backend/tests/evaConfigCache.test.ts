@@ -8,7 +8,7 @@ const TIMEOUT_MS = 30_000;
 
 const CONFIG = JSON.stringify({
   version: 1,
-  snapshot: { build: ["pnpm install"], seed: [] },
+  snapshot: { build: ["pnpm install"], seed: ["copy-data"] },
   apps: [
     {
       path: "apps/web",
@@ -96,7 +96,7 @@ describe("applyEvaConfig", () => {
 
         const snapshot = await ctx.db.get(ids.snapshot);
         expect(snapshot?.buildCommands).toEqual(["pnpm install"]);
-        expect(snapshot?.seedCommands).toBeUndefined();
+        expect(snapshot?.seedCommands).toEqual(["copy-data"]);
       });
     },
     TIMEOUT_MS,

@@ -1,5 +1,10 @@
 import { describe, it, expect } from "bun:test";
+import { convexTest } from "convex-test";
+import { api } from "../convex/_generated/api";
+import schema from "../convex/schema";
+import { modules } from "./_helpers/convexModules";
 import {
+  CHANGELOG_AUTOMATION_TITLE,
   changelogDisplayMarkdown,
   parseChangelog,
   tallyChangelogFeedback,
@@ -13,6 +18,38 @@ const structured = {
     { category: "new", title: "Agent <memory>", summary: "Agents remember facts.", highlight: true },
   ],
 };
+
+it("pages the oldest matching automation within budget and keeps feedback private", async () => {
+  const t = convexTest({ schema, modules, transactionLimits: { bytesRead: 6500 } });
+  await t.run(async ({ db }) => {
+    const createdBy = await db.insert("users", { clerkId: "publisher" });
+    await db.insert("users", { clerkId: "reader" });
+    const repoId = await db.insert("githubRepos", { owner: "test", name: "app", installationId: 1, connectedBy: createdBy });
+    const base = {
+      repoId, createdBy, title: CHANGELOG_AUTOMATION_TITLE, description: "Weekly", cronSchedule: "",
+      enabled: true, sendEmail: false, createdAt: 0, updatedAt: 0,
+    };
+    await db.insert("automations", { ...base, title: "Unrelated", description: "x".repeat(20_000) });
+    const automationId = await db.insert("automations", base);
+    await db.insert("automations", base);
+    for (let i = 1; i <= 7; i++) {
+      await db.insert("automationRuns", {
+        repoId, automationId, status: "success", acknowledged: false,
+        startedAt: i, finishedAt: i, resultSummary: JSON.stringify(structured),
+      });
+    }
+  });
+  const read = (subject: string, cursor: string | null = null) =>
+    t.withIdentity({ subject }).query(api.changelog.listChangelog, { paginationOpts: { numItems: 5, cursor } });
+  const first = await read("reader");
+  expect(first.page.map(row => row.publishedAt)).toEqual([7, 6, 5, 4, 3]);
+  expect(first.page.every(row => !row.feedback)).toBe(true);
+  const older = await read("reader", first.continueCursor);
+  expect(older.page.map(row => row.publishedAt)).toEqual([2, 1]);
+  expect(older.isDone).toBe(true);
+  expect((await read("publisher")).page[0]?.feedback).toBeDefined();
+  expect((await t.withIdentity({ subject: "reader" }).query(api.changelog.getLatestChangelog, {}))?.publishedAt).toBe(7);
+});
 
 describe("parseChangelog", () => {
   it("accepts raw and ```json-fenced JSON", () => {
@@ -46,6 +83,7 @@ describe("buildChangelogEmailHtml", () => {
     appUrl: "https://app.example.com/",
     changelog,
     publishedAt: Date.UTC(2026, 9, 19, 3),
+    video: undefined,
     feedbackUrl: (f) =>
       `https://site.example/vote?vote=${f.vote}${"itemIndex" in f ? `&item=${f.itemIndex}` : ""}`,
   });

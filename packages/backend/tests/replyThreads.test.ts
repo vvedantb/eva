@@ -9,7 +9,6 @@ import {
   mentionsEva,
   threadAnswerContent,
   threadRootPreview,
-  threadTurnStatusText,
 } from "@eva/shared";
 import { modules } from "./_helpers/convexModules";
 
@@ -270,12 +269,6 @@ describe("threadRootPreview", () => {
 });
 
 describe("thread questions", () => {
-
-  test("the status line names a question", () => {
-    expect(threadTurnStatusText(false)).toBe("Eva is replying in a thread on");
-    expect(threadTurnStatusText(true)).toBe("Eva has a question in a thread on");
-  });
-
   test(
     "a question saved on the thread's last Eva reply stays until someone replies",
     async () => {

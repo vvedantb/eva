@@ -71,7 +71,7 @@ test("#1771 #1809 #1332: the card and Tasks tab Needs you counts equal the rows 
       const { counts, needsYou } = projectStatusFromRows(
         rows,
         failed,
-        undefined,
+        {},
       );
       const needsYouRows =
         projectTaskStatusSections(rows, failed).find(

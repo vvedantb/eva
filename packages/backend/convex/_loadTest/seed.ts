@@ -5,7 +5,7 @@ import type { MutationCtx } from "../_generated/server";
 
 type SeedDb = Pick<MutationCtx["db"], "insert">;
 import type { Id } from "../_generated/dataModel";
-import { DAILY_STANDUP_KEY } from "../_automations/systemAutomations";
+import { DAILY_STANDUP_KEY } from "../_automationEvents/labels";
 
 export const FOCAL_CLERK_ID = "loadtest_focal_user";
 

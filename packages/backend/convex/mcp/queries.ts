@@ -2,9 +2,15 @@ import { WORK_STATUSES, type TaskStatus } from "@eva/shared/taskMeta";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
+import { findRepoEnvVarDoc, findTeamEnvVarDoc } from "../_envVars/documentStore";
 import { gatherAccessibleRepos } from "../_githubRepos/helpers";
-import { hasRepoAccess } from "../functions";
+import {
+  hasRepoAccess,
+  isPrivateSession,
+} from "../functions";
 import type { ProjectStage } from "@eva/shared/projectStatus";
+import { PROJECT_STAGES } from "@eva/shared/projectView";
+import { projectStageValidator } from "../_validators/enums";
 import { derivedProjectStage } from "../_projects/taskTable";
 import { archivedProjectIds, isEntityDeleted } from "../numId";
 import { isSessionArchived } from "../_sessions/archive";
@@ -83,8 +89,27 @@ export const getUserByClerkId = internalQuery({
   },
 });
 
+async function reposWithEnvVar(ctx: QueryCtx, repos: Doc<"githubRepos">[], key: string) {
+  const teams = new Map<Id<"teams">, Promise<boolean>>();
+  const matches = await Promise.all(repos.map(async ({ _id, teamId }) => {
+    if (teamId) {
+      const shared = teams.get(teamId) ?? findTeamEnvVarDoc(ctx.db, teamId)
+        .then(doc => doc?.vars.some(entry => entry.key === key) ?? false);
+      teams.set(teamId, shared);
+      if (await shared) return _id;
+    }
+    const local = await findRepoEnvVarDoc(ctx.db, _id);
+    return local?.vars.some(entry => entry.key === key) ? _id : null;
+  }));
+  return new Set(matches);
+}
+
 export const listUserRepos = internalQuery({
-  args: { userId: v.string() },
+  args: {
+    userId: v.string(),
+    envKey: v.optional(v.string()),
+    includeHidden: v.optional(v.boolean()),
+  },
   returns: v.array(
     v.object({
       id: v.string(),
@@ -92,15 +117,18 @@ export const listUserRepos = internalQuery({
       name: v.string(),
       rootDirectory: v.union(v.string(), v.null()),
       mcpRootPrompt: v.union(v.string(), v.null()),
+      hasEnvVar: v.optional(v.boolean()),
       hidden: v.boolean(),
     }),
   ),
   handler: async (ctx, args) => {
     const userId = ctx.db.normalizeId("users", args.userId);
     if (!userId) return [];
-    const repos = await gatherAccessibleRepos(ctx.db, userId, true);
+    const repos = await gatherAccessibleRepos(ctx.db, userId, args.includeHidden ?? true);
+    const matches = args.envKey === undefined ? null : await reposWithEnvVar(ctx, repos, args.envKey);
     return repos.map((repo) => ({
       id: repo._id,
+      hasEnvVar: matches?.has(repo._id),
       owner: repo.owner,
       name: repo.name,
       rootDirectory: repo.rootDirectory ?? null,
@@ -259,6 +287,18 @@ const chatTargetValidator = v.object({
   projectNumId: v.optional(v.number()),
 });
 
+function canSeeSession(
+  session: Doc<"sessions">,
+  userId: Id<"users">,
+  seesPrivate = false,
+): boolean {
+  return !isPrivateSession(session) || (seesPrivate && session.userId === userId);
+}
+
+function existsForOtherAgents(...args: Parameters<typeof canSeeSession>): boolean {
+  return args[0].controlsComputer !== true && canSeeSession(...args);
+}
+
 export const resolveChatTargetForUser = internalQuery({
   args: {
     userId: v.string(),
@@ -268,6 +308,7 @@ export const resolveChatTargetForUser = internalQuery({
     prUrl: v.optional(v.string()),
     repoId: v.optional(v.string()),
     includeDeleted: v.optional(v.boolean()),
+    seesPrivate: v.optional(v.boolean()),
   },
   returns: v.union(v.null(), chatTargetValidator),
   handler: async (
@@ -280,6 +321,7 @@ export const resolveChatTargetForUser = internalQuery({
     const hit = await findChatTargetByRef(ctx, args);
     if (!hit) return null;
     const repoId = hit.doc.repoId;
+    if (hit.kind === "session" && !canSeeSession(hit.doc, userId, args.seesPrivate)) return null;
     if (!(await hasRepoAccess(ctx.db, repoId, userId))) return null;
     const repo = await ctx.db.get(repoId);
     if (!repo) return null;
@@ -372,8 +414,6 @@ function asWorkStatus(
 ): TaskStatus | undefined {
   return WORK_STATUSES.find((candidate) => candidate === status);
 }
-
-const PROJECT_STAGES: readonly ProjectStage[] = ["todo", "in_progress", "done"];
 
 function asProjectStage(status: string): ProjectStage | undefined {
   return PROJECT_STAGES.find((candidate) => candidate === status);
@@ -501,6 +541,7 @@ export const listEntitiesForUser = internalQuery({
     kind: v.optional(mcpEntityKindValidator),
     status: v.optional(v.string()),
     limit: v.number(),
+    seesPrivate: v.optional(v.boolean()),
   },
   returns: v.object({
     entities: v.array(listedEntityValidator),
@@ -534,7 +575,9 @@ export const listEntitiesForUser = internalQuery({
         await Promise.all(
           kinds.map(async (kind) => {
             if (kind === "session") {
-              const docs = await scanSessions(ctx, repoId, args.status, take);
+              const docs = (
+                await scanSessions(ctx, repoId, args.status, take)
+              ).filter((doc) => existsForOtherAgents(doc, userId, args.seesPrivate));
               const sessionRows = await Promise.all(
                 docs.map(async (doc) => ({
                   kind,
@@ -611,6 +654,7 @@ export const listAgentSessions = internalQuery({
     userId: v.string(),
     repoIds: v.array(v.string()),
     includeIdle: v.boolean(),
+    seesPrivate: v.optional(v.boolean()),
   },
   returns: v.array(
     v.object({
@@ -647,7 +691,8 @@ export const listAgentSessions = internalQuery({
             (row) =>
               isWorkSession(row) &&
               !isEntityDeleted(row) &&
-              !isSessionArchived(row),
+              !isSessionArchived(row) &&
+              existsForOtherAgents(row, userId, args.seesPrivate),
             AGENT_SCAN_PER_REPO,
           ),
           archivedProjectIds(ctx.db, repoId),
@@ -677,12 +722,7 @@ export const listAgentSessions = internalQuery({
 
 export const projectStage = internalQuery({
   args: { projectId: v.string() },
-  returns: v.union(
-    v.literal("todo"),
-    v.literal("in_progress"),
-    v.literal("done"),
-    v.null(),
-  ),
+  returns: v.union(projectStageValidator, v.null()),
   handler: async (ctx, args) => {
     const projectId = ctx.db.normalizeId("projects", args.projectId);
     const project = projectId ? await ctx.db.get(projectId) : null;
@@ -715,48 +755,6 @@ export const entityIsExecuting = internalQuery({
           await openChatEntityIdsFor(ctx.db, projectId),
         )
       : false;
-  },
-});
-
-/** The repos that hold `key` themselves or through their team, in order. */
-export const reposWithEnvVar = internalQuery({
-  args: { repoIds: v.array(v.string()), key: v.string() },
-  returns: v.array(v.string()),
-  handler: async (ctx, { repoIds, key }): Promise<string[]> => {
-    const teamHasKey = new Map<string, Promise<boolean>>();
-    const teamHoldsKey = (teamId: Id<"teams">): Promise<boolean> => {
-      const cached = teamHasKey.get(teamId);
-      if (cached) return cached;
-      const pending = ctx.db
-        .query("teamEnvVars")
-        .withIndex("by_team", (q) => q.eq("teamId", teamId))
-        .first()
-        .then(
-          (teamVars) => teamVars?.vars.some((e) => e.key === key) ?? false,
-        );
-      teamHasKey.set(teamId, pending);
-      return pending;
-    };
-
-    const hits = await Promise.all(
-      repoIds.map(async (rawId) => {
-        const repoId = ctx.db.normalizeId("githubRepos", rawId);
-        if (!repoId) return false;
-        const [repoVars, repo] = await Promise.all([
-          ctx.db
-            .query("repoEnvVars")
-            .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-            .first(),
-          ctx.db.get(repoId),
-        ]);
-        if (repoVars?.vars.some((e) => e.key === key)) {
-          return true;
-        }
-        const teamId = repo?.teamId;
-        return teamId ? teamHoldsKey(teamId) : false;
-      }),
-    );
-    return repoIds.filter((_, index) => hits[index]);
   },
 });
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useWhileMounted } from "@eva/shared/whileMounted";
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
@@ -30,6 +31,7 @@ export function NewAppsDialog({
   const importDetectedApps = useAction(api.github.importDetectedApps);
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
   const [saving, setSaving] = useState(false);
+  const closeAfterSave = useWhileMounted(onClose);
 
   const codebases = new Map<string, NewApp[]>();
   for (const app of apps) {
@@ -64,7 +66,7 @@ export function NewAppsDialog({
     setSaving(true);
     try {
       await importAll();
-      onClose();
+      closeAfterSave();
     } catch (err) {
       toast.error(
         userFacingErrorMessage(

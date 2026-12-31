@@ -11,12 +11,24 @@ export type QuickTaskPageRow = FunctionReturnType<typeof api.sessions.listBoardP
 export type QuickTaskColumnCount = FunctionReturnType<typeof api.sessions.countBoard>;
 
 const QUICK_TASK_PAGE_SIZE = 30;
+const FIRST_BOARD_CARDS = 12;
 const lastPages = lastResultStore<PaginationResult<QuickTaskPageRow>>();
 const lastCounts = lastResultStore<QuickTaskColumnCount>();
 
+function shownColumns(filters: QuickTaskListFilters): ReadonlySet<BoardColumn> {
+  return new Set<BoardColumn>(filters.show === "projects" ? [] : filters.statuses);
+}
+
+function firstPageSize(column: BoardColumn, filters: QuickTaskListFilters) {
+  if (column === "todo" || column === "in_review") return QUICK_TASK_PAGE_SIZE;
+  const indexed = filters.sortField === "updated" || filters.sortField === "created" || filters.sortField === "status";
+  const unfiltered = !filters.q.trim() && filters.user === "all" && filters.tags.length === 0 && filters.timeRange === "all";
+  return indexed && unfiltered ? FIRST_BOARD_CARDS : QUICK_TASK_PAGE_SIZE;
+}
+
 function quickTaskColumnArgs(repoIds: readonly Id<"githubRepos">[] | undefined, filters: QuickTaskListFilters) {
   const queryFilters = { ...quickTaskQueryFilters(filters), now: quickTaskQueryNow(filters.timeRange) };
-  const shown = new Set<BoardColumn>(filters.statuses);
+  const shown = shownColumns(filters);
   return (status: BoardColumn) =>
     repoIds === undefined || !shown.has(status) ? null : { ...queryFilters, repoIds: [...repoIds], column: status };
 }
@@ -25,19 +37,25 @@ export function quickTaskFirstQueries(repoIds: readonly Id<"githubRepos">[], fil
   const argsFor = quickTaskColumnArgs(repoIds, filters);
   return BOARD_COLUMNS.flatMap((status) => {
     const args = argsFor(status);
-    return args === null ? [] : [{ page: pageArgs(args, QUICK_TASK_PAGE_SIZE, null), count: args }];
+    return args === null ? [] : [pageArgs(args, firstPageSize(status, filters), null)];
   });
 }
 
 export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | undefined, filters: QuickTaskListFilters) {
-  const shown = new Set<BoardColumn>(filters.statuses);
+  const shown = shownColumns(filters);
   const argsFor = quickTaskColumnArgs(repoIds, filters);
-  const column = usePagedColumns(api.sessions.listBoardPage, BOARD_COLUMNS, argsFor, QUICK_TASK_PAGE_SIZE, lastPages);
+  const column = usePagedColumns(
+    api.sessions.listBoardPage, BOARD_COLUMNS, argsFor, QUICK_TASK_PAGE_SIZE, lastPages,
+    status => firstPageSize(status, filters),
+  );
   const countQuery = api.sessions.countBoard;
   const countName = getFunctionName(countQuery);
   const countArgs = BOARD_COLUMNS.flatMap((status) => {
     const args = argsFor(status);
-    return args === null ? [] : [{ status, args }];
+    const { status: phase, rows } = column(status);
+    const loadedRowsSettleCount = phase === "done" || rows.length > QUICK_TASK_COUNT_CAP;
+    if (!args || phase === "loading" || loadedRowsSettleCount) return [];
+    return [{ status, args }];
   });
   const countKeys = new Map<string, string>(countArgs.map(({ status, args }) => [status, `${countName}:${JSON.stringify(args)}`]));
   const counts: Record<string, QuickTaskColumnCount | Error | undefined> = useQueries(
@@ -46,6 +64,9 @@ export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | unde
     ),
   );
   const count = (status: string): QuickTaskColumnCount | undefined => {
+    const { status: phase, rows } = column(status);
+    if (rows.length > QUICK_TASK_COUNT_CAP) return { count: QUICK_TASK_COUNT_CAP, capped: true };
+    if (phase === "done") return { count: rows.length, capped: false };
     const key = countKeys.get(status);
     const result = key === undefined ? undefined : lastCounts.read(key, counts[status]);
     return result instanceof Error ? undefined : result;
@@ -56,7 +77,7 @@ export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | unde
     column,
     count,
     tasks: loading ? undefined : shownStatuses.flatMap((status) => column(status).rows),
-    total: shownStatuses.reduce((sum, status) => sum + (count(status)?.count ?? 0), 0),
+    total: shownStatuses.reduce((sum, status) => sum + (count(status)?.count ?? column(status).rows.length), 0),
   };
 }
 

@@ -1,4 +1,5 @@
 import { VercelLogo } from "@/lib/components/ui/providerLogos";
+import { IconServer as ServerLogo } from "@vvedantb/ui/icons";
 import type { EnvVarSlotEntry } from "./envVarSlotTypes";
 
 export const INFRA_ENV_VARS: ReadonlyArray<EnvVarSlotEntry> = [
@@ -32,5 +33,27 @@ export const INFRA_ENV_VARS: ReadonlyArray<EnvVarSlotEntry> = [
     placeholder: "prj_...",
     multiline: false,
     repoOnly: true,
+  },
+  {
+    id: "agent37",
+    label: "Agent37",
+    primaryKey: "AGENT37_API_KEY",
+    matchKeys: ["AGENT37_API_KEY"],
+    Logo: ServerLogo,
+    hint: "Agent37 API key. Lets an app run its sandboxes on Agent37.",
+    placeholder: "...",
+    multiline: false,
+    sandboxExclude: true,
+  },
+  {
+    id: "boat",
+    label: "boat",
+    primaryKey: "BOAT_API_KEY",
+    matchKeys: ["BOAT_API_KEY"],
+    Logo: ServerLogo,
+    hint: "boat API key. Lets an app run its sandboxes on boat.",
+    placeholder: "boat_...",
+    multiline: false,
+    sandboxExclude: true,
   },
 ];

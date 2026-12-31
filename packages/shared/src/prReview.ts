@@ -101,6 +101,24 @@ export interface PrBlocker {
   remedy: PrRemedy | null;
 }
 
+/** GitHub says the branch conflicts with its base; `mergeable: null` is still being worked out. */
+export function prHasConflicts(overview: {
+  mergeable: boolean | null;
+  mergeableState: string;
+}): boolean {
+  return overview.mergeable === false && overview.mergeableState === "dirty";
+}
+
+export const RESOLVE_CONFLICTS_CONFIRM = {
+  title: "Resolve Conflicts",
+  description:
+    "This will start the agent to merge the latest base branch changes and resolve any conflicts. The task will remain in code review after completion.",
+  confirmLabel: "Resolve Conflicts",
+} as const;
+
+/** GitHub sends no event when a PR starts to conflict, so the chip polls. */
+export const CONFLICT_POLL_MS = 60_000;
+
 export function mergeBlocker(overview: PrOverview): PrBlocker | null {
   if (overview.status !== "open") return null;
 
@@ -115,7 +133,9 @@ export function mergeBlocker(overview: PrOverview): PrBlocker | null {
     };
   }
 
-  const stackReason = overview.stack ? stackBlockingReason(overview.stack) : null;
+  const stackReason = overview.stack
+    ? stackBlockingReason(overview.stack)
+    : null;
   if (stackReason !== null) {
     return {
       kind: "stack",
@@ -140,7 +160,7 @@ export function mergeBlocker(overview: PrOverview): PrBlocker | null {
   }
 
   if (overview.mergeable === false) {
-    if (overview.mergeableState === "dirty") {
+    if (prHasConflicts(overview)) {
       return {
         kind: "conflicts",
         tone: "failure",
@@ -213,7 +233,10 @@ export function canMergePr(overview: PrOverview): boolean {
 
 export type MergeMethod = "merge" | "squash" | "rebase";
 
-export const MERGE_METHODS: ReadonlyArray<{ value: MergeMethod; label: string }> = [
+export const MERGE_METHODS: ReadonlyArray<{
+  value: MergeMethod;
+  label: string;
+}> = [
   { value: "squash", label: "Squash and merge" },
   { value: "merge", label: "Create a merge commit" },
   { value: "rebase", label: "Rebase and merge" },
@@ -277,6 +300,12 @@ export function mergeButtonLabel(overview: PrOverview): string {
   return count > 1 ? `Merge ${count} PRs` : "Merge";
 }
 
+/** The composer chip names what it merges; the review page's button sits on the PR already. */
+export function mergeChipLabel(overview: PrOverview): string {
+  const label = mergeButtonLabel(overview);
+  return label === "Merge" ? "Merge PR" : label;
+}
+
 export function revertSessionRequest(overview: PrOverview): {
   title: string;
   message: string;
@@ -293,7 +322,11 @@ export function revertSessionRequest(overview: PrOverview): {
   };
 }
 
-export function githubPrUrl(owner: string, repoName: string, prNumber: number): string {
+export function githubPrUrl(
+  owner: string,
+  repoName: string,
+  prNumber: number,
+): string {
   return `https://github.com/${owner}/${repoName}/pull/${prNumber}`;
 }
 

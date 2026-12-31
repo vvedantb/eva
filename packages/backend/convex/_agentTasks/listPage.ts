@@ -16,7 +16,7 @@ import {
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import schema from "../schema";
-import { authQuery, hasRepoAccess } from "../functions";
+import { scopedListQuery, isPrivateToSomeoneElse } from "../functions";
 import { literalUnion } from "../_validators/enums";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { POINT_READ_LIMIT } from "../chatReads";
@@ -26,6 +26,7 @@ import {
   lastRunStarts,
 } from "./queries";
 import { taskRunFailure } from "./taskRunStatus";
+import { boardCounts } from "./boardCounts";
 import { asWorkSession, asWorkSessions, type WorkSession } from "../_sessions/record";
 
 const columnValidator = literalUnion(BOARD_COLUMNS);
@@ -62,16 +63,15 @@ type ColumnArgs = QuickTaskQueryFilters & {
   repoIds: Id<"githubRepos">[];
   now: number;
   column: BoardColumn;
+  viewerId: Id<"users">;
 };
 
 async function accessibleRepoIds(
-  ctx: QueryCtx & { userId: Id<"users"> },
+  ctx: { canAccessRepo: (repoId: Id<"githubRepos">) => Promise<boolean> },
   repoIds: readonly Id<"githubRepos">[],
 ): Promise<Id<"githubRepos">[]> {
   const unique = [...new Set(repoIds)].slice(0, MAX_REPOS);
-  const allowed = await Promise.all(
-    unique.map((repoId) => hasRepoAccess(ctx.db, repoId, ctx.userId)),
-  );
+  const allowed = await Promise.all(unique.map(ctx.canAccessRepo));
   return unique.filter((_, i) => allowed[i]);
 }
 
@@ -84,7 +84,12 @@ function filterable(session: Task, lastRunStartedAt?: number) {
   };
 }
 
+function onViewersBoard(session: Task, args: ColumnArgs): boolean {
+  return session.computerId === undefined || (args.column === "done" && !isPrivateToSomeoneElse(session, args.viewerId));
+}
+
 function shows(session: Task, args: ColumnArgs, now: number): boolean {
+  if (!onViewersBoard(session, args)) return false;
   return quickTaskMatches(filterable(session), { ...args, statuses: [args.column] }, now);
 }
 
@@ -108,8 +113,8 @@ function columnStream(
 ) {
   const index =
     sort.field === "updatedAt"
-      ? "by_repo_project_workStatus_deleted_updatedAt"
-      : "by_repo_project_workStatus_deleted_createdAt";
+      ? "by_repo_project_workStatus_deleted_personal_updatedAt"
+      : "by_repo_project_workStatus_deleted_personal_createdAt";
   const streams = repoIds.map((repoId) =>
     stream(ctx.db, schema)
       .query("sessions")
@@ -118,7 +123,8 @@ function columnStream(
           .eq("repoId", repoId)
           .eq("projectId", undefined)
           .eq("workStatus", column)
-          .eq("deletedAt", undefined),
+          .eq("deletedAt", undefined)
+          .eq("personal", undefined),
       )
       .order(sort.order),
   );
@@ -137,12 +143,13 @@ async function readColumn(
     repoIds.map((repoId) =>
       ctx.db
         .query("sessions")
-        .withIndex("by_repo_project_workStatus_deleted_updatedAt", (q) =>
+        .withIndex("by_repo_project_workStatus_deleted_personal_updatedAt", (q) =>
           q
             .eq("repoId", repoId)
             .eq("projectId", undefined)
             .eq("workStatus", column)
-            .eq("deletedAt", undefined),
+            .eq("deletedAt", undefined)
+            .eq("personal", undefined),
         )
         .order("desc")
         .take(LIST_LIMIT),
@@ -171,7 +178,7 @@ async function readInReview(
     ),
   );
   return asWorkSessions(perRepo.flat())
-    .filter((session) => shows(session, args, args.now))
+    .filter((session) => session.personal === undefined && shows(session, args, args.now))
     .sort((a, b) => (a.review?.askedAt ?? 0) - (b.review?.askedAt ?? 0));
 }
 
@@ -196,10 +203,10 @@ async function columnInMemory(
   opts: PaginationOptions,
   now: number,
 ): Promise<PaginationResult<Task>> {
-  const candidates = await readColumn(ctx, repoIds, column);
+  const candidates = (await readColumn(ctx, repoIds, column)).filter((task) => onViewersBoard(task, args));
   const starts =
     args.sortField === "lastRun"
-      ? await lastRunStarts(ctx, candidates)
+      ? await lastRunStarts(ctx.db, candidates)
       : new Map<string, number>();
   const sorted = applyQuickTaskFilters(
     candidates.map((task) => ({
@@ -231,14 +238,15 @@ async function readBoardPage(
 }
 
 /**
- * One page of a Board column: work sessions outside any project, searched and
- * filtered. In Review comes as one large page, longest wait first, so its
+ * One page of a Board column: the team's work sessions outside any project,
+ * searched and filtered. Personal sessions (`isSomeoneElsesPersonal`) stay out, and a chat on a computer shows as `onViewersBoard` says. In Review comes as one large page, longest wait first, so its
  * per-person groups are whole.
  */
-export const listBoardPage = authQuery({
+export const listBoardPage = scopedListQuery({
   args: { ...filterArgs, paginationOpts: paginationOptsValidator },
   returns: paginationResultValidator(boardPageRowValidator),
-  handler: async (ctx, { paginationOpts, ...args }) => {
+  handler: async (ctx, { paginationOpts, ...filters }) => {
+    const args = { ...filters, viewerId: ctx.userId };
     const repoIds = await accessibleRepoIds(ctx, args.repoIds);
     if (repoIds.length === 0) {
       return { page: [], isDone: true, continueCursor: "" };
@@ -264,23 +272,25 @@ export const listBoardPage = authQuery({
   },
 });
 
-/**
- * How many sessions a Board column holds under the same search and filters as
- * `listBoardPage`, up to `QUICK_TASK_COUNT_CAP`: the column header shows
- * "99+" past it. It reads the column's filtered stream only until one task
- * past the cap, so a long column (Done) costs ~100 reads, not every task.
- * A sparse filter stops at `MAX_ROWS_READ` rows read; then `capped` is true
- * and `count` is a lower bound.
- */
-export const countBoard = authQuery({
+/** Shared totals can prove the cap. Filters and unresolved private counts use the viewer's live rows. */
+export const countBoard = scopedListQuery({
   args: filterArgs,
   returns: v.object({ count: v.number(), capped: v.boolean() }),
-  handler: async (ctx, args) => {
+  handler: async (ctx, filters) => {
+    const args = { ...filters, viewerId: ctx.userId };
     const repoIds = await accessibleRepoIds(ctx, args.repoIds);
     if (repoIds.length === 0) return { count: 0, capped: false };
     if (args.column === "in_review") {
       const { length } = await readInReview(ctx, repoIds, args);
       return { count: Math.min(length, QUICK_TASK_COUNT_CAP), capped: length > QUICK_TASK_COUNT_CAP };
+    }
+    if (ctx.person && !args.q.trim() && args.user === "all" && args.tags.length === 0 && args.timeRange === "all") {
+      const column = args.column;
+      const counts = await Promise.all(repoIds.map(repoId => boardCounts(ctx.db, repoId)));
+      const shared = counts.reduce((sum, row) => sum + (row?.[column] ?? 0), 0);
+      if (shared > QUICK_TASK_COUNT_CAP) return { count: QUICK_TASK_COUNT_CAP, capped: true };
+      const complete = counts.every(row => row && (column !== "done" || row.computerDone === 0));
+      if (complete) return { count: shared, capped: false };
     }
     const { page, isDone } = await columnStream(
       ctx,

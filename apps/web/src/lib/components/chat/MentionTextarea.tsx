@@ -17,10 +17,8 @@ import {
   DataMentionHoverCardBody,
   SkillMentionHoverCardBody,
   isSkillTokenId,
-  mergeMentionItems,
 } from "@/lib/components/mentions";
 import type { ChatRepo } from "@/lib/components/chat/chatBodyUtils";
-import { useDataMentionItems } from "@/lib/hooks/useDataMentionItems";
 import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
 import { useDataMentionNavigate } from "@/lib/useDataMentionNavigate";
 import { useInlineSuggestion } from "@/lib/hooks/useInlineSuggestion";
@@ -44,6 +42,7 @@ interface MentionTextareaProps {
   onBlockedSubmit?: () => void;
   onDraftChange?: (value: string) => void;
   mentionEva?: boolean;
+  disabled?: boolean;
   className?: string;
 }
 
@@ -63,6 +62,7 @@ export const MentionTextarea = forwardRef<
     predictionTarget,
     onBlockedSubmit,
     onDraftChange,
+    disabled,
     className,
   },
   ref,
@@ -73,8 +73,7 @@ export const MentionTextarea = forwardRef<
   const value = controller.textInput.value;
   const teammates = usePeopleMentionItems(repo?.id);
   const peopleItems = mentionEva ? [EVA_MENTION_ITEM, ...teammates] : teammates;
-  const dataItems = useDataMentionItems(repo?.id);
-  const { items, peopleIds } = mergeMentionItems(peopleItems, dataItems);
+  const peopleIds = new Set(peopleItems.map((person) => person.id));
   const navigateToData = useDataMentionNavigate();
   const flags = useQuery(api.auth.getExperimentalFlags);
   const completion = useInlineSuggestion(
@@ -138,12 +137,13 @@ export const MentionTextarea = forwardRef<
 
   const handleSkillChipClick = (_skillId: string) => {
     if (simpleChatActivity || !skillsSettingsHref) return;
-    navigate({ to: skillsSettingsHref });
+    void navigate({ to: skillsSettingsHref });
   };
 
   return (
     <MentionEditor
       ref={ref}
+      disabled={disabled}
       value={value}
       onValueChange={handleValueChange}
       onHistoryNavigate={
@@ -154,8 +154,8 @@ export const MentionTextarea = forwardRef<
         suggestion ? () => handleValueChange(value + suggestion) : undefined
       }
       onDismissSuggestion={dismiss}
-      items={items}
-      otherReposFrom={repo?.id}
+      items={peopleItems}
+      dataRepoId={repo?.id}
       slashItems={skillItems}
       popupLayout="panel"
       onMentionChipClick={handleMentionChipClick}

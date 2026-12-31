@@ -1,7 +1,7 @@
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type QueryCtx } from "./_generated/server";
-import { assertMessageParentAccess, authMutation, authQuery } from "./functions";
+import { assertMessageParentAccess, assertMessageReadAccess, authMutation, authQuery, scopedListQuery } from "./functions";
 import {
   feedbackChatFields,
   feedbackSentimentValidator,
@@ -63,11 +63,11 @@ function cleanComment(comment: string | undefined): string | undefined {
 }
 
 /** Every feedback row in one chat, for the transcript to place under its turn. */
-export const listForChat = authQuery({
+export const listForChat = scopedListQuery({
   args: { parentId: messageFields.parentId },
   returns: v.array(feedbackChatRowValidator),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const rows = await ctx.db
       .query("feedback")
       .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
@@ -340,6 +340,7 @@ const feedbackListRowValidator = v.object({
   repoId: v.optional(v.id("githubRepos")),
   userName: v.optional(v.string()),
   source: feedbackListSourceValidator,
+  canOpen: v.boolean(),
 });
 
 function userName(user: Doc<"users"> | null): string | undefined {
@@ -351,8 +352,8 @@ function userName(user: Doc<"users"> | null): string | undefined {
 }
 
 /**
- * The newest feedback across every chat the caller can open, newest first,
- * plus reports from outside Eva the caller sent (every one for an Eva admin).
+ * The newest feedback, newest first: every chat the caller can open plus the
+ * reports they sent from outside Eva. An Eva admin gets all of it.
  * Filters (repo, author, sentiment) run on the client over this list.
  */
 export const list = authQuery({
@@ -366,12 +367,13 @@ export const list = authQuery({
     const repoCache: RepoCache = new Map();
     const access = new Map<string, boolean>();
     const users = new Map<string, string | undefined>();
-    let callerIsAdmin: boolean | undefined;
+    const callerIsAdmin = ctx.viewer.isAdmin === true;
     const result = [];
     for (const row of recent) {
       let source: Infer<typeof feedbackListSourceValidator>;
       let anchor: { messageId?: Id<"messages">; recapId?: Id<"chatRecaps"> } =
         {};
+      let canOpen = false;
       if (isChatFeedback(row)) {
         const arg = chatSourceArgFromFields(row);
         if (!arg) continue;
@@ -383,7 +385,8 @@ export const list = authQuery({
           canSee = await callerCanSeeChatSource(ctx, arg);
           access.set(key, canSee);
         }
-        if (!canSee) continue;
+        if (!canSee && !callerIsAdmin) continue;
+        canOpen = canSee;
         const chatSource = await resolveChatSource(ctx, row, repoCache);
         if (!chatSource) continue;
         source = chatSource;
@@ -392,10 +395,7 @@ export const list = authQuery({
           ...(row.recapId ? { recapId: row.recapId } : {}),
         };
       } else {
-        if (row.userId !== ctx.userId) {
-          callerIsAdmin ??= await isAppAdmin(ctx.db, ctx.userId);
-          if (!callerIsAdmin) continue;
-        }
+        if (row.userId !== ctx.userId && !callerIsAdmin) continue;
         const repo = row.repoId
           ? await repoFromCache(ctx, row.repoId, repoCache)
           : null;
@@ -420,6 +420,7 @@ export const list = authQuery({
         ...(row.repoId ? { repoId: row.repoId } : {}),
         ...(name ? { userName: name } : {}),
         source,
+        canOpen,
       });
     }
     return result;

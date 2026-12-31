@@ -26,14 +26,14 @@ no longer gate a kill; they survive only as the durations quoted in
 | `CLAUDE_NO_OUTPUT_TIMEOUT_MS`             | 60000   | SDK-runner silence watchdog base (×5 in every runner).     |
 | `CLAUDE_FIRST_EVENT_TIMEOUT_MS`           | 90000   | Quoted in the no-first-event failure message.              |
 | `CLAUDE_FIRST_ASSISTANT_EVENT_TIMEOUT_MS` | 120000  | Quoted in the no-assistant-event failure message.          |
-| `CLAUDE_MAX_TOTAL_RUNTIME_MS`             | 3 h     | Turn cap; default `TURN_MAX_RUNTIME_MS` in `@eva/shared`.  |
+| `CLAUDE_MAX_TOTAL_RUNTIME_MS`             | 8 h     | Turn cap; default `TURN_MAX_RUNTIME_MS` in `@eva/shared`.  |
 
 Watchdog interval: `NO_OUTPUT_CHECK_INTERVAL_MS` = 5000 (fixed in `config.ts`).
 
 Daemon claim poll (`runtime/daemonProcess.ts`, fixed constants): a daemon looks for work every 250ms while a turn is in flight, every 50ms within 30s of the last activity, and every 1000ms when idle. `runtime/claimGate.ts` decides which of those looks reach Convex. The gate subscribes to `sessionWorkflow:hasPendingClaim` over a WebSocket:
 
-- Quiet chat, socket up: only a safety claim goes out, every 5s mid-turn and every 15s when idle. New work wakes the daemon at once.
-- Work pending, steer acknowledgements to report, socket down, or no answer yet: every look sends a claim.
+- A quiet chat with a connected, authenticated subscription makes no periodic claims. New work wakes the daemon at once.
+- Pending work, an unconfirmed claim, steer acknowledgements, a disconnected socket, expired credentials or a missing subscription answer all enable polling. The daemon retries an unconfirmed claim with the same ID.
 
 While a tool is in flight, idle checks are skipped — a tool call emits nothing between its start and its result, so silence there means work, not a hang. Only max runtime applies until the result lands. There is no per-tool stall kill.
 
@@ -70,7 +70,7 @@ Every agent turn uses **both** the sandbox callback (this script) and Convex's t
 
 | Layer                        | Owner                                         | Values                     | Purpose                              |
 | ---------------------------- | --------------------------------------------- | -------------------------- | ------------------------------------ |
-| Callback `MAX_TOTAL_RUNTIME` | sandbox script                                | 3h (`TURN_MAX_RUNTIME_MS`) | Hard turn lifetime cap               |
+| Callback `MAX_TOTAL_RUNTIME` | sandbox script                                | 8h (`TURN_MAX_RUNTIME_MS`) | Hard turn lifetime cap               |
 | Turn lease reconciler        | `convex/turns.ts` `reconcile`                 | per-state lease            | Heartbeat staleness (every turn)     |
-| Chat turn backstop           | `convex/workflowWatchdog.ts` `handleStaleSessionChat` | 3.5h (`TURN_BACKSTOP_MS`) | Absolute backstop (chat turns, task runs included) |
-| Agent job backstop           | `convex/agentJobs.ts` `handleStale`           | 3.5h (`TURN_BACKSTOP_MS`)  | Absolute backstop (one-shot agents)  |
+| Chat turn backstop           | `convex/workflowWatchdog.ts` `handleStaleSessionChat` | 8.5h (`TURN_BACKSTOP_MS`) | Absolute backstop (chat turns, task runs included) |
+| Agent job backstop           | `convex/agentJobs.ts` `handleStale`           | 8.5h (`TURN_BACKSTOP_MS`)  | Absolute backstop (one-shot agents)  |

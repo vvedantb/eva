@@ -1,10 +1,8 @@
+import { invalidateInboxScope } from "./_inboxScope";
 import { v } from "convex/values";
+import { clearProviderVars } from "./_envVars/documentStore";
 import type { GenericDatabaseReader } from "convex/server";
-import {
-  internalMutation,
-  type MutationCtx,
-  type QueryCtx,
-} from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import {
   authQuery,
@@ -67,40 +65,6 @@ async function assertTeamMember(
     throw new Error("Not authorized");
   }
 }
-
-export const getOrCreatePersonal = internalMutation({
-  args: { userId: v.id("users") },
-  returns: v.id("teams"),
-  handler: async (ctx, args) => {
-    const teams = await readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("teams")
-        .withIndex("by_created_by", (q) => q.eq("createdBy", args.userId))
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    );
-
-    const personalTeam = teams.find((t) => t.isPersonal === true);
-    if (personalTeam) {
-      return personalTeam._id;
-    }
-
-    const teamId = await ctx.db.insert("teams", {
-      name: "Personal",
-      createdBy: args.userId,
-      createdAt: Date.now(),
-      isPersonal: true,
-    });
-
-    await ctx.db.insert("teamMembers", {
-      teamId,
-      userId: args.userId,
-      role: "owner",
-      joinedAt: Date.now(),
-    });
-
-    return teamId;
-  },
-});
 
 export const create = authMutation({
   args: {
@@ -302,6 +266,7 @@ export const remove = authMutation({
     );
     for (const member of allMembers) {
       await ctx.db.delete(member._id);
+      await invalidateInboxScope(ctx, member.userId);
     }
 
     const teamRepos = await readAllPages((cursor) =>
@@ -328,6 +293,7 @@ export const remove = authMutation({
       .query("teamEnvVars")
       .withIndex("by_team", (q) => q.eq("teamId", args.id))
       .first();
+    await clearProviderVars(ctx.db, args.id);
     if (teamEnvVars) {
       await ctx.db.delete(teamEnvVars._id);
     }

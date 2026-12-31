@@ -1,4 +1,4 @@
-import { IconPinnedFilled, IconPlus } from "@tabler/icons-react";
+import { IconPin, IconPlus } from "@vvedantb/ui/icons";
 import {
   Badge,
   Bar,
@@ -99,7 +99,7 @@ export function ReviewsDemo({ onEnd }: LandingDemoProps) {
               <div className="rv-side">
                 <div className="rv-recap">
                   <div className="rv-recap-head">
-                    <IconPinnedFilled size={14} aria-hidden />
+                    <IconPin active size={14} aria-hidden />
                     Recap
                   </div>
                   <Stream

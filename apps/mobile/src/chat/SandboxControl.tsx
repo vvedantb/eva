@@ -8,7 +8,7 @@ import {
   WAKE_EVA_RETRY_LABEL,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconAlertTriangle, IconPlayerPlay, IconPlayerStop } from "@tabler/icons-react-native";
+import { IconAlertTriangle, IconPlayerPlay, IconPlayerStop } from "@vvedantb/native-ui/icons";
 import { Button, Spinner } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";

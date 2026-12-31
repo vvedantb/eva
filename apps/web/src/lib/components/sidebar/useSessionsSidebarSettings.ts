@@ -9,7 +9,7 @@ import {
   type SessionSortOrder,
   type SessionsSidebarSettings,
 } from "./_utils/sessionsSidebarSettings";
-import type { SessionListGrouping } from "@eva/shared";
+import type { WorkListGrouping } from "@eva/shared";
 
 export function useSessionsSidebarSettings() {
   const [raw, setRaw] = useLocalStorage<SessionsSidebarSettings>(
@@ -44,7 +44,7 @@ export function useSessionsSidebarSettings() {
     setShowAll: (showAll: boolean) => {
       setRaw((prev) => ({ ...parseSessionsSidebarSettings(prev), showAll }));
     },
-    setGroupBy: (groupBy: SessionListGrouping) => {
+    setGroupBy: (groupBy: WorkListGrouping) => {
       setRaw((prev) => ({ ...parseSessionsSidebarSettings(prev), groupBy }));
     },
   };

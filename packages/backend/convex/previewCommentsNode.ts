@@ -22,6 +22,7 @@ const sendBody = z.object({
     .optional(),
   attachments: z.array(z.string()).max(MAX_CHAT_ATTACHMENTS).optional(),
 });
+const viewersBody = z.object({ sessionId: z.uuid() });
 const resolveBody = z.object({ id: z.string(), resolved: z.boolean() });
 
 interface HandleResult {
@@ -36,6 +37,7 @@ export const handle = internalAction({
       v.literal("send"),
       v.literal("upload"),
       v.literal("resolve"),
+      v.literal("viewers"),
     ),
     token: v.string(),
     body: v.string(),
@@ -87,6 +89,14 @@ export const handle = internalAction({
           attachments: body.attachments ?? [],
         });
         return { status: 200, json: JSON.stringify({ ok: true }) };
+      }
+      if (args.op === "viewers") {
+        const viewers = await ctx.runMutation(internal.previewPresence.viewersForUser, {
+          userId,
+          chatId,
+          ...viewersBody.parse(raw),
+        });
+        return { status: 200, json: JSON.stringify({ viewers }) };
       }
       const body = resolveBody.parse(raw);
       await ctx.runMutation(internal.previewComments.setResolvedForUser, {

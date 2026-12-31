@@ -70,7 +70,7 @@ export function SpotlightSearch() {
       subtitle: hit.subtitle,
       href: hit.href,
     });
-    navigate({ to: hit.href });
+    void navigate({ to: hit.href });
     setIsOpen(false);
     setSearch("");
   };

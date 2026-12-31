@@ -17,7 +17,7 @@ import {
   CenteredSpinner,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { IconSparkles } from "@tabler/icons-react";
+import { IconSparkles } from "@vvedantb/ui/icons";
 import { useState } from "react";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
 import { catchMutationError } from "@/lib/utils/mutationToast";

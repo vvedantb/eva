@@ -21,7 +21,7 @@ export const revealValue = action({
       internal.teamEnvVars.getAllInternal,
       { teamId: args.teamId },
     );
-    return decryptStoredEntry(vars, args.key);
+    return await decryptStoredEntry(vars, args.key);
   },
 });
 
@@ -37,7 +37,7 @@ export const upsertVar = action({
   handler: async (ctx, args) => {
     await rejectSandboxCaller(ctx);
     await assertActionTeamAccess(ctx, args.teamId);
-    const stored = encryptValue(args.value);
+    const stored = await encryptValue(args.value);
     await ctx.runMutation(internal.teamEnvVars.upsertVarInternal, {
       teamId: args.teamId,
       key: args.key,

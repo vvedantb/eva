@@ -45,7 +45,7 @@ function useStoredGroupOpen(storageKey: string) {
 
 interface SidebarAppGroupOpenOptions {
   storageKey: string;
-  sectionSegment: string;
+  sectionSegments: readonly string[];
   repos: RepoRow[] | undefined;
 }
 
@@ -60,7 +60,7 @@ export function useSidebarAppGroupOpen(
     if (open !== undefined) return open;
     return (
       repoMatchesPath(repo, pathname) &&
-      pathname.includes(options.sectionSegment)
+      options.sectionSegments.some((segment) => pathname.includes(segment))
     );
   };
 

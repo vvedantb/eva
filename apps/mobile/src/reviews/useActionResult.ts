@@ -1,5 +1,6 @@
+import { readableServerError } from "@eva/shared";
 import { toast } from "@vvedantb/native-ui/toast";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export type ActionResult<T> =
   | { status: "loading" }
@@ -16,11 +17,13 @@ export function useActionResult<T>(
   const [settled, setSettled] = useState<Settled<T> | null>(null);
   const [refreshingKey, setRefreshingKey] = useState<string | null>(null);
 
+  const newestReload = useRef(0);
+
   const settle = (next: Settled<T>) =>
     setSettled((previous) => (previous !== null && previous.key !== next.key ? previous : next));
   const failure = (keyed: string, cause: Error): Settled<T> => ({
     key: keyed,
-    result: { status: "error", message: cause.message || fallback },
+    result: { status: "error", message: readableServerError(cause, fallback) },
   });
 
   useEffect(() => {
@@ -47,14 +50,18 @@ export function useActionResult<T>(
     const hadData = current?.status === "ready";
     if (!hadData) setSettled(null);
     setRefreshingKey(key);
+    newestReload.current += 1;
+    const reloadId = newestReload.current;
     load(true).then(
       (data) => {
+        if (reloadId !== newestReload.current) return;
         setRefreshingKey(null);
         settle({ key, result: { status: "ready", data } });
       },
       (cause: Error) => {
+        if (reloadId !== newestReload.current) return;
         setRefreshingKey(null);
-        if (hadData) toast.error(cause.message || fallback);
+        if (hadData) toast.error(readableServerError(cause, fallback));
         else settle(failure(key, cause));
       },
     );

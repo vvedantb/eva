@@ -40,36 +40,3 @@ export function selectByProbability(
   scored.sort((a, b) => b.probability - a.probability);
   return scored.slice(0, MAX_PICKED).map((entry) => entry.index);
 }
-
-export function scoreOverlap(
-  question: string,
-  profile: { owns: string; askMeAbout: string; headline: string },
-): number {
-  const words = new Set(
-    question
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((word) => word.length > 2),
-  );
-  const hay = `${profile.owns} ${profile.askMeAbout} ${profile.headline}`
-    .toLowerCase()
-    .split(/[^a-z0-9]+/);
-  let score = 0;
-  for (const word of hay) {
-    if (word.length > 2 && words.has(word)) score += 1;
-  }
-  return score;
-}
-
-export function selectByOverlap(
-  question: string,
-  candidates: ReadonlyArray<CandidateProfile>,
-): number[] {
-  const scored: Array<{ index: number; score: number }> = [];
-  candidates.forEach((candidate, index) => {
-    const score = scoreOverlap(question, candidate);
-    if (score > 0) scored.push({ index, score });
-  });
-  scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, MAX_PICKED).map((entry) => entry.index);
-}

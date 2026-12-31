@@ -67,6 +67,7 @@ export const fetchPrDiff = internalAction({
       repo: repo.name,
       pull_number: args.prNumber,
     });
+    metaPromise.catch(() => {});
 
     let fullDiff: string;
     try {
@@ -236,81 +237,6 @@ export const getCommitDiff = action({
       repoId: args.repoId,
       sha: args.sha,
     });
-  },
-});
-
-const compareDiffResultValidator = v.object({
-  diff: v.string(),
-  truncated: v.boolean(),
-  unavailable: v.boolean(),
-});
-
-type CompareDiffResult = {
-  diff: string;
-  truncated: boolean;
-  unavailable: boolean;
-};
-
-const requestErrorSchema = z.object({ status: z.number() });
-
-export const fetchCompareDiff = internalAction({
-  args: {
-    repoId: v.id("githubRepos"),
-    baseSha: v.string(),
-    headSha: v.string(),
-  },
-  returns: compareDiffResultValidator,
-  handler: async (ctx, args): Promise<CompareDiffResult> => {
-    const { repo, octokit } = await getRepoOctokit(ctx, args.repoId);
-    let data: unknown;
-    try {
-      const res = await octokit.rest.repos.compareCommitsWithBasehead({
-        owner: repo.owner,
-        repo: repo.name,
-        basehead: `${args.baseSha}...${args.headSha}`,
-        mediaType: { format: "diff" },
-      });
-      data = res.data;
-    } catch (error) {
-      const parsed = requestErrorSchema.safeParse(error);
-      if (parsed.success && parsed.data.status === 404) {
-        return { diff: "", truncated: false, unavailable: true };
-      }
-      throw error;
-    }
-    const fullDiff = z.string().parse(data);
-
-    const truncated = fullDiff.length > MAX_DIFF_BYTES;
-    const diff = truncated
-      ? fullDiff.slice(0, fullDiff.lastIndexOf("\n", MAX_DIFF_BYTES))
-      : fullDiff;
-
-    return { diff, truncated, unavailable: false };
-  },
-});
-
-const compareDiffCache = new ActionCache(components.actionCache, {
-  action: internal._github.prDiff.fetchCompareDiff,
-  name: "compareDiffV1",
-  ttl: COMMIT_DIFF_CACHE_TTL_MS,
-});
-
-export const getCompareDiff = action({
-  args: {
-    repoId: v.id("githubRepos"),
-    baseSha: v.string(),
-    headSha: v.string(),
-    force: v.optional(v.boolean()),
-  },
-  returns: compareDiffResultValidator,
-  handler: async (ctx, args): Promise<CompareDiffResult> => {
-    await getActionRepoWithAccess(ctx, args.repoId);
-
-    return await compareDiffCache.fetch(
-      ctx,
-      { repoId: args.repoId, baseSha: args.baseSha, headSha: args.headSha },
-      { force: args.force === true },
-    );
   },
 });
 

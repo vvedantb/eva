@@ -1,6 +1,12 @@
+import { storeActivity } from "../_messages/activityLog";
 import { deploymentTarget, POLL_INTERVAL_MS, startDeploymentPoll } from "../_deployment/poll";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
-import { drainSteers, steerClaimArgs, releaseRequestedSteers } from "../_chat/steerClaim";
+import {
+  applySteerAcks,
+  drainSteers,
+  steerClaimArgs,
+  releaseRequestedSteers,
+} from "../_chat/steerClaim";
 import { v, type ObjectType } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { internal } from "../_generated/api";
@@ -12,7 +18,13 @@ import {
   prepareLinkedRepoSteps,
   publishLinkedRepoSteps,
 } from "./linkedRepoSteps";
-import { authMutation, authQuery, hasRepoAccess } from "../functions";
+import {
+  authMutation,
+  scopedListQuery,
+  scopedMutation,
+  hasSessionAccess,
+  hasSessionChatAccess,
+} from "../functions";
 import {
   aiModelValidator,
   DEFAULT_AI_MODEL,
@@ -45,18 +57,17 @@ import {
   type AssistantTurnResultPatch,
 } from "../_chat/chatResult";
 import { splitCoordinatorTurnReply } from "../_projects/replyParts";
-import { isCoordinatorWakePrompt } from "../_projects/coordinatorWakeDelivery";
+import { storedPromptKind } from "../_chat/turnPrompt";
 import { SILENT_REPLY, wakeTurnReply } from "@eva/shared";
 import { resolveStorageUrls } from "../_chat/storageUrls";
 import { buildSessionPrompt, SESSION_TOOLS } from "./sessionPrompt";
 import { buildSessionBranchName } from "../_git/branchNames";
-import { scheduleScopeCheck } from "../_scopeCheck/mutations";
 import {
   isPendingTurnLive,
   isTurnClaimed,
   isUnclaimedOpenTurn,
 } from "./pendingTurnRecovery";
-import type { MutationCtx } from "../_generated/server";
+import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { notifyThreadAnswer } from "../_mentions/notifyChatMentions";
 import {
@@ -67,18 +78,22 @@ import {
 import {
   backgroundAgentEntryValidator,
   coordinatorContextValidator,
+  type LastClaim,
 } from "../_validators/tableFields";
-import { mergeBackgroundAgents } from "./backgroundAgents";
+import { chatAgents, largeRoster, mergeBackgroundAgents, saveChatAgents } from "./backgroundAgents";
 import { deliveredContext } from "./coordinatorContext";
+import { readDaemonPrompt, restageDaemonPrompt } from "./daemonTurn";
 import { agentGoalArg, agentGoalPatch } from "../_chat/agentGoal";
 import { isDaemonClaimPaused } from "../_chat/daemonClaimPause";
 import { findPrimaryPullRequest } from "../_pullRequests/store";
 import {
   advanceTurn,
+  askerInPerson,
   claimStagedTurn,
   closeTurn,
   findLatestTurn,
   findOpenTurn,
+  runningLeaseTurn,
   isSupersededChatResult,
   leaseSyntheticTurn,
   openSessionChatTurn,
@@ -91,6 +106,7 @@ import {
   getSessionChatOrThrow,
   loadSessionChat,
   resolveDaemonChatId,
+  findMainChat,
   sessionChatPersistenceId,
   sessionChatPersistenceIdValidator,
   sessionChatStreamingEntityId,
@@ -98,9 +114,9 @@ import {
 import { errorMessage } from "@vvedantb/server";
 import { settleSessionPrs } from "../_agentTasks/settle";
 import { insertTurnFollowUp } from "../_messages/replies";
+import { showLimitedAnswerInChat } from "../_messages/commentAnswers";
 import {
   isReadOnlySandboxOwner,
-  isStandaloneSession,
   sessionOwner,
 } from "./owner";
 import { newestChatRow, newestChatRows } from "../_messages/taskEvents";
@@ -147,6 +163,22 @@ async function finalizeOpenSyntheticTurn(
   await ctx.db.patch(chatId, { syntheticTurnMessageId: undefined });
 }
 
+const FIRST_COPY_POLL_MS = 30_000;
+
+async function waitForFirstCopy(
+  step: WorkflowCtx,
+  start: { sessionId: Id<"sessions">; startAttempt: number },
+): Promise<number | null> {
+  let waits = await step.runMutation(internal.computerSnapshots.holdFirstChat, start);
+  if (!waits) return start.startAttempt;
+  while (waits) {
+    waits = await step.runMutation(internal.computerSnapshots.holdFirstChat, start, {
+      runAfter: FIRST_COPY_POLL_MS,
+    });
+  }
+  return await step.runMutation(internal.sessions.renewStart, start);
+}
+
 export const sessionSandboxStartupWorkflow = workflow.define({
   args: {
     sessionId: v.id("sessions"),
@@ -158,9 +190,17 @@ export const sessionSandboxStartupWorkflow = workflow.define({
     baseBranch: v.string(),
     repoId: v.id("githubRepos"),
     hasLinkedRepos: v.optional(v.boolean()),
-    startAttempt: v.optional(v.number()),
+    startAttempt: v.number(),
+    onComputer: v.optional(v.boolean()),
   },
   handler: async (step, args): Promise<void> => {
+    const startAttempt = args.onComputer
+      ? await waitForFirstCopy(step, {
+          sessionId: args.sessionId,
+          startAttempt: args.startAttempt,
+        })
+      : args.startAttempt;
+    if (startAttempt === null) return;
     await step.runAction(internal.sandbox.startSessionSandbox, {
       sessionId: args.sessionId,
       existingSandboxId: args.existingSandboxId,
@@ -170,7 +210,7 @@ export const sessionSandboxStartupWorkflow = workflow.define({
       branchName: args.branchName,
       baseBranch: args.baseBranch,
       repoId: args.repoId,
-      startAttempt: args.startAttempt,
+      startAttempt,
       hasLinkedRepos: args.hasLinkedRepos,
     });
 
@@ -192,14 +232,14 @@ export const sessionSandboxStartupWorkflow = workflow.define({
 
     await step.runMutation(internal.sessions.clearSandboxSetupPending, {
       sessionId: args.sessionId,
-      startAttempt: args.startAttempt,
+      startAttempt,
     });
   },
 });
 
 const sessionExecuteArgs = {
   chatId: v.id("sessionChats"),
-  message: v.string(),
+  message: v.optional(v.string()),
   model: aiModelValidator,
   reasoningLevel: v.optional(reasoningLevelValidator),
   thinkingEnabled: v.optional(v.boolean()),
@@ -346,7 +386,7 @@ async function runSessionTurn(
     sessionId,
   });
 
-  if (usesChatDaemon(data.model)) {
+  if (usesChatDaemon(data.model) && data.prompt !== undefined) {
     await step.runMutation(internal.sessionWorkflow.ensurePendingTurn, {
       chatId: args.chatId,
       prompt: data.prompt,
@@ -373,6 +413,7 @@ async function runSessionTurn(
     });
   } else {
     try {
+      if (data.prompt === undefined) throw new Error("Missing one-shot turn prompt");
       if (data.sandboxSetupPending) {
         await step.runAction(internal.sessionWorkflow.waitForSessionSetup, {
           sessionId,
@@ -447,6 +488,7 @@ async function runSessionTurn(
     result: result.result,
     error: result.error,
     activityLog: result.activityLog,
+    ...(result.stagedActivityId ? { stagedActivityId: result.stagedActivityId } : {}),
     model: args.model,
     pendingQuestion: result.pendingQuestion,
     beforeSha: result.beforeSha,
@@ -749,7 +791,7 @@ export const addAssistantPlaceholder = internalMutation({
 export const getSessionData = internalQuery({
   args: {
     chatId: v.id("sessionChats"),
-    message: v.string(),
+    message: sessionExecuteArgs.message,
     model: aiModelValidator,
     userId: v.id("users"),
   },
@@ -761,7 +803,7 @@ export const getSessionData = internalQuery({
     repoOwner: v.string(),
     repoName: v.string(),
     repoId: v.id("githubRepos"),
-    prompt: v.string(),
+    prompt: v.optional(v.string()),
     coordinatorContext: v.optional(coordinatorContextValidator),
     branchName: v.optional(v.string()),
     primaryPrUrl: v.optional(v.string()),
@@ -778,8 +820,8 @@ export const getSessionData = internalQuery({
   handler: async (ctx, args) => {
     const [{ chat, session }, user, triggeringUserMessage] = await Promise.all([
       getSessionChatOrThrow(ctx.db, args.chatId),
-      ctx.db.get(args.userId),
-      newestChatRow(ctx.db, args.chatId, { kind: "role", role: "user" }),
+      args.message === undefined ? null : ctx.db.get(args.userId),
+      args.message === undefined ? null : newestChatRow(ctx.db, args.chatId, { kind: "role", role: "user" }),
     ]);
 
     const [repo, primaryPr] = await Promise.all([
@@ -791,13 +833,8 @@ export const getSessionData = internalQuery({
     ]);
     if (!repo) throw new Error("Repository not found");
 
-    const { prompt, branchName, coordinatorContext } = await buildSessionPrompt(ctx, {
-      session,
-      chat,
-      repo,
-      user,
-      message: args.message,
-      model: args.model,
+    const prepared = args.message === undefined ? null : await buildSessionPrompt(ctx, {
+      session, chat, repo, user, message: args.message, model: args.model,
     });
 
     return {
@@ -808,9 +845,9 @@ export const getSessionData = internalQuery({
       repoOwner: repo.owner,
       repoName: repo.name,
       repoId: session.repoId,
-      prompt,
-      coordinatorContext,
-      branchName,
+      prompt: prepared?.prompt,
+      coordinatorContext: prepared?.coordinatorContext,
+      branchName: prepared?.branchName ?? (session.branchName || buildSessionBranchName(session._id)),
       primaryPrUrl: primaryPr?.prUrl,
       baseBranch: resolveSessionBaseBranch(session, repo),
       model: normalizeAIModel(args.model),
@@ -818,7 +855,7 @@ export const getSessionData = internalQuery({
       attachmentStorageIds: triggeringUserMessage?.attachmentStorageIds,
       linkedRepoCount: session.linkedRepoCount,
       sandboxSetupPending: session.sandboxSetupPending === true,
-      ownsPullRequests: isStandaloneSession(session),
+      ownsPullRequests: sessionOwner(session).kind === "standalone",
       projectTask: sessionOwner(session).kind === "task",
       readOnlyGit: isReadOnlySandboxOwner(sessionOwner(session)),
     };
@@ -836,7 +873,11 @@ export const recordDeliveredContext = internalMutation({
   handler: async (ctx, args) => {
     await ctx.db.patch(
       args.chatId,
-      await deliveredContext(ctx, args.coordinatorContext, args.turnId),
+      await deliveredContext(
+        ctx,
+        args.coordinatorContext,
+        args.coordinatorContext ? (await ctx.db.get(args.turnId))?.placeholderMessageId : undefined,
+      ),
     );
     return null;
   },
@@ -897,6 +938,7 @@ async function notifyAnswerInThread(
     turn.placeholderMessageId === undefined
       ? null
       : await ctx.db.get(turn.placeholderMessageId);
+  if (answer !== null && answer.replyTo !== turn.replyTo) return;
   await notifyThreadAnswer(ctx, {
     askerId: turn.askedBy,
     rootId: turn.replyTo,
@@ -910,12 +952,13 @@ function silentReplyContent(
   result: { success: boolean; result: string | null; pendingQuestion?: string },
 ): string | undefined {
   if (!result.success || result.pendingQuestion !== undefined) return undefined;
-  if (isCoordinatorWakePrompt(turn?.prompt)) return wakeTurnReply(result.result);
+  if (storedPromptKind(turn) === "wake") return wakeTurnReply(result.result);
   return result.result?.trim() === SILENT_REPLY ? SILENT_REPLY : undefined;
 }
 
 export const saveResult = internalMutation({
   args: {
+    stagedActivityId: v.optional(v.id("messageActivityLogs")),
     chatId: v.id("sessionChats"),
     turnId: v.id("turns"),
     success: v.boolean(),
@@ -929,18 +972,26 @@ export const saveResult = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const context = await loadSessionChat(ctx.db, args.chatId);
+    const [context, turn] = await Promise.all([
+      loadSessionChat(ctx.db, args.chatId),
+      ctx.db.get(args.turnId),
+    ]);
     if (!context) return null;
     const { chat, session } = context;
-    const turn = await ctx.db.get(args.turnId);
     if (
+      turn && !turn.open &&
       isSupersededChatResult(turn, await openTurnWorkflowId(ctx, chat._id))
     ) {
       return null;
     }
 
+    const staged = args.stagedActivityId ? turn?.pendingActivity : undefined;
+    if (args.stagedActivityId && (staged?.id !== args.stagedActivityId || turn?.entityId !== args.chatId)) {
+      return null;
+    }
     const designParsed = args.success ? parseDesignResult(args.result) : null;
     const extraPatch: Omit<AssistantTurnResultPatch, "content"> = {
+      ...(staged ? { foldedActivity: staged } : {}),
       isSystemAlert: undefined,
       errorDetail: undefined,
       ...(designParsed
@@ -971,9 +1022,16 @@ export const saveResult = internalMutation({
           : silentReplyContent(turn, args),
       extraPatch,
     });
+    if (staged) {
+      if (outcome !== "written") await ctx.db.delete(staged.id);
+      await ctx.db.patch(args.turnId, { pendingActivity: undefined });
+    }
     if (outcome === "publish-failure" || outcome === "no-target") return null;
     if (turn) {
       await splitCoordinatorTurnReply(ctx, { session, chat, turn });
+      if (turn.placeholderMessageId !== undefined) {
+        await showLimitedAnswerInChat(ctx, turn.placeholderMessageId);
+      }
     }
 
     const now = Date.now();
@@ -1036,31 +1094,49 @@ export const failCrashedTurn = internalMutation({
   },
 });
 
+async function claimChat(
+  db: DatabaseReader,
+  userId: Id<"users">,
+  target: ObjectType<typeof daemonChatTargetArgs>,
+) {
+  const chat = target.chatId !== undefined
+    ? await db.get(target.chatId)
+    : target.sessionId !== undefined ? await findMainChat(db, target.sessionId) : null;
+  if (chat && chat.userId !== userId && !(await hasSessionChatAccess(db, chat, userId))) {
+    throw new Error("Not authorized");
+  }
+  return chat;
+}
+
+async function setupPending(db: DatabaseReader, chat: Doc<"sessionChats">) {
+  const settingUp = await db
+    .query("sessions")
+    .withIndex("by_repo_setup_pending", (q) =>
+      q.eq("repoId", chat.repoId).eq("sandboxSetupPending", true),
+    )
+    .first();
+  if (!settingUp) return false;
+  return settingUp._id === chat.sessionId || (await db.get(chat.sessionId))?.sandboxSetupPending === true;
+}
+
 /**
  * True while `claimPendingTurn` has something to hand over. A warm daemon
  * subscribes to this, so it claims when work arrives and stays silent otherwise.
  */
-export const hasPendingClaim = authQuery({
+export const hasPendingClaim = scopedListQuery({
   args: daemonChatTargetArgs,
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    const chatId = await resolveDaemonChatId(ctx.db, args);
-    const chat = chatId === null ? null : await ctx.db.get(chatId);
+    const chat = await claimChat(ctx.db, ctx.userId, args);
     if (!chat) return false;
     if (
-      chat.userId !== ctx.userId &&
-      !(await hasRepoAccess(ctx.db, chat.repoId, ctx.userId))
-    ) {
-      throw new Error("Not authorized");
-    }
-    return (
-      (chat.pendingTurn !== undefined &&
-        chat.pendingTurn.awaitingBranch !== true) ||
       chat.cancelRequestedAt !== undefined ||
       chat.steerRequestedAt !== undefined ||
       chat.usageRefreshRequestedAt !== undefined ||
       (chat.pendingTaskStops ?? []).length > 0
-    );
+    ) return true;
+    if (!chat.pendingTurn || chat.pendingTurn.awaitingBranch) return false;
+    return !(await setupPending(ctx.db, chat));
   },
 });
 
@@ -1077,15 +1153,22 @@ export const hasPendingClaim = authQuery({
  * daemon calls it over `/api/mutation`, and internal mutations are not
  * reachable there.
  *
- * The chat row is small (no plan, terminal tail or panes), so the poll reads
- * it directly; the session is only read once a turn is actually pending, for
- * the setup gate.
+ * A daemon that never got the reply sends the same `claimId` again and gets
+ * what that claim took, because the claim has already cleared it from the chat.
+ *
+ * Polls read the chat without loading the prompt or agent roster. Only a
+ * successful lease or a replay of that same lease fetches the prompt. Most
+ * repos have no setup in progress, so the session loads only on a collision.
+ *
+ * One chat write retires the previous receipt, drains the signals and
+ * transfers the pending turn. An unchanged replay needs no write at all.
  */
-export const claimPendingTurn = authMutation({
+export const claimPendingTurn = scopedMutation({
   args: {
     ...daemonChatTargetArgs,
     model: v.optional(aiModelValidator),
     acceptTurn: v.optional(v.boolean()),
+    claimId: v.optional(v.string()),
     ...steerClaimArgs,
   },
   returns: daemonClaimResultValidator,
@@ -1105,29 +1188,33 @@ export const claimPendingTurn = authMutation({
       cancelRequested: boolean;
       usageRefreshRequested: boolean;
     };
-    const chatId = await resolveDaemonChatId(ctx.db, args);
-    if (chatId === null) return emptyClaim;
-    const chat = await ctx.db.get(chatId);
+    const chat = await claimChat(ctx.db, ctx.userId, args);
     if (!chat) return emptyClaim;
-    if (chat.userId !== ctx.userId) {
-      if (!(await hasRepoAccess(ctx.db, chat.repoId, ctx.userId)))
-        throw new Error("Not authorized");
+
+    if (args.acksOnly === true) {
+      await applySteerAcks(ctx, chat, args.steerAcks);
+      return emptyClaim;
     }
 
+    if (chat.backgroundAgents && largeRoster(chat.backgroundAgents)) {
+      await saveChatAgents(ctx.db, chat, chat.backgroundAgents);
+    }
     const usageRefreshRequested = chat.usageRefreshRequestedAt !== undefined;
 
-    const stopTaskToolUseIds = chat.pendingTaskStops ?? [];
-    if (stopTaskToolUseIds.length > 0) {
-      await ctx.db.patch(chat._id, { pendingTaskStops: undefined });
-    }
-
-    const cancelRequested = chat.cancelRequestedAt !== undefined;
-    if (cancelRequested) {
-      await ctx.db.patch(chat._id, { cancelRequestedAt: undefined });
-    }
-
+    const lostClaim =
+      args.claimId !== undefined && chat.lastClaim?.claimId === args.claimId
+        ? chat.lastClaim
+        : undefined;
+    const stopTaskToolUseIds = [
+      ...new Set([
+        ...(lostClaim?.stopTaskToolUseIds ?? []),
+        ...(chat.pendingTaskStops ?? []),
+      ]),
+    ];
+    const cancelRequested =
+      lostClaim?.cancelRequested === true ||
+      chat.cancelRequestedAt !== undefined;
     const steers = await drainSteers(ctx, chat, args);
-
     const drained = {
       ...emptyClaim,
       stopTaskToolUseIds,
@@ -1136,77 +1223,93 @@ export const claimPendingTurn = authMutation({
       steers,
     };
 
-    if (
-      isDaemonClaimPaused({
-        claimPausedUntil: chat.claimPausedUntil,
-        now: Date.now(),
-      })
-    ) {
-      return drained;
-    }
+    type Handoff =
+      | { status: "idle" }
+      | { status: "drop" }
+      | { status: "replay"; turn: NonNullable<LastClaim["turn"]>; prompt: string }
+      | {
+          status: "leased";
+          turn: NonNullable<LastClaim["turn"]>;
+          prompt: string;
+          context: Pick<Doc<"sessionChats">, "coordinatorContext">;
+        };
+    const finish = async (handoff: Handoff = { status: "idle" }) => {
+      const turn = "turn" in handoff ? handoff.turn : undefined;
+      const consume = handoff.status === "leased" || handoff.status === "drop";
+      const signals =
+        chat.pendingTaskStops !== undefined || chat.cancelRequestedAt !== undefined;
+      const retire = chat.lastClaim !== undefined &&
+        (!lostClaim || (lostClaim.turn !== undefined && turn === undefined));
+      if (consume || signals || retire) {
+        const remember = turn !== undefined || cancelRequested || stopTaskToolUseIds.length > 0;
+        const lastClaim = args.claimId !== undefined && remember
+          ? { claimId: args.claimId, stopTaskToolUseIds, cancelRequested, turn }
+          : undefined;
+        await ctx.db.patch(chat._id, {
+          ...(consume ? { pendingTurn: undefined } : {}),
+          ...(handoff.status === "leased" ? handoff.context : {}),
+          pendingTaskStops: undefined,
+          cancelRequestedAt: undefined,
+          lastClaim,
+        });
+      }
+      if (!("turn" in handoff)) return drained;
+      return {
+        ...drained,
+        ...handoff.turn,
+        prompt: handoff.prompt,
+        interactionMode: "default" as const,
+        turnLifecycle: "durable" as const,
+      };
+    };
 
-    if (!chat.pendingTurn || chat.pendingTurn.awaitingBranch === true) {
-      return drained;
-    }
-
-    const session = await ctx.db.get(chat.sessionId);
-    if (session?.sandboxSetupPending === true) return drained;
-    if ((session?.restoringUntil ?? 0) > Date.now()) return drained;
-
-    if (args.acceptTurn === false) return drained;
-
-    const pendingModel = chat.pendingTurn.model;
-    if (pendingModel !== undefined) {
-      const claimModel = normalizeAIModel(args.model);
-      if (normalizeAIModel(pendingModel) !== claimModel) {
-        console.log(
-          `[sessionWorkflow] claimPendingTurn model mismatch chatId=${chat._id} pending=${pendingModel} claim=${claimModel}`,
-        );
-        return drained;
+    const lostTurn = lostClaim?.turn;
+    if (lostTurn) {
+      const running = await runningLeaseTurn(ctx, lostTurn);
+      if (running) {
+        const prompt = await readDaemonPrompt(ctx.db, running, lostTurn.prompt);
+        return finish({ status: "replay", turn: lostTurn, prompt });
       }
     }
 
-    const prompt = chat.pendingTurn.prompt;
-    const claimWaitMs = Date.now() - chat.pendingTurn.requestedAt;
-    const attachmentUrls = await resolveStorageUrls(
-      (id) => ctx.storage.getUrl(id),
-      chat.pendingTurn.attachmentStorageIds,
-    );
-    const pendingTurnId = chat.pendingTurn.turnId;
-    const claim =
-      pendingTurnId === undefined
-        ? { status: "drop" as const }
-        : await claimStagedTurn(ctx, pendingTurnId);
-    if (claim.status === "drop") {
-      await ctx.db.patch(chat._id, { pendingTurn: undefined });
+    const pending = chat.pendingTurn;
+    if (
+      !pending ||
+      pending.awaitingBranch ||
+      args.acceptTurn === false ||
+      isDaemonClaimPaused({ claimPausedUntil: chat.claimPausedUntil, now: Date.now() })
+    ) {
+      return finish();
     }
-    if (claim.status !== "leased") return drained;
-    const turnLease = claim.lease;
-    await ctx.db.patch(chat._id, {
-      pendingTurn: undefined,
-      ...(chat.coordinatorContext !== undefined ||
-      chat.pendingTurn.coordinatorContext !== undefined
-        ? await deliveredContext(
-            ctx,
-            chat.pendingTurn.coordinatorContext,
-            pendingTurnId,
-          )
-        : {}),
+    if (pending.model !== undefined && normalizeAIModel(pending.model) !== normalizeAIModel(args.model)) {
+      console.log(
+        `[sessionWorkflow] claimPendingTurn model mismatch chatId=${chat._id} pending=${pending.model} claim=${normalizeAIModel(args.model)}`,
+      );
+      return finish();
+    }
+
+    if (await setupPending(ctx.db, chat)) return finish();
+    const claim = pending.turnId === undefined
+      ? { status: "drop" as const }
+      : await claimStagedTurn(ctx, pending.turnId);
+    if (claim.status === "drop") return finish(claim);
+    if (claim.status !== "leased") return finish();
+
+    const [prompt, attachmentUrls, context] = await Promise.all([
+      readDaemonPrompt(ctx.db, claim.turn, pending.prompt),
+      resolveStorageUrls((id) => ctx.storage.getUrl(id), pending.attachmentStorageIds),
+      deliveredContext(ctx, pending.coordinatorContext, claim.turn.placeholderMessageId),
+    ]);
+    const result = await finish({
+      status: "leased",
+      turn: { prompt: pending.prompt, attachmentUrls, ...claim.lease },
+      prompt,
+      context,
     });
     console.log(
-      `[sessionWorkflow] claimPendingTurn chatId=${chat._id} claimWaitMs=${claimWaitMs} attachments=${attachmentUrls.length}`,
+      `[sessionWorkflow] claimPendingTurn chatId=${chat._id} claimWaitMs=${Date.now() - pending.requestedAt} attachments=${attachmentUrls.length}`,
     );
-    const claimedTurn = {
-      prompt,
-      attachmentUrls,
-      stopTaskToolUseIds,
-      cancelRequested,
-      usageRefreshRequested,
-      steers,
-      interactionMode: "default" as const,
-    };
-    const turnLifecycle = "durable" as const;
-    return { ...claimedTurn, turnLifecycle, ...turnLease };
+    return result;
   },
 });
 
@@ -1221,18 +1324,16 @@ export const updateBackgroundAgents = authMutation({
     if (chatId === null) return null;
     const chat = await ctx.db.get(chatId);
     if (!chat) throw new Error("Chat not found");
-    if (!(await hasRepoAccess(ctx.db, chat.repoId, ctx.userId)))
+    if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId)))
       throw new Error("Not authorized");
     if (args.agents.length === 0) return null;
 
     const backgroundAgents = mergeBackgroundAgents(
-      chat.backgroundAgents,
+      await chatAgents(ctx.db, chat),
       args.agents,
     );
-    await ctx.db.patch(chat._id, {
-      backgroundAgents,
-      updatedAt: Date.now(),
-    });
+    await saveChatAgents(ctx.db, chat, backgroundAgents);
+    await ctx.db.patch(chat._id, { updatedAt: Date.now() });
     await scheduleQueueDrainAfterBackgroundAgents(
       ctx,
       chat._id,
@@ -1250,7 +1351,7 @@ export const updateGoal = authMutation({
     if (chatId === null) return null;
     const chat = await ctx.db.get(chatId);
     if (!chat) throw new Error("Chat not found");
-    if (!(await hasRepoAccess(ctx.db, chat.repoId, ctx.userId)))
+    if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId)))
       throw new Error("Not authorized");
     const patch = agentGoalPatch(chat.goal, args.goal);
     if (patch) await ctx.db.patch(chat._id, patch);
@@ -1267,7 +1368,7 @@ export const requestStopBackgroundAgent = authMutation({
   handler: async (ctx, args) => {
     const chat = await ctx.db.get(args.chatId);
     if (!chat) throw new Error("Chat not found");
-    if (!(await hasRepoAccess(ctx.db, chat.repoId, ctx.userId)))
+    if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId)))
       throw new Error("Not authorized");
 
     const pending = chat.pendingTaskStops ?? [];
@@ -1290,22 +1391,21 @@ export const ensurePendingTurn = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const chat = await ctx.db.get(args.chatId);
-    if (!chat) return null;
-    if (args.model !== undefined && !usesChatDaemon(args.model)) {
-      return null;
-    }
-
-    const openTurn = await findOpenTurn(ctx, args.chatId);
-    if (!openTurn || isTurnClaimed(openTurn)) return null;
+    if (args.model !== undefined && !usesChatDaemon(args.model)) return null;
+    const [chat, openTurn] = await Promise.all([
+      ctx.db.get(args.chatId),
+      findOpenTurn(ctx, args.chatId),
+    ]);
+    if (!chat || !openTurn || isTurnClaimed(openTurn)) return null;
     if (
       chat.pendingTurn?.awaitingBranch === true &&
       chat.pendingTurn.turnId === openTurn._id
     ) {
+      await restageDaemonPrompt(ctx, openTurn, args.prompt);
       await ctx.db.patch(args.chatId, {
         pendingTurn: {
           ...chat.pendingTurn,
-          prompt: args.prompt,
+          prompt: undefined,
           awaitingBranch: undefined,
         },
       });
@@ -1324,8 +1424,8 @@ export const ensurePendingTurn = internalMutation({
       return null;
     }
 
+    await restageDaemonPrompt(ctx, openTurn, args.prompt);
     const pendingTurn = {
-      prompt: args.prompt,
       requestedAt: Date.now(),
       turnId: openTurn._id,
       attachmentStorageIds: args.attachmentStorageIds,
@@ -1352,11 +1452,16 @@ export const restageOpenTurn = internalMutation({
     v.object({ restaged: v.literal(false), reason: v.string() }),
   ),
   handler: async (ctx, args) => {
-    const context = await loadSessionChat(ctx.db, args.chatId);
+    const [context, openTurn] = await Promise.all([
+      loadSessionChat(ctx.db, args.chatId),
+      findOpenTurn(ctx, args.chatId),
+    ]);
     if (!context) return { restaged: false as const, reason: "chat not found" };
     const { chat, session } = context;
-    const openTurn = await findOpenTurn(ctx, args.chatId);
     if (!openTurn) return { restaged: false as const, reason: "no open turn" };
+    if (isTurnClaimed(openTurn)) {
+      return { restaged: false as const, reason: "turn already claimed" };
+    }
     const pendingTurnLive = isPendingTurnLive({
       pendingTurn: chat.pendingTurn,
       openTurnId: openTurn._id,
@@ -1410,8 +1515,8 @@ export const restageOpenTurn = internalMutation({
       resendContext: true,
     });
 
+    await restageDaemonPrompt(ctx, openTurn, prompt);
     const pendingTurn = {
-      prompt,
       requestedAt: Date.now(),
       turnId: openTurn._id,
       attachmentStorageIds: lastUser.attachmentStorageIds,
@@ -1428,25 +1533,34 @@ export const restageOpenTurn = internalMutation({
   },
 });
 
+/**
+ * Opens a turn for work the agent resumed by itself. Null while a turn the
+ * person sent waits for its claim: that turn keeps its place.
+ */
 export const openSyntheticTurn = authMutation({
   args: {
     ...daemonChatTargetArgs,
     model: v.optional(aiModelValidator),
   },
-  returns: v.object({
-    messageId: v.id("messages"),
-    turnId: v.id("turns"),
-    leaseGeneration: v.number(),
-  }),
+  returns: v.union(
+    v.null(),
+    v.object({
+      messageId: v.id("messages"),
+      turnId: v.id("turns"),
+      leaseGeneration: v.number(),
+    }),
+  ),
   handler: async (ctx, args) => {
     const chatId = await resolveDaemonChatId(ctx.db, args);
     if (chatId === null) throw new Error("Chat not found");
     const { chat, session } = await getSessionChatOrThrow(ctx.db, chatId);
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId)))
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId)))
       throw new Error("Not authorized");
+    const waiting = await findOpenTurn(ctx, chat._id);
+    if (waiting !== null && !isTurnClaimed(waiting)) return null;
 
     const turnModel = normalizeAIModel(args.model ?? chat.lastModel);
-    const continued = await findLatestTurn(ctx, chat._id);
+    const continued = waiting ?? await findLatestTurn(ctx, chat._id);
     const { messageId, replyTo } = await insertTurnFollowUp(ctx, {
       parentId: chat._id,
       role: "assistant",
@@ -1463,6 +1577,7 @@ export const openSyntheticTurn = authMutation({
       placeholderMessageId: messageId,
       replyTo,
       askedBy: continued?.askedBy,
+      askedInPerson: askerInPerson(continued) !== undefined,
       steeredBy: continued?.steeredBy,
       prompt: "[synthetic continuation]",
       model: turnModel,
@@ -1500,7 +1615,7 @@ export const completeSyntheticTurn = authMutation({
     const chatId = await resolveDaemonChatId(ctx.db, args);
     if (chatId === null) return null;
     const { chat, session } = await getSessionChatOrThrow(ctx.db, chatId);
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId)))
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId)))
       throw new Error("Not authorized");
     const streamingEntityId = sessionChatStreamingEntityId(chat._id);
     const turnResolution = await resolveCompletionTurn(ctx, {
@@ -1535,11 +1650,9 @@ export const completeSyntheticTurn = authMutation({
     }
 
     const patch = syntheticTurnCompletionPatch(args);
-    await ctx.db.patch(args.messageId, patch);
-    await scheduleScopeCheck(ctx, {
-      _id: args.messageId,
-      beforeSha: patch.beforeSha,
-      afterSha: patch.afterSha,
+    await ctx.db.patch(args.messageId, {
+      ...patch,
+      ...await storeActivity(ctx.db, message, patch.activityLog, patch.finishedAt),
     });
 
     await ctx.db.patch(chat._id, {
@@ -1612,6 +1725,21 @@ export const handleStaleSyntheticTurn = internalMutation({
   },
 });
 
+/**
+ * Holds the log on the turn until saveResult atomically hands it to the reply,
+ * because the workflow replays its event and save step on every later action.
+ */
+export async function stageCompletionActivity(
+  ctx: MutationCtx,
+  turn: Doc<"turns">,
+  activityLog: string | null,
+) {
+  const stored = await storeActivity(ctx.db, {}, activityLog ?? undefined, Date.now());
+  if (!stored.foldedActivity) return { activityLog };
+  await ctx.db.patch(turn._id, { pendingActivity: stored.foldedActivity });
+  return { activityLog: stored.activityLog ?? "[]", stagedActivityId: stored.foldedActivity.id };
+}
+
 export const handleCompletion = authMutation({
   args: {
     ...daemonChatTargetArgs,
@@ -1632,20 +1760,20 @@ export const handleCompletion = authMutation({
     const context = await loadSessionChat(ctx.db, chatId);
     if (!context) return null;
     const { chat, session } = context;
-    const activeWorkflowId = await openTurnWorkflowId(ctx, chat._id);
-    if (activeWorkflowId === undefined) return null;
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId)))
-      throw new Error("Not authorized");
-
     const turnResolution = await resolveCompletionTurn(ctx, {
       entityId: chat._id,
       turnId: args.turnId,
       leaseGeneration: args.leaseGeneration,
     });
-    if (turnResolution.status === "stale") return null;
-    if (turnResolution.status === "current") {
-      await advanceTurn(ctx, turnResolution.turn, "finalizing");
-    }
+    if (turnResolution.status !== "current") return null;
+    const { turn } = turnResolution;
+    const activeWorkflowId = turn.workflowId;
+    if (activeWorkflowId === undefined) return null;
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId)))
+      throw new Error("Not authorized");
+    if (turn.pendingActivity) return null;
+    await advanceTurn(ctx, turn, "finalizing");
+    const activity = await stageCompletionActivity(ctx, turn, args.activityLog);
 
     console.log(
       `[sessionWorkflow] handleCompletion received chatId=${chat._id} success=${args.success} workflowId=${activeWorkflowId}`,
@@ -1662,7 +1790,7 @@ export const handleCompletion = authMutation({
         success: args.success,
         result: args.result,
         error: args.error,
-        activityLog: args.activityLog,
+        ...activity,
         pendingQuestion: args.pendingQuestion,
         beforeSha: args.beforeSha,
         afterSha: args.afterSha,
@@ -1674,7 +1802,7 @@ export const handleCompletion = authMutation({
     await recordCompletionLog(ctx, {
       entityType: "session",
       entityId: String(chat._id),
-      entityTitle: session.title,
+      entityTitle: session.computerId ? "Chat on a computer" : session.title,
       repoId: session.repoId,
       rawResultEvent: args.rawResultEvent,
     });

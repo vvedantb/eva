@@ -1,7 +1,5 @@
-import { useState } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useAction } from "convex/react";
-import type { Id } from "@eva/backend";
 import { api } from "@eva/backend";
 import { Button, Spinner } from "@vvedantb/ui";
 import { AnimatePresence } from "motion/react";
@@ -13,15 +11,8 @@ import {
   groupByGithubRepo,
   type RepoWithLogo,
 } from "@/lib/utils/repoGrouping";
-import { PrRenameDialog } from "@/lib/components/sidebar/_components/PrRenameDialog";
 import { ReviewsSidebarRow } from "@/lib/components/sidebar/_components/ReviewsSidebarRow";
 import { SharedLayoutNav } from "@/lib/components/sidebar/SharedLayoutNav";
-
-type Renaming = {
-  repoId: Id<"githubRepos">;
-  number: number;
-  title: string;
-};
 
 /**
  * Every GitHub repo's pull requests in one list, most recently updated
@@ -42,7 +33,6 @@ export function ReviewsSidebarList({
   const listPullRequests = useAction(api.github.listReviewBatch);
   const getOverview = useAction(api.github.getPullRequestOverview);
   const queryClient = useQueryClient();
-  const [renaming, setRenaming] = useState<Renaming | null>(null);
 
   const groups = groupByGithubRepo(repos).map((apps) => {
     const primary = githubRepoPrimaryApp(apps);
@@ -58,14 +48,6 @@ export function ReviewsSidebarList({
   });
 
   if (!groups.length) return null;
-  const renameDialog = (
-    <PrRenameDialog
-      repoId={renaming?.repoId ?? groups[0].primary._id}
-      pr={renaming}
-      onClose={() => setRenaming(null)}
-    />
-  );
-
   const pending = queries.some((query) => query.isPending);
   const failed = queries.filter((query) => query.isError);
   const rows = groups
@@ -112,13 +94,6 @@ export function ReviewsSidebarList({
                 onPrefetch={() =>
                   prefetchPrReview(queryClient, getOverview, primary._id, pr.number)
                 }
-                onRename={() =>
-                  setRenaming({
-                    repoId: primary._id,
-                    number: pr.number,
-                    title: pr.title,
-                  })
-                }
               />
             ))}
           </AnimatePresence>
@@ -129,7 +104,6 @@ export function ReviewsSidebarList({
           <Spinner size="sm" />
         </div>
       ) : null}
-      {renameDialog}
     </>
   );
 }

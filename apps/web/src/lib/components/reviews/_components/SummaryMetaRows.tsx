@@ -5,12 +5,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@vvedantb/ui";
-import {
-  IconRocket,
-  IconTag,
-  IconUserCheck,
-  IconUsers,
-} from "@tabler/icons-react";
+import { IconRocket, IconTag, IconUserCheck, IconUsers } from "@vvedantb/ui/icons";
 import { usePrMetaEdit } from "../usePrMetaEdit";
 import { PrMetaEditor, type PrMetaOption } from "./PrMetaEditor";
 import { PrPreviewList } from "./PrPreviewList";
@@ -96,9 +91,9 @@ export function SummaryMetaRows({
             selected={overview.requestedReviewers.map((r) => r.login)}
             options={userOptions}
             loading={edit.loading}
-            saving={edit.savingReviewers}
+            saving={edit.reviewers.saving}
             onOpen={edit.loadCandidates}
-            onToggle={edit.setReviewers}
+            onToggle={edit.reviewers.toggle}
             emptyMessage="No collaborators found."
           />
         </span>
@@ -127,9 +122,9 @@ export function SummaryMetaRows({
             selected={overview.assignees.map((assignee) => assignee.login)}
             options={userOptions}
             loading={edit.loading}
-            saving={edit.savingAssignees}
+            saving={edit.assignees.saving}
             onOpen={edit.loadCandidates}
-            onToggle={edit.setAssignees}
+            onToggle={edit.assignees.toggle}
             emptyMessage="No collaborators found."
           />
         </span>
@@ -149,9 +144,9 @@ export function SummaryMetaRows({
             selected={overview.labels.map((label) => label.name)}
             options={labelOptions}
             loading={edit.loading}
-            saving={edit.savingLabels}
+            saving={edit.labels.saving}
             onOpen={edit.loadCandidates}
-            onToggle={edit.setLabels}
+            onToggle={edit.labels.toggle}
             emptyMessage="This repository has no labels."
           />
         </span>

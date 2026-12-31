@@ -91,15 +91,3 @@ export function entityPathSegment(entity: { numId?: number }): string | null {
   }
   return String(entity.numId);
 }
-
-export function routeNumIdFromPath(
-  pathname: string,
-  basePath: string,
-): string | null {
-  const prefix = `${basePath}/`;
-  if (!pathname.startsWith(prefix)) {
-    return null;
-  }
-  const segment = pathname.slice(prefix.length).split("/")[0];
-  return segment.length > 0 ? segment : null;
-}

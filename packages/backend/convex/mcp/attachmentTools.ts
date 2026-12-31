@@ -34,7 +34,7 @@ export const forwardAttachmentsArg = z
 export type ForwardAttachments = z.output<typeof forwardAttachmentsArg>;
 
 async function copyFile(
-  ctx: ActionCtx,
+  ctx: Pick<ActionCtx, "storage">,
   file: { storageId: Id<"_storage">; contentType: string | null },
 ): Promise<Id<"_storage"> | null> {
   const blob = await ctx.storage.get(file.storageId);
@@ -45,17 +45,25 @@ async function copyFile(
 }
 
 async function deleteFiles(
-  ctx: ActionCtx,
+  ctx: Pick<ActionCtx, "storage">,
   storageIds: ReadonlyArray<Id<"_storage">>,
 ): Promise<void> {
   await Promise.all(storageIds.map((id) => ctx.storage.delete(id)));
 }
 
+/**
+ * Copies files for a new session or message and deletes the copies when the
+ * call fails. `run` calls `onSaved` as soon as a row holds the copies: a step
+ * that fails after that must not delete files the row points to.
+ */
 export async function withForwardedAttachments(
-  ctx: ActionCtx,
+  ctx: Pick<ActionCtx, "runQuery" | "storage">,
   userId: string,
   groups: ReadonlyArray<ForwardAttachments>,
-  run: (storageIds: Id<"_storage">[][]) => Promise<CallToolResult>,
+  run: (
+    storageIds: Id<"_storage">[][],
+    onSaved: () => void,
+  ) => Promise<CallToolResult>,
 ): Promise<CallToolResult> {
   const resolved = await Promise.all(
     groups.map((refs) =>
@@ -83,15 +91,17 @@ export async function withForwardedAttachments(
   const storageIds = copies.map((group) =>
     group.filter((id): id is Id<"_storage"> => id !== null),
   );
-  let result: CallToolResult;
+  let unsaved = stored;
   try {
-    result = await run(storageIds);
+    const result = await run(storageIds, () => {
+      unsaved = [];
+    });
+    if (result.isError === true) await deleteFiles(ctx, unsaved);
+    return result;
   } catch (error) {
-    await deleteFiles(ctx, stored);
+    await deleteFiles(ctx, unsaved);
     throw error;
   }
-  if (result.isError === true) await deleteFiles(ctx, stored);
-  return result;
 }
 
 export function attachmentTools(

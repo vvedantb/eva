@@ -21,6 +21,7 @@ export function readableErrorMessage(message: string, fallback: string): string 
     .replace(/\[Request ID:[^\]]*\]/g, "")
     .replace(/\bServer Error\b/g, "")
     .replace(/\bUncaught [A-Za-z]*Error:?/g, "")
+    .replace(/\bCalled by client\b/g, "")
     .split(" at ")[0];
   const trimmed = (cleaned ?? "").trim();
   return trimmed.length > 0 ? trimmed : fallback;

@@ -8,7 +8,6 @@ const STYLES = `
 .toast { display: flex; align-items: center; gap: 8px; max-width: 356px; box-sizing: border-box; padding: 12px 16px; border-radius: 8px; background: var(--surface); color: var(--surface-text); box-shadow: var(--tip-shadow); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); transition: opacity 150ms ease, transform 200ms cubic-bezier(0.2, 0, 0, 1); }
 .toast[data-state="hidden"] { opacity: 0; transform: translateY(-8px); }
 .toast[data-tone="error"] { color: var(--destructive); }
-@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 `;
 
 export function mountToast(): (message: string, tone: PreviewToastTone) => void {

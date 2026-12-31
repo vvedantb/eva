@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { profile, violations } from "./profile.mjs";
-import { checkMetric } from "./report.mjs";
+import { checkMetric, needsBase } from "./report.mjs";
 
 test("reports the median and nearest-rank p95 and catches a slow tail", () => {
   const values = Array.from({ length: 20 }, (_, n) => 20 - n);
@@ -53,9 +53,27 @@ test("MCP checks catch latency and catalog growth below fixed budgets", () => {
   assert.equal(checkMetric([144], [150, 150], 136, "mcp.catalogKiB").fail, true);
   assert.equal(checkMetric([144], [150, 150], undefined, "mcp.catalogKiB").fail, false);
   assert.equal(checkMetric([400, 500, 1801], [900, 1800], 480, "build.callback").fail, true);
+  const build = (ms) => checkMetric([ms, ms], [900, 1800], 240, "build.callback").fail;
+  assert.equal(build(480), false);
+  assert.equal(build(500), true);
 });
 
 test("Reviews rejects regressions even below its fixed list budget", () => {
   const result = checkMetric([9, 9, 10], [25, 60], 5, "reviews.fullList");
   assert.equal(result.fail, true);
+});
+
+test("asks for a base exactly when some base could turn the result into a regression", () => {
+  const cases = [
+    ["route.inbox", [50, 50], false], ["route.inbox", [51, 51], true],
+    ["mcp.ping", [3, 3], false], ["mcp.ping", [3.1, 3.1], true],
+    ["bundle.appGzipKiB", [1], true], ["proxy.start", [900], false],
+    ["desktop.bytes", [670, 670], false],
+  ];
+  for (const [name, samples, expected] of cases) {
+    const { median, p95 } = checkMetric(samples, [1e6, 1e6], undefined, name);
+    assert.equal(needsBase({ [name]: { median, p95 } }), expected, name);
+    const fails = [0, 0.01, 1, median / 2, median].some(base => checkMetric(samples, [1e6, 1e6], base, name).fail);
+    assert.equal(fails, expected, name + " against real bases");
+  }
 });

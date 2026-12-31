@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Id, SandboxOwner } from "@eva/backend";
-import { IconWorld, IconWorldFilled } from "@tabler/icons-react";
+import { IconWorld, solid } from "@vvedantb/ui/icons";
 import {
   REPLIES_TAB,
   RepliesPane,
@@ -19,6 +19,7 @@ import { type SandboxPanesApi } from "@/lib/components/sandbox/useSandboxPanes";
 import type { TerminalPanelApi } from "@/lib/components/sandbox/SandboxWorkspace";
 import { useSandboxFileList } from "@/lib/components/sandbox/useSandboxFileList";
 import { useSandboxRail } from "@/lib/components/sandbox/useSandboxRail";
+import { isCodeOnlyTab } from "@/lib/components/sandbox/codeOnlyTabs";
 import { withBrowserTab } from "@/lib/components/sandbox/withBrowserTab";
 import { SandboxPanelFrame } from "@/lib/components/sandbox/SandboxPanelFrame";
 import { SandboxRailPanes } from "@/lib/components/sandbox/SandboxRailPanes";
@@ -37,7 +38,6 @@ import { ProjectPreviewTab } from "./ProjectPreviewTab";
 import { PROJECT_PREVIEW_TAB_LABEL } from "@eva/shared/projectPreview";
 import { ROUTINES_TAB } from "@eva/shared/projectView";
 import {
-  isCoordinatorHiddenTab,
   isProjectSandboxTab,
   isProjectTaskTab,
   PROJECT_DETAILS_TAB,
@@ -55,10 +55,12 @@ import { ProjectTaskPane } from "./ProjectTaskPane";
 import { PROJECT_DETAILS_RAIL_TAB, projectTasksRailTab } from "./projectRailTabs";
 import { projectTaskRailTab } from "./useProjectTaskTabs";
 
+const IconWorldSolid = solid(IconWorld);
+
 const PREVIEW_TAB: SandboxTabDescriptor = {
   value: PROJECT_PREVIEW_PANEL_TAB,
   label: PROJECT_PREVIEW_TAB_LABEL,
-  icon: { kind: "component", Icon: IconWorld, ActiveIcon: IconWorldFilled },
+  icon: { Icon: IconWorld, ActiveIcon: IconWorldSolid },
 };
 
 interface ProjectSandboxPanelProps {
@@ -156,7 +158,12 @@ export function ProjectSandboxPanel({
   const { artifactCount } = useSourceArtifacts(artifactSource);
   const { documentCount } = useSourceDocuments(artifactSource);
 
-  const fileList = useSandboxFileList({ sandboxId, repoId, isActive });
+  const taskFileList = useSandboxFileList({
+    sandboxId: selectedTask?.sandboxId,
+    repoId: selectedTask?.repoId ?? repoId,
+    isActive: selectedTask?.sandboxStatus === "active",
+    isOpen: false,
+  });
 
   const leadingTab = (tab: ProjectPanelLeadingTab): SandboxTabDescriptor => {
     if (tab === "tasks") return tasksTab;
@@ -170,8 +177,13 @@ export function ProjectSandboxPanel({
     if (isProjectSandboxTab(tab)) onSelectTab(tab);
   };
 
+  const showBrowserTab = (tab: "browser" | "task-browser") => {
+    onSelectTab(tab);
+    if (collapsed) onToggle?.();
+  };
+
   const enabledTabs = withBrowserTab(panes.enabledTabs).filter(
-    (tab) => !isCoordinatorHiddenTab(tab),
+    (tab) => !isCodeOnlyTab(tab),
   );
   const { owner: ownerParam, repo: repoParam } = useParams({ strict: false });
 
@@ -208,7 +220,7 @@ export function ProjectSandboxPanel({
             artifactCount={artifactCount}
             documentCount={documentCount}
             agentBrowsingAt={rail.agentBrowsingAt}
-            fileList={fileList}
+            fileList={taskFileList}
             consoleDock={panes.consoleDock}
             terminalPanel={terminalPanel}
           />
@@ -244,6 +256,7 @@ export function ProjectSandboxPanel({
               tab={activeTab}
               collapsed={collapsed}
               onSelectTab={onSelectTab}
+              onShowBrowserTab={() => showBrowserTab("task-browser")}
               onOpenFile={onOpenTaskFile}
             />
           ) : null}
@@ -294,6 +307,9 @@ export function ProjectSandboxPanel({
               isSandboxStarting={isSandboxStarting}
               autoWakeEligible={autoWakeEligible}
               presenceEnabled={!collapsed}
+              onShowBrowserTab={
+                taskSelected ? undefined : () => showBrowserTab("browser")
+              }
               miniPlayer={undefined}
             />
           </ReviewChatTargetProvider>

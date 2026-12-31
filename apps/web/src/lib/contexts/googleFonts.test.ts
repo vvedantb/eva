@@ -1,23 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { FONT_FAMILIES } from "./themeTokens";
 import type * as googleFonts from "./googleFonts";
 import { GOOGLE_FONT_HREFS } from "./googleFonts";
 
 const googleHrefCount = Object.values(GOOGLE_FONT_HREFS).filter(
   (href) => href !== null,
 ).length;
-
-describe("GOOGLE_FONT_HREFS", () => {
-  test("covers every picker family and leaves Geist without a Google file", () => {
-    expect(Object.keys(GOOGLE_FONT_HREFS).sort()).toEqual(
-      Object.keys(FONT_FAMILIES).sort(),
-    );
-    expect(GOOGLE_FONT_HREFS.geist).toBeNull();
-    expect(GOOGLE_FONT_HREFS.inter).toContain(
-      "family=Inter:wght@400;500;600;700",
-    );
-  });
-});
 
 describe("ensureGoogleFont", () => {
   afterEach(() => {

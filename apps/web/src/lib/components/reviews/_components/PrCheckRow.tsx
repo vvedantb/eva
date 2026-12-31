@@ -1,4 +1,4 @@
-import { IconExternalLink } from "@tabler/icons-react";
+import { IconExternalLink } from "@vvedantb/ui/icons";
 import { checkTone, ToneIcon, type PrCheck } from "./prOverviewMeta";
 
 export function PrCheckRow({ check }: { check: PrCheck }) {

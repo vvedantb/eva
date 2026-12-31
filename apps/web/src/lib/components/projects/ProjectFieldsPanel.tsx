@@ -19,12 +19,7 @@ import {
   TooltipContent,
   toast,
 } from "@vvedantb/ui";
-import {
-  IconUsers,
-  IconUser,
-  IconGitBranch,
-  IconInfoCircle,
-} from "@tabler/icons-react";
+import { IconUsers, IconUser, IconGitBranch, IconInfoCircle } from "@vvedantb/ui/icons";
 import dayjs from "@eva/shared/dates";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import {
@@ -45,7 +40,7 @@ import { ProjectDateRangeField } from "./_components/ProjectDateRangeField";
 import { PriorityPicker } from "@/lib/components/priority/PriorityPicker";
 import { ProjectTagsPopover } from "./_components/ProjectTagsPopover";
 import { useUpdateProject } from "./useUpdateProject";
-import { ProjectModelBudgetFields } from "./ProjectModelBudgetFields";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 export function ProjectFieldsPanel({
   projectId,
@@ -56,6 +51,15 @@ export function ProjectFieldsPanel({
   const project = useQuery(api.projects.get, { id: projectId });
   const users = useQuery(api.users.listAll);
   const updateProject = useUpdateProject(projectId);
+  const save = (
+    fields: Omit<Parameters<typeof updateProject>[0], "id">,
+    error: string,
+  ) =>
+    void catchMutationError(
+      updateProject({ id: projectId, ...fields }),
+      error,
+      "project-fields",
+    );
   const switchToProjectBranch = useMutation(api.projects.switchToProjectBranch);
   const { status } = useProjectTaskStatus(projectId, repo._id);
 
@@ -87,7 +91,7 @@ export function ProjectFieldsPanel({
           <PriorityPicker
             value={project.priority}
             onChange={(p) =>
-              updateProject({ id: projectId, priority: p ?? null })
+              save({ priority: p ?? null }, "Couldn't change the priority")
             }
             className={FIELD_TEXT_CLASS}
             disabled={readOnly}
@@ -98,13 +102,15 @@ export function ProjectFieldsPanel({
           disabled={readOnly}
           value={project.projectLead ?? "none"}
           onValueChange={(val) =>
-            updateProject({
-              id: projectId,
-              projectLead:
-                val === "none"
-                  ? null
-                  : ((users ?? []).find((u) => u._id === val)?._id ?? null),
-            })
+            save(
+              {
+                projectLead:
+                  val === "none"
+                    ? null
+                    : ((users ?? []).find((u) => u._id === val)?._id ?? null),
+              },
+              "Couldn't set the lead",
+            )
           }
         >
           <SelectTrigger className={FIELD_TRIGGER_CLASS}>
@@ -165,7 +171,7 @@ export function ProjectFieldsPanel({
                       const next = isMember
                         ? current.filter((id) => id !== user._id)
                         : [...current, user._id];
-                      updateProject({ id: projectId, members: next });
+                      save({ members: next }, "Couldn't change the members");
                     }}
                     onSelect={(e) => e.preventDefault()}
                   >
@@ -209,24 +215,21 @@ export function ProjectFieldsPanel({
         ) : null}
       </FieldsSection>
 
-      <ProjectModelBudgetFields
-        projectId={projectId}
-        repoId={project.repoId}
-        readOnly={readOnly}
-      />
-
       <FieldsSection title="Dates">
         <ProjectDateRangeField
           start={project.projectStartDate}
           end={project.projectEndDate}
           onStartChange={(date) =>
-            updateProject({
-              id: projectId,
-              projectStartDate: date ?? undefined,
-            })
+            save(
+              { projectStartDate: date ?? undefined },
+              "Couldn't change the dates",
+            )
           }
           onEndChange={(date) =>
-            updateProject({ id: projectId, projectEndDate: date ?? undefined })
+            save(
+              { projectEndDate: date ?? undefined },
+              "Couldn't change the dates",
+            )
           }
           disabled={readOnly}
         />
@@ -235,7 +238,7 @@ export function ProjectFieldsPanel({
       <FieldsSection title="Labels">
         <ProjectTagsPopover
           tags={project.tags}
-          onUpdate={(tags) => updateProject({ id: projectId, tags })}
+          onUpdate={(tags) => save({ tags }, "Couldn't change the labels")}
           className={`${FIELD_ROW_CLASS} h-10 w-full`}
           disabled={readOnly}
         />

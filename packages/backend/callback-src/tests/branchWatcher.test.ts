@@ -83,9 +83,6 @@ describe("decideGitStateReport", () => {
         lastReported: { branch: "main", sync: clean },
       }),
     ).toBe(null);
-    expect(decideGitStateReport({ current: null, lastReported: null })).toBe(
-      null,
-    );
   });
 });
 

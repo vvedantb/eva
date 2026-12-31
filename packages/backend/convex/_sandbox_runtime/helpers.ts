@@ -34,6 +34,7 @@ import {
   buildDockerSockPerms,
 } from "./dockerBootstrap";
 import { getSandboxClient } from "../_sandbox/factory";
+import { sandboxProviderOf } from "../_sandbox/sandboxRef";
 import { launchScript } from "./launch";
 import type { LinkedRepoEnvRow } from "./linkedReposEnv";
 import { ensureSwapFile } from "./swap";
@@ -45,15 +46,6 @@ import { isReadOnlySandboxOwner, sessionOwner } from "../_sessions/owner";
 export const WORKSPACE_DIR = "/tmp/repo";
 export const LEGACY_WORKSPACE_DIR = "/workspace/repo";
 
-export const KILL_PRIOR_AGENT_PROCESSES_CMD =
-  'pid=$(cat /tmp/run-design.pid 2>/dev/null || true); if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then comm=$(cat "/proc/$pid/comm" 2>/dev/null || true); cmdline=$(tr "\\0" " " < "/proc/$pid/cmdline" 2>/dev/null || true); if [ "$comm" = "node" ]; then case "$cmdline" in *"/tmp/run-design.mjs"*) kill "$pid" 2>/dev/null || true;; esac; fi; fi; ' +
-  "pkill -x claude 2>/dev/null || true; " +
-  "pkill -x claude-code 2>/dev/null || true; " +
-  "pkill -x codex 2>/dev/null || true; " +
-  "pkill -f '[o]pencode run' 2>/dev/null || true; " +
-  "pkill -x cursor-agent 2>/dev/null || true; " +
-  "true";
-
 export function workspaceDirShell(): string {
   return `$(if [ -d ${WORKSPACE_DIR} ]; then printf %s ${WORKSPACE_DIR}; elif [ -d ${LEGACY_WORKSPACE_DIR} ]; then printf %s ${LEGACY_WORKSPACE_DIR}; else printf %s ${WORKSPACE_DIR}; fi)`;
 }
@@ -63,7 +55,34 @@ export const PREFER_OOM_KILL_LINE =
 
 export function backgroundLaunchLine(i: number): string {
   const run = `bash -l /tmp/bg-cmd-${i}.sh; echo $? > /tmp/bg-${i}.exit`;
-  return `rm -f /tmp/bg-${i}.exit; setsid nohup bash -c '${run}' </dev/null > /tmp/bg-${i}.log 2>&1 & echo $! > /tmp/bg-${i}.pid`;
+  return `rm -f /tmp/bg-${i}.exit; setsid nohup bash -c '${run}' </dev/null > /tmp/bg-${i}.log 2>&1 9>&- & echo $! > /tmp/bg-${i}.pid`;
+}
+
+const STARTUP_TRIES = 3;
+const STARTUP_PAUSE_SECONDS = 30;
+const NO_NEW_TRY_AFTER_SECONDS = 45 * 60;
+
+/**
+ * A startup command in the preparation of a person's own computer. When it fails,
+ * the background commands that failed start again and it gets another try: mostly the
+ * internet let the first one down, such as an image registry with a rate limit.
+ * Only a warning is left after the last try, so the copy is saved without that part.
+ * A preparation that is slow already gets no new try, because its time is limited.
+ */
+export function startupLinesWithRetry(step: string, command: string, daemons: number[]): string[] {
+  return [
+    `for eva_try in $(seq 1 ${STARTUP_TRIES}); do`,
+    `  ( ${command} ) && break`,
+    `  if [ "$eva_try" = ${STARTUP_TRIES} ] || [ "$SECONDS" -gt ${NO_NEW_TRY_AFTER_SECONDS} ]; then echo "SEEDRUN-WARN:${step}"; break; fi`,
+    `  echo "${step}: attempt $eva_try failed"`,
+    `  sleep ${STARTUP_PAUSE_SECONDS}`,
+    ...daemons.map(
+      (i) =>
+        `  if grep -qvx 0 /tmp/bg-${i}.exit 2>/dev/null; then rm -f /tmp/bg-${i}.log; ${backgroundLaunchLine(i)}; fi`,
+    ),
+    `  sleep ${STARTUP_PAUSE_SECONDS}`,
+    "done",
+  ];
 }
 
 export const DEFAULT_SANDBOX_READY_TIMEOUT_SECONDS = 60;
@@ -102,6 +121,7 @@ export async function execHandle(
 export async function ensureDockerDaemon(
   sandbox: SandboxHandle,
 ): Promise<boolean> {
+  if (sandboxProviderOf(sandbox.id) === "computer") return false;
   try {
     await execHandle(sandbox, "docker info >/dev/null 2>&1", 5);
     console.log(
@@ -111,7 +131,7 @@ export async function ensureDockerDaemon(
   } catch {
   }
 
-  if (await bootstrapVercelDocker(sandbox)) {
+  if (await bootstrapDocker(sandbox)) {
     return true;
   }
 
@@ -147,9 +167,10 @@ export async function ensureDockerDaemon(
   return false;
 }
 
-export async function bootstrapVercelDocker(
+export async function bootstrapDocker(
   sandbox: SandboxHandle,
 ): Promise<boolean> {
+  if (sandboxProviderOf(sandbox.id) === "computer") return false;
   try {
     await execHandle(sandbox, "docker info >/dev/null 2>&1", 5);
     return true;
@@ -181,12 +202,12 @@ export async function bootstrapVercelDocker(
       180,
     );
     console.log(
-      `[sandbox] bootstrapVercelDocker: Docker daemon started on ${sandbox.id}`,
+      `[sandbox] bootstrapDocker: Docker daemon started on ${sandbox.id}`,
     );
     return true;
   } catch (error) {
     console.log(
-      `[sandbox] bootstrapVercelDocker failed on ${sandbox.id}: ${error instanceof Error ? error.message : String(error)}`,
+      `[sandbox] bootstrapDocker failed on ${sandbox.id}: ${error instanceof Error ? error.message : String(error)}`,
     );
     return false;
   }
@@ -427,9 +448,13 @@ export async function resolveSandboxContext(
         : null,
     ]);
   const client = getSandboxClient(credentials);
-  let snapshotName = groupSnapshotName || repoSnapshot?.snapshotName;
+  const usableGroupSnapshot =
+    groupSnapshotName && sandboxProviderOf(groupSnapshotName) === client.kind
+      ? groupSnapshotName
+      : null;
+  let snapshotName = usableGroupSnapshot ?? repoSnapshot?.snapshotName;
   if (
-    !groupSnapshotName &&
+    !usableGroupSnapshot &&
     opts?.branch &&
     repoSnapshot?.seededFingerprint
   ) {
@@ -497,13 +522,13 @@ async function withSandboxLaunchLock<T>(
       ttlMs: SANDBOX_LAUNCH_LOCK_TTL_MS,
     });
   const waitStartedAt = Date.now();
-  let held = await claim();
-  while (!held && Date.now() - waitStartedAt < SANDBOX_LAUNCH_LOCK_WAIT_MS) {
+  let leaseId = await claim();
+  while (leaseId === null && Date.now() - waitStartedAt < SANDBOX_LAUNCH_LOCK_WAIT_MS) {
     await sleep(SANDBOX_LAUNCH_LOCK_POLL_MS);
-    held = await claim();
+    leaseId = await claim();
   }
   const waitedMs = Date.now() - waitStartedAt;
-  if (!held) {
+  if (leaseId === null) {
     console.warn(
       `[sandbox][launch] launch lock still held after ${waitedMs}ms — launching anyway entityId=${entityId} sandboxId=${sandboxId}`,
     );
@@ -515,9 +540,9 @@ async function withSandboxLaunchLock<T>(
   try {
     return await launch();
   } finally {
-    if (held) {
+    if (leaseId !== null) {
       await ctx.runMutation(internal.sandboxDaemon.releaseDaemonLaunchLease, {
-        entityId: key,
+        leaseId,
       });
     }
   }
@@ -539,6 +564,7 @@ export async function signAndLaunchScript(
     extraEnvVars?: Record<string, string>;
     claudeSessionId?: string;
     enableMcp?: boolean;
+    readOnlyGit?: boolean;
     providerAccountId?: Id<"userProviderAccounts">;
     credentialOwnerUserId?: Id<"users">;
     claimMutation?: string;
@@ -602,7 +628,10 @@ export async function signAndLaunchScript(
       entityId: launchSession ? String(launchSession._id) : entityId,
       ...(launchChat ? { chatId: entityId } : {}),
       readOnlyGit:
-        launchSession !== null && isReadOnlySandboxOwner(sessionOwner(launchSession)),
+        opts.readOnlyGit === true ||
+        (launchSession !== null && isReadOnlySandboxOwner(sessionOwner(launchSession))),
+      controlsComputer:
+        launchSession?.controlsComputer === true ? launchSession.computerId : undefined,
       ...(launchSession ? { entityKind: "session" as const } : {}),
     },
   );
@@ -612,17 +641,36 @@ export async function signAndLaunchScript(
 
   const mcpBaseUrl = mcpToken ? (process.env.CONVEX_SITE_URL ?? "") : "";
 
-  if (mcpToken && mcpBaseUrl) {
-    const connectorEnv = await resolveConnectorLaunchEnv(ctx, repoId, {
-      baseUrl: mcpBaseUrl,
-      auth: mcpToken.token,
-    });
-    if (Object.keys(connectorEnv).length > 0) {
-      extraEnvVars = { ...extraEnvVars, ...connectorEnv };
-    }
+  const provider = getAIModelProvider(normalizeAIModel(opts.model));
+  const harnessCatalogToken =
+    provider === "claude" ? randomToken(32, "hex") : undefined;
+
+  const [connectorEnv, systemSkillStubs] = await Promise.all([
+    mcpToken && mcpBaseUrl
+      ? resolveConnectorLaunchEnv(ctx, repoId, {
+          baseUrl: mcpBaseUrl,
+          auth: mcpToken.token,
+        })
+      : {},
+    mcpToken
+      ? ctx.runQuery(internal.repoSystemSkills.listStubsForLaunch, { repoId })
+      : [],
+    harnessCatalogToken
+      ? sha256Hex(harnessCatalogToken).then((tokenHash) =>
+          ctx.runMutation(internal.harnessSkills.issueReportToken, {
+            tokenHash,
+            provider,
+            sandboxId: sandbox.id,
+            repoId,
+            expiresAt: Date.now() + 10 * 60 * 1000,
+          }),
+        )
+      : null,
+  ]);
+  if (Object.keys(connectorEnv).length > 0) {
+    extraEnvVars = { ...extraEnvVars, ...connectorEnv };
   }
 
-  const provider = getAIModelProvider(normalizeAIModel(opts.model));
   if (provider === "codex") {
     const auth = await codexLaunchEnv(ctx, {
       repoId,
@@ -631,23 +679,6 @@ export async function signAndLaunchScript(
     });
     extraEnvVars = { ...extraEnvVars, ...auth };
   }
-  let harnessCatalogToken: string | undefined;
-  if (provider === "claude") {
-    harnessCatalogToken = randomToken(32, "hex");
-    await ctx.runMutation(internal.harnessSkills.issueReportToken, {
-      tokenHash: await sha256Hex(harnessCatalogToken),
-      provider,
-      sandboxId: sandbox.id,
-      repoId,
-      expiresAt: Date.now() + 10 * 60 * 1000,
-    });
-  }
-
-  const systemSkillStubs = mcpToken
-    ? await ctx.runQuery(internal.repoSystemSkills.listStubsForLaunch, {
-        repoId,
-      })
-    : [];
 
   await withSandboxLaunchLock(ctx, sandbox.id, entityId, () =>
     launchScript(

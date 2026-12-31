@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-  buildTraitsExecutionPayload,
   launchReasoningLevel,
   launchTraitsFromStored,
 } from "../convex/_validators/aiModels";
@@ -16,29 +15,6 @@ describe("launchTraitsFromStored", () => {
 
     expect(launchTraitsFromStored("claude:claude-fable-5-2", stored)).toEqual(
       {},
-    );
-
-    expect(launchTraitsFromStored("claude:claude-fable-5-2", stored)).toEqual(
-      launchTraitsFromStored("claude:claude-fable-5-2", {}),
-    );
-  });
-
-  test("matches the composer payload for the same traits", () => {
-    const model = "claude:claude-fable-5-2";
-    const stored = {
-      reasoningLevel: "high",
-      thinkingEnabled: true,
-      use1mContext: false,
-      fastMode: false,
-    } as const;
-
-    expect(launchTraitsFromStored(model, stored)).toEqual(
-      buildTraitsExecutionPayload(model, {
-        effortLevel: stored.reasoningLevel,
-        thinkingEnabled: stored.thinkingEnabled,
-        use1mContext: stored.use1mContext,
-        fastMode: stored.fastMode,
-      }),
     );
   });
 

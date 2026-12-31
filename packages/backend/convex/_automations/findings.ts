@@ -4,7 +4,6 @@ import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { authMutation } from "../functions";
 import { loadRunWithAccess } from "./helpers";
-import { ensureSubscribed } from "../taskSubscribers";
 import type { Doc, Id } from "../_generated/dataModel";
 import { chatSeedFields } from "../_sessions/ownedSession";
 import { insertWorkSession } from "../_sessions/work";
@@ -38,7 +37,6 @@ export async function insertAutomationTask(
           }),
   });
   if (session.numId === undefined) throw new Error("Session has no number");
-  await ensureSubscribed(ctx, session._id, userId);
   await ctx.scheduler.runAfter(0, internal.textGen.generateTaskTags, {
     sessionId: session._id,
     title,

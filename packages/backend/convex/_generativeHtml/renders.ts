@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
-import { assertMessageParentAccess, authQuery } from "../functions";
+import { assertMessageReadAccess, scopedListQuery } from "../functions";
 import { chatHtmlRenderFields, messageFields } from "../validators";
 import { latestChatMessageId, resolveChatParent } from "../_chat/chatParent";
 import { chatEntityKindValidator } from "../_validators/enums";
@@ -44,11 +44,11 @@ export const create = internalMutation({
   },
 });
 
-export const listByParent = authQuery({
+export const listByParent = scopedListQuery({
   args: { parentId: messageFields.parentId },
   returns: v.array(renderValidator),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     return await ctx.db
       .query("chatHtmlRenders")
       .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
@@ -56,13 +56,13 @@ export const listByParent = authQuery({
   },
 });
 
-export const getHtml = authQuery({
+export const getHtml = scopedListQuery({
   args: { renderId: v.id("chatHtmlRenders") },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
     const render = await ctx.db.get(args.renderId);
     if (!render) return null;
-    await assertMessageParentAccess(ctx.db, render.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, render.parentId);
     const body = await ctx.db.get(render.bodyId);
     return body?.html ?? null;
   },

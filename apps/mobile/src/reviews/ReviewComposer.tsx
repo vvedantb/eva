@@ -32,6 +32,7 @@ export function ReviewComposer({
   onModeChange,
   repoId,
   prNumber,
+  headSha,
   isOpen,
   onPosted,
 }: {
@@ -41,6 +42,7 @@ export function ReviewComposer({
   onModeChange: (mode: ComposerMode) => void;
   repoId: Id<"githubRepos">;
   prNumber: number;
+  headSha: string;
   isOpen: boolean;
   onPosted: () => void;
 }) {
@@ -88,7 +90,7 @@ export function ReviewComposer({
       }, fail("Couldn't post the comment"));
       return;
     }
-    submitPrReview({ repoId, prNumber, event, body: trimmed, comments }).then((result) => {
+    submitPrReview({ repoId, prNumber, headSha, event, body: trimmed, comments }).then((result) => {
       setReviewBody("");
       pending.clear();
       toast.success(verdictSuccessTitle(result.state), {
@@ -139,6 +141,7 @@ export function ReviewComposer({
             ref={field}
             accessibilityLabel={activeMode === "comment" ? "Comment on this pull request" : "Review summary"}
             value={body}
+            editable={!posting}
             onChangeText={activeMode === "comment" ? setCommentBody : setReviewBody}
             placeholder={
               activeMode === "comment" ? "Leave a comment" : event === "REQUEST_CHANGES" ? "What has to change?" : "Leave a summary…"

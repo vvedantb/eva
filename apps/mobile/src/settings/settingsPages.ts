@@ -2,6 +2,7 @@ import {
   IconActivity,
   IconAdjustmentsHorizontal,
   IconCamera,
+  IconDeviceLaptop,
   IconFlask,
   IconFolders,
   IconKey,
@@ -18,7 +19,7 @@ import {
   IconUsers,
   IconVariable,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import type { Href } from "expo-router";
 import type { ComponentType } from "react";
 
@@ -27,6 +28,7 @@ export const SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon: Co
   { title: "Accounts", href: "/settings/accounts", icon: IconKey },
   { title: "Grok Bot", href: "/settings/grok-bot", icon: IconRobot },
   { title: "Teams", href: "/settings/teams", icon: IconUsers },
+  { title: "Computers", href: "/settings/computers", icon: IconDeviceLaptop },
   { title: "Sandboxes", href: "/settings/sandboxes", icon: IconServerBolt },
   { title: "Sandbox status", href: "/settings/sandbox-status", icon: IconActivity },
   { title: "Experimental", href: "/settings/experimental", icon: IconFlask },

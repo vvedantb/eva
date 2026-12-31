@@ -1,8 +1,7 @@
 import { REPO_SECTIONS } from "@eva/shared";
-import type { RailViewSection } from "@eva/shared/railView";
 import { decodeRepoParam } from "@/lib/utils/repoUrl";
 import { railSectionLabel } from "@/lib/components/sidebar/railSections";
-import { railViewAt } from "@/lib/components/sidebar/railViewPaths";
+import { workViewAt } from "@/lib/components/sidebar/workViewPaths";
 import {
   isGlobalSettingsPath,
   isHomePath,
@@ -63,6 +62,7 @@ const NON_REPO_ROUTES = new Set([
   "api",
   "settings",
   "testing",
+  "stats",
 ]);
 
 export function parseSidebarRepoRoute(pathname: string): SidebarRepoRoute {
@@ -107,8 +107,7 @@ export interface SidebarPanelFlags {
   railSection: RailSection | null;
   isGlobalSessionsLanding: boolean;
   isRepoSessionsPath: boolean;
-  showGlobalSessionsPanel: boolean;
-  showGlobalProjectsPanel: boolean;
+  showWorkPanel: boolean;
   showGlobalAutomationsPanel: boolean;
   showHomePanel: boolean;
   settingsPanel: SettingsPanelKind | null;
@@ -143,15 +142,18 @@ function getGlobalPanelFlags({
   const pathParts = pathname.split("/").filter(Boolean);
   const isGlobalSessionsLanding = isLandingPath(pathname, "/sessions");
   const isRepoSessionsPath = isRepoRoute && pathParts.includes("sessions");
-  const isSessionsPath =
-    isGlobalSessionsLanding ||
-    railViewAt("sessions", pathname) !== null ||
-    isRepoSessionsPath;
-  const showGlobalSessionsPanel = isSessionsPath && !useChromeSessionTabs;
-  const showGlobalProjectsPanel =
+  const isSessionsPath = isGlobalSessionsLanding || isRepoSessionsPath;
+  const isProjectsPath =
     isLandingPath(pathname, "/projects") ||
-    railViewAt("projects", pathname) !== null ||
     (isRepoRoute && repoSectionSegment(pathname) === "projects");
+  const redirectsToBoard =
+    isRepoRoute &&
+    [undefined, "quick-tasks"].includes(repoSectionSegment(pathname));
+  const showWorkPanel =
+    workViewAt(pathname) !== null ||
+    redirectsToBoard ||
+    isProjectsPath ||
+    (isSessionsPath && !useChromeSessionTabs);
   const isRepoAutomationsPath =
     isRepoRoute && pathParts.includes("automations");
   const showGlobalAutomationsPanel =
@@ -164,8 +166,7 @@ function getGlobalPanelFlags({
     railSection,
     isGlobalSessionsLanding,
     isRepoSessionsPath,
-    showGlobalSessionsPanel,
-    showGlobalProjectsPanel,
+    showWorkPanel,
     showGlobalAutomationsPanel,
     showHomePanel: isHomePath(pathname),
     settingsPanel: settingsPanelKind(pathname),
@@ -173,11 +174,10 @@ function getGlobalPanelFlags({
 }
 
 /** Panels with a pinned "New" button above the scrolling list. */
-export type PinnedSection = RailViewSection | "documents" | "automations";
+export type PinnedSection = "work" | "documents" | "automations";
 
 export function pinnedSection(flags: SidebarPanelFlags): PinnedSection | null {
-  if (flags.showGlobalSessionsPanel) return "sessions";
-  if (flags.showGlobalProjectsPanel) return "projects";
+  if (flags.showWorkPanel) return "work";
   if (flags.showGlobalAutomationsPanel) return "automations";
   if (flags.railSection === "documents") return "documents";
   return null;
@@ -189,16 +189,14 @@ export function getSidebarPanelFlags(
   const globalFlags = getGlobalPanelFlags(input);
   const {
     railSection,
-    showGlobalSessionsPanel,
-    showGlobalProjectsPanel,
+    showWorkPanel,
     showGlobalAutomationsPanel,
     showHomePanel,
     settingsPanel,
   } = globalFlags;
   const isFlatPanel =
     railSection !== null ||
-    showGlobalSessionsPanel ||
-    showGlobalProjectsPanel ||
+    showWorkPanel ||
     showGlobalAutomationsPanel ||
     showHomePanel ||
     settingsPanel !== null;
@@ -212,11 +210,9 @@ export function getSidebarPanelFlags(
 
 export function getFlatPanelTitle(flags: SidebarPanelFlags): string {
   if (flags.railSection !== null) return railSectionLabel(flags.railSection);
-  return flags.showGlobalSessionsPanel
-    ? "Sessions"
-    : flags.showGlobalProjectsPanel
-      ? "Projects"
-      : flags.showGlobalAutomationsPanel
+  return flags.showWorkPanel
+    ? "Work"
+    : flags.showGlobalAutomationsPanel
       ? "Automations"
       : flags.settingsPanel === "app"
         ? "App settings"
@@ -227,11 +223,9 @@ export function getFlatPanelTitle(flags: SidebarPanelFlags): string {
 
 export function getSidebarPanelKey(flags: SidebarPanelFlags): string {
   if (flags.railSection !== null) return `rail-${flags.railSection}`;
-  return flags.showGlobalSessionsPanel
-    ? "global-sessions"
-    : flags.showGlobalProjectsPanel
-      ? "global-projects"
-      : flags.showGlobalAutomationsPanel
+  return flags.showWorkPanel
+    ? "work"
+    : flags.showGlobalAutomationsPanel
       ? "global-automations"
       : flags.settingsPanel !== null
         ? `settings-${flags.settingsPanel}`

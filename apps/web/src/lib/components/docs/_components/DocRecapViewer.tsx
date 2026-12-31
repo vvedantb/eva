@@ -40,7 +40,7 @@ import {
   IconSettings,
   IconHistory,
   IconPencilCheck,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { DocContentTab } from "./DocContentTab";
 import { toggleDocSidePanel, type DocSidePanel } from "./docSidePanel";
 import { RecapTourBody } from "@/lib/components/sandbox/_components/RecapTourBody";
@@ -90,7 +90,7 @@ export function DocRecapViewer({
 
   const handleDocTabChange = (value: string) => {
     if (value !== "recap" && value !== "summary") return;
-    navigate({
+    void navigate({
       to: toInternalRepoHref(
         `${basePath}/documents/${entityPathSegment(doc) ?? ""}/${value}`,
       ),
@@ -144,7 +144,7 @@ export function DocRecapViewer({
               <DropdownMenuItem
                 onSelect={(e) => {
                   e.preventDefault();
-                  handleCopy();
+                  void handleCopy();
                 }}
               >
                 <CrossfadeIcon

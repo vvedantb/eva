@@ -1,3 +1,6 @@
+import { getConvexSize } from "convex/values";
+import type { Doc } from "../_generated/dataModel";
+import type { DatabaseReader, DatabaseWriter } from "../_generated/server";
 import { TURN_BACKSTOP_MS } from "@eva/shared/agentTurnLimits";
 import type { BackgroundAgentEntry } from "../_validators/tableFields";
 
@@ -19,10 +22,13 @@ export function mergeBackgroundAgents(
   }
   for (const patch of patches) {
     const previous = byToolUseId.get(patch.toolUseId);
-    byToolUseId.set(
-      patch.toolUseId,
-      previous ? { ...previous, ...patch } : patch,
-    );
+    const isLateReport =
+      previous?.settledAt !== undefined && patch.settledAt === undefined;
+    byToolUseId.set(patch.toolUseId, {
+      ...previous,
+      ...patch,
+      ...(isLateReport ? { status: previous.status } : {}),
+    });
   }
   for (const patch of patches) {
     const taskId = patch.taskId;
@@ -110,4 +116,37 @@ export function settleOrphanedBackgroundAgents(
         : entry,
     ),
   );
+}
+
+/**
+ * A chat is polled even when nothing is pending. Keep small rosters inline,
+ * but never make a poll load the history of a busy chat. A busy chat from
+ * before this split is upgraded once, at its next claim.
+ */
+export function largeRoster(agents: BackgroundAgentEntry[]) {
+  return getConvexSize(agents) > 1024;
+}
+
+export async function chatAgents(db: DatabaseReader, chat: Doc<"sessionChats">) {
+  if (!chat.agentRosterId) return chat.backgroundAgents;
+  return (await db.get(chat.agentRosterId))?.agents;
+}
+
+export async function withChatAgents(db: DatabaseReader, chat: Doc<"sessionChats">) {
+  return chat.agentRosterId ? { ...chat, backgroundAgents: await chatAgents(db, chat) } : chat;
+}
+
+export async function saveChatAgents(
+  db: DatabaseWriter,
+  chat: Doc<"sessionChats">,
+  agents: BackgroundAgentEntry[],
+) {
+  if (chat.agentRosterId) {
+    await db.patch(chat.agentRosterId, { agents });
+  } else if (largeRoster(agents)) {
+    const agentRosterId = await db.insert("chatAgentRosters", { agents });
+    await db.patch(chat._id, { agentRosterId, backgroundAgents: undefined });
+  } else {
+    await db.patch(chat._id, { backgroundAgents: agents });
+  }
 }

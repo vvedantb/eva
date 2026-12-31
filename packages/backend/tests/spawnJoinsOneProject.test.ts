@@ -134,4 +134,28 @@ describe("spawns from one standalone session", () => {
     },
     TIMEOUT_MS,
   );
+
+  test(
+    "a source whose turn runs for over an hour is still waited for",
+    async () => {
+      const f = await fixture();
+      const first = await spawn(f, 1);
+      const [projectId] = (await projectState(f, [first.sessionId])).projectIds;
+      if (!projectId) throw new Error("First spawn created no project");
+      const waits = () =>
+        f.t.run(async (ctx) => {
+          const jobs = await ctx.db.system.query("_scheduled_functions").collect();
+          return jobs.filter((job) => job.name.includes("addSessionWhenIdle")).length;
+        });
+
+      const before = await waits();
+      await f.t.mutation(internal._sessions.groupIntoProject.addSessionWhenIdle, {
+        sessionId: f.sourceId,
+        projectId,
+        attempt: 120,
+      });
+      expect(await waits()).toBe(before + 1);
+    },
+    TIMEOUT_MS,
+  );
 });

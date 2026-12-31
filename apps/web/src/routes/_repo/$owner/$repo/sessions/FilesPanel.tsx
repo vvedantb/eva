@@ -4,7 +4,7 @@ import { useQueryState } from "nuqs";
 import { useLocalStorage } from "usehooks-ts";
 import type { Id } from "@eva/backend";
 import { cn, Button, Spinner } from "@vvedantb/ui";
-import { IconFileText, IconRefresh } from "@tabler/icons-react";
+import { IconFileText, IconRefresh } from "@vvedantb/ui/icons";
 import { toRepoRelativePath } from "@eva/shared";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { ResizableSidebar } from "@/lib/components/ResizableSidebar";
@@ -107,7 +107,7 @@ export function FilesPanel({
 }: FilesPanelProps) {
   const [file] = useQueryState("file", fileViewerPathParser);
   const navigate = useNavigate();
-  const { state: listState, isRefreshing, refresh } = fileList;
+  const { state: listState, refresh } = fileList;
   const root = listState.kind === "loaded" ? listState.root : null;
   const selectedPath = deriveSelectedRelPath(file, root);
   const rootLabel = root === null ? undefined : root.split("/").pop();
@@ -192,7 +192,7 @@ export function FilesPanel({
                 paths={listState.paths}
                 truncated={listState.truncated}
                 selectedPath={selectedPath}
-                isRefreshing={isRefreshing}
+                isRefreshing={listState.isRefreshing}
                 onRefresh={refresh}
                 onSelectFile={handleSelectFile}
                 rootLabel={rootLabel}

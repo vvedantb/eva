@@ -76,7 +76,6 @@
     "src/routes/_repo/$owner/$repo/sessions/_utils/-fileViewerPath.test.ts": 14,
     "src/lib/components/sandbox/annotationSend.test.ts": 13,
     "src/lib/numId.test.ts": 11,
-    "src/lib/components/chat/_components/scopeCheckSummary.test.ts": 10,
     "src/lib/components/sidebar/session-tabs/sessionTabOrder.test.ts": 10,
     "src/lib/components/streamingActivityHeartbeat.test.ts": 10,
     "src/lib/contexts/themeHint.test.ts": 10,

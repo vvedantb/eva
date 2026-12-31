@@ -80,17 +80,16 @@ describe("buildConvexBackgroundScriptBody", () => {
 });
 
 describe("buildConvexPostSeedPushLines", () => {
-  const script = () => buildConvexPostSeedPushLines("/tmp/repo").join("\n");
+  const script = () => buildConvexPostSeedPushLines("/tmp/repo", { required: true }).join("\n");
 
   it("fails the seed when the daemon left no local deployment config", () => {
-    const lines = buildConvexPostSeedPushLines("/tmp/repo");
+    const lines = buildConvexPostSeedPushLines("/tmp/repo", { required: true });
     const guardAt = lines.indexOf('if [ -z "$eva_cfg" ]; then');
     const elseAt = lines.indexOf("else");
     expect(guardAt, "the missing-config guard moved").toBeGreaterThan(-1);
     expect(elseAt).toBeGreaterThan(guardAt);
     const guardBody = lines.slice(guardAt, elseAt);
-    expect(guardBody).toContain('  echo "SEEDRUN-FAILED:convex-push"');
-    expect(guardBody).toContain("  exit 1");
+    expect(guardBody).toContain('  echo "SEEDRUN-FAILED:convex-push"; exit 1');
   });
 
   it("never treats a missing config as nothing to do", () => {

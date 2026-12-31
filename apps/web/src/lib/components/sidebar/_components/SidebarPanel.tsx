@@ -24,11 +24,11 @@ export function SidebarPanel({
   scrollRef,
   onNavigate,
 }: SidebarPanelProps) {
-  const { showGlobalSessionsPanel, showGlobalAutomationsPanel, railSection } =
+  const { showWorkPanel, showGlobalAutomationsPanel, railSection } =
     flags;
   const pinned = pinnedSection(flags);
   const isGroupedPanel =
-    showGlobalSessionsPanel ||
+    showWorkPanel ||
     showGlobalAutomationsPanel ||
     railSection !== null;
   return (

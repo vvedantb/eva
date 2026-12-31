@@ -5,10 +5,13 @@ import type { Id } from "@eva/backend";
 import { UserInitials } from "@eva/shared/user-initials";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@vvedantb/ui";
-import { IconGitBranch, IconGitFork } from "@tabler/icons-react";
+import { IconGitBranch, IconGitFork } from "@vvedantb/ui/icons";
+import { AppTag } from "@/lib/components/AppLogo";
+import { MachineLine } from "@/lib/components/computers/MachineLine";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { sessionHrefForRow } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { TaskStatusBadge } from "@/lib/components/tasks/TaskStatusBadge";
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 function authorDisplayName(user: {
   firstName?: string | null;
@@ -35,6 +38,14 @@ function authorFirstName(user: {
   const email = user.email?.trim();
   if (email) return email.split("@")[0] ?? email;
   return "Unknown";
+}
+
+function HoverCardApp({ app }: { app: RepoWithLogo }) {
+  return (
+    <div className="mb-1.5">
+      <AppTag repo={app} />
+    </div>
+  );
 }
 
 function HoverCardAuthor({ userId }: { userId: Id<"users"> }) {
@@ -140,6 +151,7 @@ function SessionForkLinks({ sessionId }: { sessionId: Id<"sessions"> }) {
 }
 
 interface SessionHoverCardBodyProps {
+  app: RepoWithLogo;
   title: string;
   sessionId?: Id<"sessions">;
   preview?: string | null;
@@ -150,6 +162,7 @@ interface SessionHoverCardBodyProps {
 }
 
 export function SessionHoverCardBody({
+  app,
   title,
   sessionId,
   preview: previewProp,
@@ -171,6 +184,7 @@ export function SessionHoverCardBody({
 
   return (
     <>
+      <HoverCardApp app={app} />
       <p className="text-sm font-medium text-foreground">{title}</p>
       {status ? (
         <div className="mt-2">
@@ -182,7 +196,7 @@ export function SessionHoverCardBody({
           {preview}
         </p>
       ) : null}
-      {baseBranch ? (
+      {baseBranch && app.computerId === undefined ? (
         <div
           className="mt-3 flex min-w-0 items-center gap-1.5"
           title={`Base branch: ${baseBranch}`}
@@ -193,7 +207,14 @@ export function SessionHoverCardBody({
           </span>
         </div>
       ) : null}
-      {sessionId ? <SessionForkLinks sessionId={sessionId} /> : null}
+      {sessionId ? (
+        <>
+          <div className="mt-1.5 empty:hidden">
+            <MachineLine id={sessionId} />
+          </div>
+          <SessionForkLinks sessionId={sessionId} />
+        </>
+      ) : null}
       <div className="mt-3 flex items-center justify-between gap-2">
         <HoverCardAuthor userId={userId} />
         <HoverCardDates createdAt={createdAt} updatedAt={updatedAt} />
@@ -203,6 +224,7 @@ export function SessionHoverCardBody({
 }
 
 interface SidebarListHoverCardProps {
+  app?: RepoWithLogo;
   title: string;
   preview?: string | null;
   createdAt: number;
@@ -213,6 +235,7 @@ interface SidebarListHoverCardProps {
 }
 
 export function SidebarListHoverCard({
+  app,
   title,
   preview,
   createdAt,
@@ -230,6 +253,7 @@ export function SidebarListHoverCard({
         sideOffset={8}
         className="w-64 p-3"
       >
+        {app ? <HoverCardApp app={app} /> : null}
         <p className="text-sm font-medium text-foreground">{title}</p>
         {preview ? (
           <p className="mt-1 line-clamp-3 text-xs text-muted-foreground">

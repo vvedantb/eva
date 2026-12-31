@@ -28,7 +28,7 @@ export type NewTaskPicks = {
 /**
  * The chat settings a new piece of work starts with from the New dialog's
  * picks. Undefined for a project session with no model picked: it starts on
- * the project's model budget (`workChatSeed`).
+ * `PROJECT_TASK_DEFAULT_MODEL` (`workChatSeed`).
  */
 export async function newWorkChatSeed(
   ctx: MutationCtx & { userId: Id<"users"> },

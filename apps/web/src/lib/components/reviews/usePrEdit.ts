@@ -6,6 +6,7 @@ import {
   prErrorMessage,
   prHeaderQuery,
   prOverviewQuery,
+  putNewerResult,
 } from "@/lib/prReviewQueries";
 
 export function usePrEdit(
@@ -14,6 +15,7 @@ export function usePrEdit(
   onSaved?: () => void,
 ): {
   save: (fields: { title?: string; body?: string }) => void;
+  saveAsync: (fields: { title?: string; body?: string }) => Promise<unknown>;
   saving: boolean;
   error: string | null;
 } {
@@ -28,13 +30,15 @@ export function usePrEdit(
   const save = useMutation({
     mutationFn: (fields: { title?: string; body?: string }) =>
       updatePr({ repoId, prNumber, ...fields }),
-    onSuccess: ({ title, body }) => {
-      queryClient.setQueryData(overviewKey, (prev) =>
-        prev === undefined ? prev : { ...prev, title, body },
-      );
-      queryClient.setQueryData(headerKey, (prev) =>
-        prev === undefined ? prev : { ...prev, title },
-      );
+    onSuccess: async ({ title, body }) => {
+      await Promise.all([
+        putNewerResult(queryClient, overviewKey, (prev) =>
+          prev === undefined ? prev : { ...prev, title, body },
+        ),
+        putNewerResult(queryClient, headerKey, (prev) =>
+          prev === undefined ? prev : { ...prev, title },
+        ),
+      ]);
       void queryClient.invalidateQueries({ queryKey: ["pr", "list", repoId] });
       onSaved?.();
     },
@@ -42,6 +46,7 @@ export function usePrEdit(
 
   return {
     save: (fields) => save.mutate(fields),
+    saveAsync: save.mutateAsync,
     saving: save.isPending,
     error: save.isError
       ? prErrorMessage(save.error, "Couldn't save the change")

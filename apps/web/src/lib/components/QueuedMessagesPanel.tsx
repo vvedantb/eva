@@ -33,12 +33,7 @@ import {
   useRequestConfirm,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import {
-  IconArrowUp,
-  IconPencil,
-  IconSteeringWheel,
-  IconTrash,
-} from "@tabler/icons-react";
+import { IconArrowUp, IconPencil, IconSteeringWheel, IconTrash } from "@vvedantb/ui/icons";
 import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -399,7 +394,9 @@ export function QueuedMessagesPanel<TId extends string>({
                 setIsSaving(true);
                 try {
                   await onEdit(editingItem.id, draftContent);
-                  setEditingItem(null);
+                  setEditingItem((open) =>
+                    open?.id === editingItem.id ? null : open,
+                  );
                 } catch (error) {
                   setIsSaving(false);
                   throw error;

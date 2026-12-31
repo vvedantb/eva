@@ -64,7 +64,7 @@ function buildChatRuntimeSection(
 ): string {
   const consoleSession = previewConsoleSessionName(runtime.ownerKey);
   const prLine = runtime.prUrl
-    ? `- Pull request: ${runtime.prUrl}. Eva pushes "${branchName}" after your turn, which updates it.`
+    ? `- Pull request: ${runtime.prUrl}. Eva pushes "${branchName}" after your turn, which updates it. When the chat's PR is already merged, Eva does not open a second one from the same branch: put the new work on a side branch from the latest base, push it, run \`gh pr create\` yourself and link that PR.`
     : `- Pull request: none yet. Eva pushes "${branchName}" after your turn and opens the PR through its own flow.`;
   const standaloneControls =
     runtime.inProject === true
@@ -189,6 +189,10 @@ export function platformInstructionsHash(args: PlatformInstructionArgs): string 
   return fingerprint(`${appSections}\n${sessionRules}\n${reference}`);
 }
 
+const REPLY_SIZE_REMINDER = `
+
+Your reply, unless the user asks for detail: the answer first, in plain words, then stop. At most 40 words for a quick question, 100 for an explanation, opinion or finished change, 150 for a plan. Leave out edge cases, internals and what you checked: the user can ask.`;
+
 export function buildEditPrompt({
   repo,
   branchName,
@@ -244,10 +248,10 @@ export function buildEditPrompt({
     return `${message}${platformHeld ? "" : appSections}
 
 ${guardRails}${platformHeld ? "" : sessionRules}
-- Never commit images/video or \`plan.md\`. Eva opens this branch's PR after your turn; run \`gh pr create\` yourself only when the user asks you to open or merge one. ${heldLine}${platformHeld ? "" : reference}${instructionsHeld ? linkedReposSection : ownedInstructions("")}`;
+- Never commit images/video or \`plan.md\`. Eva opens this branch's PR after your turn; run \`gh pr create\` yourself only when the user asks you to open or merge one. When the chat's PR is already merged, Eva does not open a second one from the same branch: put the new work on a side branch from the latest base, push it, run \`gh pr create\` yourself and link that PR. ${heldLine}${platformHeld ? "" : reference}${instructionsHeld ? linkedReposSection : ownedInstructions("")}${REPLY_SIZE_REMINDER}`;
   }
   return `${message}${appSections}
 
 ${guardRails}${sessionRules}
-- Never commit images/video or \`plan.md\`.${reference}${ownedInstructions(buildReadableReposBlock(readableRepos))}`;
+- Never commit images/video or \`plan.md\`.${reference}${ownedInstructions(buildReadableReposBlock(readableRepos))}${REPLY_SIZE_REMINDER}`;
 }

@@ -10,7 +10,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@vvedantb/ui";
-import { IconChevronDown, IconPlus, IconX } from "@tabler/icons-react";
+import { IconChevronDown, IconPlus, IconX } from "@vvedantb/ui/icons";
 import { useClosedSessionTabs } from "@/lib/components/sidebar/session-tabs/useClosedSessionTabs";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { RepoLogo } from "@/lib/components/RepoLogo";
@@ -81,6 +81,7 @@ export function SessionTabsOverflowMenu({
                 <DropdownMenuSubTrigger>
                   <RepoLogo
                     logoUrl={repo.logoUrl}
+                    computerId={repo.computerId}
                     size={16}
                     fallback={
                       <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-surface-secondary text-[9px] font-medium text-muted-foreground">

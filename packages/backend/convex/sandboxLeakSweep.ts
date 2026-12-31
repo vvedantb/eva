@@ -1,10 +1,10 @@
 "use node";
 
-import { Sandbox } from "@vercel/sandbox";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
-import { resolveSandboxCredentialsOnly } from "./envVarResolver";
+import { resolveSandboxCredentialsOnly, visibleSandboxApps } from "./envVarResolver";
+import { getSandboxClient } from "./_sandbox/factory";
 import { foreignSandboxDeployment } from "./_sandbox/tags";
 import { errorMessage } from "@vvedantb/server";
 
@@ -20,34 +20,25 @@ export const run = internalAction({
     );
     if (mode === "off") return null;
 
-    const repoIds = await ctx.runQuery(
-      internal.sandboxCleanup.listVisibleGithubRepoIds,
-      {},
-    );
     const now = Date.now();
     const projectsSeen = new Set<string>();
     const running = new Set<string>();
-    for (const repoId of repoIds) {
+    for await (const app of visibleSandboxApps(ctx)) {
       try {
-        const credentials = await resolveSandboxCredentialsOnly(ctx, repoId);
-        const projectKey = `${credentials.teamId}:${credentials.projectId}`;
-        if (projectsSeen.has(projectKey)) continue;
-        projectsSeen.add(projectKey);
-        const list = await Sandbox.list({
-          token: credentials.token,
-          teamId: credentials.teamId,
-          projectId: credentials.projectId,
-        });
-        for await (const sandbox of list) {
-          if (sandbox.status !== "running") continue;
-          if (foreignSandboxDeployment(sandbox.tags) !== null) continue;
-          const since = sandbox.statusUpdatedAt ?? sandbox.updatedAt;
-          if (now - since < MIN_RUNNING_MS) continue;
-          running.add(sandbox.name);
+        const client = getSandboxClient(
+          await resolveSandboxCredentialsOnly(ctx, app),
+        );
+        if (projectsSeen.has(client.accountKey)) continue;
+        projectsSeen.add(client.accountKey);
+        for await (const sandbox of client.list()) {
+          if (sandbox.state !== "running") continue;
+          if (foreignSandboxDeployment(sandbox.labels) !== null) continue;
+          if (now - sandbox.stateChangedAt < MIN_RUNNING_MS) continue;
+          running.add(sandbox.id);
         }
       } catch (error) {
         console.warn(
-          `[sandboxLeakSweep] skip repo=${repoId}: ${errorMessage(error)}`,
+          `[sandboxLeakSweep] skip repo=${app.repoId}: ${errorMessage(error)}`,
         );
       }
     }

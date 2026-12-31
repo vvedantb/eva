@@ -1,3 +1,4 @@
+import { invalidateInboxScope } from "../_inboxScope";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import {
@@ -169,7 +170,9 @@ export const update = authMutation({
     shared: v.optional(v.boolean()),
     sendEmail: v.optional(v.boolean()),
     autoStartTasks: v.optional(v.boolean()),
+    autoMerge: v.optional(v.boolean()),
     emailAutoSend: v.optional(v.boolean()),
+    makeVideo: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -237,8 +240,10 @@ export const update = authMutation({
     if (args.autoStartTasks !== undefined) {
       patch.autoStartTasks = args.autoStartTasks;
     }
+    if (args.autoMerge !== undefined) patch.autoMerge = args.autoMerge;
     if (args.emailAutoSend !== undefined)
       patch.emailAutoSend = args.emailAutoSend;
+    if (args.makeVideo !== undefined) patch.makeVideo = args.makeVideo;
 
     if (args.shared !== undefined) {
       if (args.contextRepoId === undefined) {
@@ -264,6 +269,10 @@ export const update = authMutation({
     });
 
     await ctx.db.patch(args.id, patch);
+    if ((automation.sendEmail || patch.sendEmail) &&
+        (patch.repoId !== undefined || patch.title !== undefined || patch.sendEmail !== undefined)) {
+      await invalidateInboxScope(ctx, automation.createdBy);
+    }
     return null;
   },
 });
@@ -286,6 +295,7 @@ export const remove = authMutation({
       deletedAt: Date.now(),
       updatedAt: Date.now(),
     });
+    if (automation.sendEmail) await invalidateInboxScope(ctx, automation.createdBy);
     return null;
   },
 });

@@ -60,7 +60,7 @@ import {
   IconPlayerStop,
   IconStack2,
   IconDots,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import { ShortcutKbd } from "@/lib/components/ui/Kbd";
 import { useGatewayDictation } from "@/lib/hooks/useGatewayDictation";
@@ -99,6 +99,19 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { CodebasesPicker, useCodebasesSelection } from "./CodebasesPicker";
+import { ComputerControlNote } from "./ComputerControlNote";
+import { ComputerPicker } from "@/lib/components/computers/ComputerPicker";
+import {
+  choiceOfPlace,
+  COMPUTER_CLOCK_MS,
+  IN_CLOUD,
+  livePlace,
+  placeOfChoice,
+  runPlaceArgs,
+  type RunPlace,
+} from "@eva/shared/computers";
+import { useControlledComputer } from "@eva/shared/computerApps";
+import { useNow } from "@eva/shared/clock";
 import { EvaAurora } from "@/lib/components/EvaAurora";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
@@ -558,7 +571,7 @@ function DraftsMenu({
 
 /**
  * The New dialog's form, web: one prompt and one chip row for every new piece
- * of work. "Run now" starts a session and opens its chat; "Save to board"
+ * of work. "Run now" starts a session and opens its chat; "Save for later"
  * files a task; a schedule runs it later (`sessions.submitNewWork`).
  * Closing with text keeps it as a draft.
  */
@@ -576,8 +589,6 @@ export function NewWorkForm({
     setBaseBranch,
     repoDefaultBranch: defaultBranch,
   } = useBaseBranchState(initialDraft?.baseBranch ?? stack?.headRef);
-  const stackOnPrNumber =
-    stack !== null && baseBranch === stack.headRef ? stack.prNumber : null;
   const codebases = useCodebasesSelection();
   const projects = useQuery(api.projects.list, { repoId: repo._id });
   const [description, setDescription] = useState(() =>
@@ -603,6 +614,7 @@ export function NewWorkForm({
   );
   const [isCreatingProject, setIsCreatingProject] = useState(false);
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
+  const [pickedPlace, setPlace] = useState<RunPlace | null>(null);
   const [formRepoId, setFormRepoId] = useState(repo._id);
   if (repo._id !== formRepoId) {
     setFormRepoId(repo._id);
@@ -629,13 +641,29 @@ export function NewWorkForm({
   const submitNewWork = useMutation(api.sessions.submitNewWork);
   const saveDraft = useMutation(api.sessions.saveDraft);
   const [scheduledAt, setScheduledAt] = useState<number | null>(null);
+  const controlsComputer = repo.computerId !== undefined;
+  const controlled = useControlledComputer(repo);
+  const canUseComputer =
+    !controlsComputer && selectedProjectId === undefined && scheduledAt === null;
+  const computers = useQuery(api.computers.list, {});
+  const defaultChoice = useQuery(api.computers.defaultChoice, {});
+  const now = useNow(COMPUTER_CLOCK_MS);
+  const knownPlace = canUseComputer ? livePlace(pickedPlace, computers, defaultChoice, now) : IN_CLOUD;
+  const place = knownPlace ?? IN_CLOUD;
+  const onComputer = controlsComputer || place.kind !== "cloud";
+  const stackOnPrNumber =
+    stack !== null && baseBranch === stack.headRef
+      ? stack.prNumber
+      : null;
   const buttons = newWorkButtons({
-    scheduledAt,
+    scheduledAt: controlsComputer ? null : scheduledAt,
     stacksOnPr: stackOnPrNumber !== null,
+    onComputer,
   });
   const [moreExpanded, setMoreExpanded] = useState(false);
   const moreChips = newWorkMoreChips({
     expanded: moreExpanded,
+    onComputer,
     set: {
       priority: priority !== undefined,
       tags: selectedTags.length > 0,
@@ -691,6 +719,7 @@ export function NewWorkForm({
     setTagSearch("");
     setPriority(undefined);
     setScheduledAt(null);
+    setPlace(null);
     setMoreExpanded(false);
     setHydratedDraftId(null);
     attachments.reset();
@@ -759,6 +788,7 @@ export function NewWorkForm({
       priority,
       ...linkedCodebases,
       ...(stackOnPrNumber === null ? {} : { stackOnPrNumber }),
+      ...runPlaceArgs(place),
       submit,
     };
     const errorMessage =
@@ -801,16 +831,14 @@ export function NewWorkForm({
   };
 
   const handleDeleteDraft = async (draftId: Id<"sessions">) => {
+    setConfirmDeleteId(null);
+    if (activeDraftId === draftId) resetForm();
     try {
       await catchMutationError(
         removeDraft({ id: draftId }),
         "Couldn't delete draft",
         "draft-delete",
       );
-      setConfirmDeleteId(null);
-      if (activeDraftId === draftId) {
-        resetForm();
-      }
     } catch {
       return;
     }
@@ -829,7 +857,12 @@ export function NewWorkForm({
     setTagSearch("");
   };
 
-  const canSubmit = busy === null && !!description.trim() && !!displayBaseBranch;
+  const canSubmit =
+    busy === null &&
+    !!description.trim() &&
+    !!displayBaseBranch &&
+    knownPlace !== null &&
+    (!controlsComputer || controlled?.blocked === null);
 
   useShortcut("submitComposerForm", (e) => {
     e.preventDefault();
@@ -911,6 +944,8 @@ export function NewWorkForm({
               className="mx-5 mb-2"
             />
 
+            {controlled ? <ComputerControlNote computer={controlled} /> : null}
+
             <TaskFilesSection
               attachments={attachments.attachments}
               onRemove={attachments.remove}
@@ -958,12 +993,20 @@ export function NewWorkForm({
               />
             )}
 
-            <BaseBranchBadge
-              branchLockedToProject={branchLockedToProject}
-              displayBaseBranch={displayBaseBranch}
-              baseBranch={baseBranch}
-              setBaseBranch={setBaseBranch}
-            />
+            {controlsComputer ? null : (
+              <BaseBranchBadge
+                branchLockedToProject={branchLockedToProject}
+                displayBaseBranch={displayBaseBranch}
+                baseBranch={baseBranch}
+                setBaseBranch={setBaseBranch}
+              />
+            )}
+            {canUseComputer ? (
+              <ComputerPicker
+                value={choiceOfPlace(place)}
+                onChange={(choice) => setPlace(placeOfChoice(choice))}
+              />
+            ) : null}
             {moreChips.shown.priority ? (
               <PriorityPicker
                 value={priority}

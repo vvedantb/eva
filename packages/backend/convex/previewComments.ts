@@ -6,6 +6,7 @@ import {
   authMutation,
   authQuery,
   hasRepoAccess,
+  isPrivateToSomeoneElse,
   normalizeIdOrThrow,
 } from "./functions";
 import { sendChatMessage } from "./chats";
@@ -71,7 +72,7 @@ async function listComments(
 ) {
   const { chat } = await getSessionChatWithAccess(ctx.db, chatId, userId);
   const parentId = chat._id;
-  const [rows, queued, wait] = await Promise.all([
+  const [rows, queued] = await Promise.all([
     readAllPages((cursor) =>
       pagedReader(ctx.db)
         .query("messages")
@@ -84,34 +85,34 @@ async function listComments(
       .query("queuedMessages")
       .withIndex("by_parent_and_created", (q) => q.eq("parentId", parentId))
       .take(LIST_LIMIT),
-    usageLimitWait(ctx, chat),
   ]);
-  const heldUntil = wait?.resumeAt;
   const newest = rows
     .filter(isPreviewCommentRoot)
     .sort((a, b) => b._creationTime - a._creationTime)
     .slice(0, MAX_COMMENTS);
+  const waitingRows = queued.flatMap((row) =>
+    row.annotation && row.replyTo === undefined && row.shownAsSent !== true
+      ? [{ row, annotation: row.annotation }]
+      : [],
+  );
+  if (newest.length === 0 && waitingRows.length === 0) return [];
+  const wait = await usageLimitWait(ctx, chat);
+  const heldUntil = wait?.resumeAt;
   const [messages, people] = await Promise.all([
     postedComments(ctx, newest, userId, wait),
-    peopleOf(ctx, queued.flatMap((row) => (row.userId ? [row.userId] : []))),
+    peopleOf(ctx, waitingRows.flatMap(({ row }) => (row.userId ? [row.userId] : []))),
   ]);
   const waiting = await Promise.all(
-    queued.flatMap((row) => {
-      const annotation = row.annotation;
-      if (!annotation || row.replyTo !== undefined || row.shownAsSent === true) return [];
-      return [
-        pinOf(ctx, annotation, row.attachmentStorageIds).then((pin) => ({
-          kind: "queued" as const,
-          id: row._id,
-          ...authorOf(people, row.userId),
-          feedback: feedbackOf(row.displayContent ?? row.content),
-          ...pin,
-          canDelete: canDeleteQueuedComment(row, userId),
-          ...(heldUntil !== undefined ? { heldUntil } : {}),
-          timestamp: row.createdAt,
-        })),
-      ];
-    }),
+    waitingRows.map(async ({ row, annotation }) => ({
+      kind: "queued" as const,
+      id: row._id,
+      ...authorOf(people, row.userId),
+      feedback: feedbackOf(row.displayContent ?? row.content),
+      ...(await pinOf(ctx, annotation, row.attachmentStorageIds)),
+      canDelete: canDeleteQueuedComment(row, userId),
+      ...(heldUntil !== undefined ? { heldUntil } : {}),
+      timestamp: row.createdAt,
+    })),
   );
   return [...waiting.sort((a, b) => b.timestamp - a.timestamp), ...messages];
 }
@@ -219,6 +220,7 @@ export const linkTarget = internalQuery({
       .withIndex("by_sandbox", (q) => q.eq("sandboxId", args.sandboxId))
       .first();
     if (!session || session.repoId !== args.repoId) return null;
+    if (isPrivateToSomeoneElse(session, user._id)) return null;
     const owner = sessionOwner(session);
     const chatSession =
       owner.kind === "projectPreview"
@@ -465,7 +467,7 @@ export const mentionDataByToken = query({
     const caller = await previewCommentsTokenCaller(ctx.db, args.token);
     if (!caller) return [];
     const { session } = await getSessionChatWithAccess(ctx.db, caller.chatId, caller.userId);
-    return await homeRepoMentionItems(ctx.db, session.repoId);
+    return await homeRepoMentionItems(ctx.db, session.repoId, caller.userId);
   },
 });
 

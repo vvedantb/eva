@@ -8,6 +8,7 @@ import {
   opencodePartToCliLine,
   readTurnUsage,
   splitOpencodeModel,
+  stopLeftoverTurn,
 } from "../providers/opencodeSdk.js";
 import type {
   OpencodeAssistantMessage,
@@ -47,10 +48,6 @@ test("splitOpencodeModel splits provider from model id", () => {
   expect(splitOpencodeModel("openai/gpt-5.4")).toEqual({
     providerID: "openai",
     modelID: "gpt-5.4",
-  });
-  expect(splitOpencodeModel("openai/gpt-5.3-codex")).toEqual({
-    providerID: "openai",
-    modelID: "gpt-5.3-codex",
   });
 });
 
@@ -390,4 +387,40 @@ test("ensureEvaMcpServers skips servers the opencode server already knows", asyn
   await ensureEvaMcpServers(unconfigured.client, {});
   expect(unconfigured.calls.status).toBe(0);
   expect(unconfigured.added).toEqual([]);
+});
+
+function busySession(input: { abort: () => Promise<{ data?: boolean }> }) {
+  let busy = true;
+  let aborts = 0;
+  return {
+    aborts: () => aborts,
+    client: {
+      session: {
+        status: async () => ({
+          data: busy ? { [SESSION]: { type: "busy" } } : {},
+        }),
+        abort: async () => {
+          aborts += 1;
+          const result = await input.abort();
+          setTimeout(() => {
+            busy = false;
+          }, 150);
+          return result;
+        },
+      },
+    },
+  };
+}
+
+test("a turn left running by a killed callback is stopped before the next prompt", async () => {
+  const session = busySession({ abort: async () => ({ data: true }) });
+  expect(await stopLeftoverTurn(session.client, SESSION)).toBe(true);
+  expect((await session.client.session.status()).data).toEqual({});
+  expect(await stopLeftoverTurn(session.client, SESSION)).toBe(true);
+  expect(session.aborts()).toBe(1);
+});
+
+test("a server that never answers the abort is reported, not awaited forever", async () => {
+  const session = busySession({ abort: () => new Promise(() => {}) });
+  expect(await stopLeftoverTurn(session.client, SESSION, 50)).toBe(false);
 });

@@ -43,7 +43,7 @@ export function ArchiveTasksModal({
     <Dialog
       open={isOpen}
       onOpenChange={(v) => {
-        if (!v) onClose();
+        if (!v && !isLoading) onClose();
       }}
     >
       <DialogContent className="max-w-sm">

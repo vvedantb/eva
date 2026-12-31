@@ -6,6 +6,7 @@ import { useRouter } from "expo-router";
 import { useRef, useState, type ComponentRef } from "react";
 import type { TextInput } from "react-native";
 import { RepoPicker, rememberRepo, useLastRepoId } from "@/ui/RepoPicker";
+import { automationHref } from "@/ui/screenTabs";
 
 /**
  * The New Automation dialog. With `fixedRepoId` it creates in that app;
@@ -30,10 +31,10 @@ export function useNewAutomation(fixedRepoId?: Id<"githubRepos">) {
     const trimmed = title.trim();
     if (!repoId || !trimmed || creating) return;
     setCreating(true);
-    create({ repoId, title: trimmed })
+    void create({ repoId, title: trimmed })
       .then((automationId) => {
         close();
-        router.push({ pathname: "/automation/[automationId]", params: { automationId, repo: repoId, tab: "settings" } });
+        router.push(automationHref(automationId, repoId, "settings"));
       })
       .catch(() => toast.error("Couldn't create automation", { id: "automation-create" }))
       .then(() => setCreating(false));

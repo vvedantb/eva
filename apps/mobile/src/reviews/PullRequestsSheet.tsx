@@ -17,7 +17,7 @@ import {
   IconGitPullRequestClosed,
   IconLink,
   IconStack2,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
@@ -29,6 +29,7 @@ import { openExternalUrl } from "@/openExternalUrl";
 import { PrCloseDialog, type PrCloseTarget } from "@/reviews/PrCloseDialog";
 import { prStatusAppearance } from "@/reviews/prAppearance";
 import { useScheme } from "@/ui/theme";
+import { reviewHref } from "@/ui/screenTabs";
 
 type OwnerPr = FunctionReturnType<typeof api.pullRequests.listForOwner>[number];
 
@@ -42,7 +43,7 @@ export function useOpenPr() {
   return (prUrl: string, repoId: Id<"githubRepos"> | undefined) => {
     const prNumber = prNumberFromGithubUrl(prUrl);
     if (prNumber !== undefined && repoId) {
-      router.push({ pathname: "/review/[repoId]/[prNumber]", params: { repoId, prNumber: String(prNumber) } });
+      router.push(reviewHref(repoId, prNumber));
     } else {
       void openExternalUrl(prUrl);
     }

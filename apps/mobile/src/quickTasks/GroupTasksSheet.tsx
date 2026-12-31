@@ -1,5 +1,5 @@
 import { api, type Id } from "@eva/backend";
-import { IconFolder } from "@tabler/icons-react-native";
+import { IconFolder } from "@vvedantb/native-ui/icons";
 import { Button, Input, SheetRow } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";
@@ -9,6 +9,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
+import { projectHref } from "@/ui/screenTabs";
 
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 type Mode = "new" | "existing";
@@ -47,13 +48,13 @@ export function GroupTasksSheet({
 
   const create = () => {
     const trimmed = title.trim();
-    if (!trimmed || count === 0) return;
+    if (!trimmed || busy || count === 0) return;
     setBusy(true);
-    createFromTasks({ repoId, title: trimmed, sessionIds })
+    void createFromTasks({ repoId, title: trimmed, sessionIds })
       .then((projectId) => {
         close(false);
         onDone();
-        router.push({ pathname: "/project/[projectId]", params: { projectId } });
+        router.push(projectHref({ projectId }));
       })
       .catch(() => toast.error("Couldn't create project", { id: "project-create-from-tasks" }))
       .then(() => setBusy(false));
@@ -70,7 +71,9 @@ export function GroupTasksSheet({
   return (
     <FooterSheet
       open={open}
-      onOpenChange={close}
+      onOpenChange={(next) => {
+        if (!busy) close(next);
+      }}
       title={`Group ${count} task${count === 1 ? "" : "s"} into project`}
       header={
         <View className="px-2">

@@ -33,6 +33,16 @@ export const BOARD_COLUMN_LABELS: Record<BoardColumn, string> = {
 /** The people a piece of work waits on, oldest ask first. */
 export type WorkReview = NonNullable<Doc<"sessions">["review"]>;
 
+/** One entry per person, at their oldest ask; undefined when no one is waited on. */
+export function reviewFromAsks(asks: Iterable<WorkReview["waitingOn"][number]>): WorkReview | undefined {
+  const waitingOn: WorkReview["waitingOn"] = [];
+  for (const ask of [...asks].sort((a, b) => a.askedAt - b.askedAt)) {
+    if (!waitingOn.some((row) => row.userId === ask.userId)) waitingOn.push(ask);
+  }
+  const first = waitingOn[0];
+  return first === undefined ? undefined : { askedAt: first.askedAt, waitingOn };
+}
+
 type BoardColumnFacts = { workStatus: TaskStatus; review?: WorkReview };
 
 /** The one rule for a piece of work's column: Done, else In Review while a mentioned person owes a reply, else its status. */

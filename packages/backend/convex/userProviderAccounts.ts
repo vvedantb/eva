@@ -6,6 +6,7 @@ import {
   authMutation,
   hasRepoAccess,
   hasTaskAccess,
+  hasSessionAccess,
 } from "./functions";
 import { aiProviderValidator } from "./validators";
 import {
@@ -41,7 +42,7 @@ const accountListItemValidator = v.object({
 export const list = authQuery({
   args: {},
   returns: v.array(accountListItemValidator),
-  handler: async (ctx) => await listAccountsFor(ctx, ctx.userId, true),
+  handler: async (ctx) => await listAccountsFor(ctx, ctx.userId, "own"),
 });
 
 /**
@@ -117,7 +118,7 @@ export const listForSessionOwner = authQuery({
     const session = await ctx.db.get(args.sessionId);
     if (
       !session ||
-      !(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))
+      !(await hasSessionAccess(ctx.db, session, ctx.userId))
     ) {
       return [];
     }

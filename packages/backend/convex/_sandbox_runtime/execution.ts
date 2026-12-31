@@ -29,7 +29,6 @@ import {
   ARCHIVED_SANDBOX_READY_TIMEOUT_SECONDS,
   errorMessage,
   signAndLaunchScript,
-  KILL_PRIOR_AGENT_PROCESSES_CMD,
   PREFER_OOM_KILL_LINE,
   backgroundLaunchLine,
   sessionClaudeUuid,
@@ -47,7 +46,7 @@ import { pollPreviewReadiness } from "./previewPoll";
 import { CALLBACK_SCRIPT_FINGERPRINT } from "./callbackScriptFingerprint";
 import {
   buildDaemonAliveCheckCmd,
-  buildKillEntityDaemonCmd,
+  buildKillEntityRunnerCmd,
   entityDaemonPaths,
   SESSION_DAEMON_MUTATIONS,
 } from "./daemonPaths";
@@ -59,8 +58,8 @@ import { resolveProviderAccountCredentialRevision } from "../envVarResolver";
 import {
   buildConvexBackgroundScriptBody,
   isConvexBackendCommand,
-  CONVEX_FUNCTIONS_READY_LOG_LINE,
 } from "./convexLocalBackend";
+import { waitForConvexReady } from "./convexReadiness";
 import { ensureSwapFile } from "./swap";
 import { restoreSeededRuntimeState as restoreSeededRuntimeStateInSandbox } from "./devServer";
 import { isSandboxNetworkIssue } from "../_sandbox/networkIssue";
@@ -129,35 +128,12 @@ import { vercelAppListenPort } from "./vercelAppPorts";
 import { previewSessionSecret, signUserPreviewGrant } from "../previewGrant";
 import { getPreviewGrantPublicJwk } from "../_auth/previewCommentsToken";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
-import { createHash, createHmac } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { sessionSystemPrompt } from "../_sessions/coordinatorRules";
 import { sessionOwner, sessionSandboxProfile, type SessionOwner } from "../_sessions/owner";
 import { chatDaemonPrewarmArgsFields } from "../_sessions/daemonPrewarmArgs";
-import { previewActivityHmacMessage } from "./callbackAuth";
-import { resolvePublicConvexSiteUrl } from "../_env/publicConvexUrls";
-import { tryGetEvaBaseUrl } from "../_env/webAppUrl";
-import { PREVIEW_COMMENTS_UI_ROUTE } from "@eva/shared/previewCommentsUi";
+import { previewGuardParams } from "./previewGuard";
 import { sleep } from "../_shared/async";
-
-function previewActivityParams(sandboxId: string): {
-  activityUrl: string;
-  activityHmac: string;
-} {
-  const secret = process.env.ENCRYPTION_KEY;
-  const siteUrl = resolvePublicConvexSiteUrl(process.env);
-  if (!secret || !siteUrl) return { activityUrl: "", activityHmac: "" };
-  return {
-    activityUrl: `${siteUrl}/api/preview/activity`,
-    activityHmac: createHmac("sha256", secret)
-      .update(previewActivityHmacMessage(sandboxId))
-      .digest("hex"),
-  };
-}
-
-function previewCommentsUiUrl(): string | undefined {
-  const siteUrl = resolvePublicConvexSiteUrl(process.env);
-  return siteUrl ? siteUrl + PREVIEW_COMMENTS_UI_ROUTE : undefined;
-}
 
 const sessionPersistenceIdValidator = v.string();
 
@@ -214,7 +190,7 @@ async function resolveStartupCommands(
   });
   if (!cached) return [];
   const branch = await readBranchAppCommands(sandbox, cached.rootDirectory);
-  return branch?.startup ?? cached.startupCommands;
+  return branch.kind === "commands" ? branch.startup : cached.startupCommands;
 }
 
 export const startupCommandsMarkerExists = internalAction({
@@ -266,16 +242,26 @@ export async function runStartupCommandsDirect(
   args: { sandboxId: string; repoId: Id<"githubRepos">; rerun?: StartupRerun },
 ): Promise<{ ran: boolean; commandCount: number; errors: string[] }> {
   const sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
-  const commands = await resolveStartupCommands(ctx, sandbox, args.repoId);
+  const rerun = args.rerun ?? "whenChanged";
+  let commands: string[];
+  let marker: string | null;
+  try {
+    [commands, marker] = await Promise.all([
+      resolveStartupCommands(ctx, sandbox, args.repoId),
+      rerun === "always" ? null : readStartupMarker(sandbox),
+    ]);
+  } catch (error) {
+    const message = `Startup commands did not run, because Eva could not check if they ran before: ${errorMessage(error, "read failed")}`;
+    console.error(`[sandbox] runStartupCommands: ${message}`);
+    return { ran: false, commandCount: 0, errors: [message] };
+  }
 
   if (commands.length === 0) {
     return { ran: false, commandCount: 0, errors: [] };
   }
 
   const fingerprint = computeStartupFingerprint(commands);
-  const rerun = args.rerun ?? "whenChanged";
   if (rerun !== "always") {
-    const marker = await readStartupMarker(sandbox);
     const done =
       rerun === "never" ? marker !== null : startupMarkerMatches(marker, fingerprint);
     if (done) {
@@ -364,6 +350,9 @@ async function classifyBackgroundLaunchFailure(
   }
 }
 
+const BG_ALIVE = "still-alive";
+const BG_LOCK_WAIT_SECONDS = 15;
+
 const ownedBgPidLines = (i: number): string[] => [
   `pid=$(cat /tmp/bg-${i}.pid 2>/dev/null || true)`,
   `if [ -n "$pid" ] && ! tr '\\0' ' ' < /proc/"$pid"/cmdline 2>/dev/null | grep -qF "/tmp/bg-cmd-${i}.sh"; then pid=; fi`,
@@ -379,24 +368,34 @@ export const runBackgroundCommands = internalAction({
   returns: v.object({
     ran: v.boolean(),
     commandCount: v.number(),
+    convexIndexes: v.array(v.number()),
     errors: v.array(v.string()),
   }),
   handler: async (
     ctx,
     args,
-  ): Promise<{ ran: boolean; commandCount: number; errors: string[] }> => {
+  ): Promise<{
+    ran: boolean;
+    commandCount: number;
+    convexIndexes: number[];
+    errors: string[];
+  }> => {
     const cached = await ctx.runQuery(
       internal.repoSnapshots.getAppRunCommands,
       { repoId: args.repoId },
     );
-    if (!cached) return { ran: false, commandCount: 0, errors: [] };
+    if (!cached) return { ran: false, commandCount: 0, convexIndexes: [], errors: [] };
 
     const sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
-    const branch = await readBranchAppCommands(sandbox, cached.rootDirectory);
-    const commands = branch?.background ?? cached.backgroundCommands;
+    const branch = await readBranchAppCommands(
+      sandbox,
+      cached.rootDirectory,
+    ).catch(() => null);
+    const commands =
+      branch?.kind === "commands" ? branch.background : cached.backgroundCommands;
 
     if (commands.length === 0) {
-      return { ran: false, commandCount: 0, errors: [] };
+      return { ran: false, commandCount: 0, convexIndexes: [], errors: [] };
     }
 
     console.log(
@@ -407,66 +406,64 @@ export const runBackgroundCommands = internalAction({
 
     const errors: string[] = [];
     let launched = 0;
-    let launchedConvex = false;
+    const convexIndexes: number[] = [];
     let restartAttempted = false;
     for (let i = 0; i < commands.length; i++) {
       const command = commands[i];
       const shown = redactSecrets(command);
       const isConvexCommand = isConvexBackendCommand(command);
       try {
-        if (args.onlyRestartDead) {
-          const alive = (
-            await execHandle(
-              sandbox,
-              [
-                ...ownedBgPidLines(i),
-                `if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then echo dead; exit 0; fi`,
-                `state=$(awk '{print $3}' /proc/"$pid"/stat 2>/dev/null || echo Z)`,
-                `if [ "$state" = "Z" ]; then echo dead; else echo alive; fi`,
-              ].join("; "),
-              5,
-            )
-          ).trim();
-          if (alive === "alive") {
-            console.log(
-              `[sandbox] runBackgroundCommands: still alive, skip: ${shown}`,
-            );
-            continue;
-          }
-        }
-        const cleanup = [
+        const logPath = `/tmp/bg-${i}.log`;
+        const scriptPath = `/tmp/bg-cmd-${i}.sh`;
+        const nextScriptPath = `${scriptPath}.${randomUUID()}`;
+        await writeSandboxFile(
+          sandbox,
+          nextScriptPath,
+          `${PREFER_OOM_KILL_LINE}\n${
+            isConvexCommand ? buildConvexBackgroundScriptBody(command) : command
+          }`,
+        );
+        const relaunch = [
           ...ownedBgPidLines(i),
+          ...(args.onlyRestartDead
+            ? [
+                `state=$(awk '{print $3}' /proc/"$pid"/stat 2>/dev/null || echo Z)`,
+                `if [ -n "$pid" ] && [ "$state" != Z ]; then rm -f ${nextScriptPath}; echo ${BG_ALIVE}; exit 0; fi`,
+              ]
+            : []),
           `if [ -n "$pid" ]; then kill -TERM -- -"$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true`,
           `for _ in 1 2 3 4; do kill -0 -- -"$pid" 2>/dev/null || kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done`,
           `kill -KILL -- -"$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true; fi`,
           `rm -f /tmp/bg-${i}.pid`,
-        ];
-        if (isConvexCommand) {
-          cleanup.push(
-            `stopping=0`,
-            `pkill -TERM -f '[c]onvex-local-backend' 2>/dev/null && stopping=1 || true`,
-            `pkill -TERM -f '[c]onvex dev' 2>/dev/null && stopping=1 || true`,
-            `if [ "$stopping" = 1 ]; then sleep 1; fi`,
-            `pkill -KILL -f '[c]onvex-local-backend' 2>/dev/null || true`,
-            `pkill -KILL -f '[c]onvex dev' 2>/dev/null || true`,
-          );
-        }
-        cleanup.push("true");
-        await execHandle(sandbox, cleanup.join("; "), 15);
-        const logPath = `/tmp/bg-${i}.log`;
-        const scriptPath = `/tmp/bg-cmd-${i}.sh`;
-        const scriptBody = `${PREFER_OOM_KILL_LINE}\n${
-          isConvexCommand ? buildConvexBackgroundScriptBody(command) : command
-        }`;
-        console.log(
-          `[sandbox] runBackgroundCommands: launching: ${shown} (log: ${logPath})`,
+          ...(isConvexCommand
+            ? [
+                `stopping=0`,
+                `pkill -TERM -f '[c]onvex-local-backend' 2>/dev/null && stopping=1 || true`,
+                `pkill -TERM -f '[c]onvex dev' 2>/dev/null && stopping=1 || true`,
+                `if [ "$stopping" = 1 ]; then sleep 1; fi`,
+                `pkill -KILL -f '[c]onvex-local-backend' 2>/dev/null || true`,
+                `pkill -KILL -f '[c]onvex dev' 2>/dev/null || true`,
+              ]
+            : []),
+          `mv -f ${nextScriptPath} ${scriptPath}`,
+          backgroundLaunchLine(i),
+        ].join("\n");
+        const outcome = await execHandle(
+          sandbox,
+          `(\nflock -w ${BG_LOCK_WAIT_SECONDS} 9 || { echo "another launch of this command still runs"; exit 1; }\n${relaunch}\n) 9>/tmp/bg-${i}.lock`,
+          BG_LOCK_WAIT_SECONDS + 15,
         );
-        await writeSandboxFile(sandbox, scriptPath, scriptBody, {
-          executable: true,
-        });
-        await execHandle(sandbox, `(${backgroundLaunchLine(i)}) && echo LAUNCHED`, 10);
+        if (outcome.trim() === BG_ALIVE) {
+          console.log(
+            `[sandbox] runBackgroundCommands: still alive, skip: ${shown}`,
+          );
+          continue;
+        }
+        console.log(
+          `[sandbox] runBackgroundCommands: launched: ${shown} (log: ${logPath})`,
+        );
         launched += 1;
-        if (isConvexCommand) launchedConvex = true;
+        if (isConvexCommand) convexIndexes.push(i);
       } catch (e) {
         const verdict = await classifyBackgroundLaunchFailure(sandbox, e);
         if (
@@ -483,7 +480,7 @@ export const runBackgroundCommands = internalAction({
             await restoreRuntimeCredentials(ctx, sandbox, args.repoId);
             errors.length = 0;
             launched = 0;
-            launchedConvex = false;
+            convexIndexes.length = 0;
             i = -1;
             continue;
           } catch (restartError) {
@@ -513,7 +510,7 @@ export const runBackgroundCommands = internalAction({
       }
     }
 
-    if (launchedConvex) {
+    if (convexIndexes.length > 0) {
       const sessionId = args.sessionId;
       if (!(await sandboxStillWanted(ctx, args.sandboxId, sessionId))) {
         console.log(
@@ -523,6 +520,7 @@ export const runBackgroundCommands = internalAction({
         await ctx.scheduler.runAfter(0, internal.sandbox.watchConvexReadiness, {
           sandboxId: args.sandboxId,
           repoId: args.repoId,
+          convexIndexes,
           ...(sessionId === undefined ? {} : { sessionId }),
         });
       }
@@ -531,13 +529,11 @@ export const runBackgroundCommands = internalAction({
     return {
       ran: launched > 0 || !args.onlyRestartDead,
       commandCount: launched,
+      convexIndexes,
       errors,
     };
   },
 });
-
-const CONVEX_READY_POLL_INTERVAL_MS = 10_000;
-const CONVEX_READY_TIMEOUT_MS = 360_000;
 
 /**
  * False once Eva has stopped the VM: the session is no longer active or no
@@ -566,108 +562,54 @@ export async function sandboxStillWanted(
   );
 }
 
+async function pushFailureIsFinal(
+  ctx: ActionCtx,
+  sessionId: Id<"sessions"> | undefined,
+): Promise<boolean> {
+  if (sessionId === undefined) return false;
+  const session = await ctx.runQuery(internal.sessions.getInternal, {
+    id: sessionId,
+  });
+  const startupCanFixPush = session?.sandboxServicesPending === true;
+  const syncCommandsCanFixPush = session?.previewOf !== undefined;
+  return session !== null && !startupCanFixPush && !syncCommandsCanFixPush;
+}
+
+/** Warns the session when the Convex commands a launch started do not become ready. */
 export const watchConvexReadiness = internalAction({
   args: {
     sandboxId: v.string(),
     repoId: v.id("githubRepos"),
+    convexIndexes: v.array(v.number()),
     sessionId: v.optional(v.id("sessions")),
   },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
-    const commands: string[] | null = await ctx.runQuery(
-      internal.repoSnapshots.getBackgroundCommands,
-      { repoId: args.repoId },
-    );
-    const convexIndexes = (commands ?? [])
-      .map((command, i) => (isConvexBackendCommand(command) ? i : -1))
-      .filter((i) => i >= 0);
-    if (convexIndexes.length === 0) return null;
-
-    const sessionId = args.sessionId;
-    if (!(await sandboxStillWanted(ctx, args.sandboxId, sessionId))) {
-      console.log(
-        `[sandbox] watchConvexReadiness: aborted, sandbox stopped ${args.sandboxId}`,
-      );
-      return null;
-    }
-
+    const { sandboxId, sessionId } = args;
+    const stillWanted = () => sandboxStillWanted(ctx, sandboxId, sessionId);
+    if (!(await stillWanted())) return null;
     let sandbox: SandboxHandle;
     try {
-      sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
+      sandbox = await getSandboxHandle(ctx, args.repoId, sandboxId);
     } catch (e) {
-      if (isSandboxGoneError(e)) {
-        console.log(
-          `[sandbox] watchConvexReadiness: sandbox gone, stopping (${args.sandboxId})`,
-        );
-        return null;
-      }
-      throw e;
-    }
-    const logPaths = convexIndexes.map((i) => `/tmp/bg-${i}.log`);
-    const probeCmd = [
-      "ok=yes",
-      ...logPaths.map(
-        (p) =>
-          `grep -q "${CONVEX_FUNCTIONS_READY_LOG_LINE}" ${p} 2>/dev/null || ok=no`,
-      ),
-      "echo $ok",
-    ].join("; ");
-
-    const startedAt = Date.now();
-    while (Date.now() - startedAt < CONVEX_READY_TIMEOUT_MS) {
-      if (!(await sandboxStillWanted(ctx, args.sandboxId, sessionId))) {
-        console.log(
-          `[sandbox] watchConvexReadiness: aborted, sandbox stopped ${args.sandboxId}`,
-        );
-        return null;
-      }
-      try {
-        const result = (await execHandle(sandbox, probeCmd, 10)).trim();
-        if (result === "yes") {
-          console.log(
-            `[sandbox] watchConvexReadiness: ready after ${Math.round((Date.now() - startedAt) / 1000)}s (${args.sandboxId})`,
-          );
-          return null;
-        }
-      } catch (e) {
-        if (isSandboxGoneError(e)) {
-          console.log(
-            `[sandbox] watchConvexReadiness: sandbox gone, stopping (${args.sandboxId})`,
-          );
-          return null;
-        }
-        console.log(
-          `[sandbox] watchConvexReadiness: probe failed, retrying: ${errorMessage(e, "probe failed")}`,
-        );
-      }
-      await sleep(CONVEX_READY_POLL_INTERVAL_MS);
-    }
-
-    if (!(await sandboxStillWanted(ctx, args.sandboxId, sessionId))) {
+      if (!isSandboxGoneError(e)) throw e;
       console.log(
-        `[sandbox] watchConvexReadiness: timed out after stop, not warning (${args.sandboxId})`,
+        `[sandbox] watchConvexReadiness: sandbox gone, stopping (${sandboxId})`,
       );
       return null;
     }
-
-    let logTail = "";
-    try {
-      logTail = await execHandle(
-        sandbox,
-        logPaths
-          .map((p) => `echo "== ${p} =="; tail -n 40 ${p} 2>/dev/null`)
-          .join("; "),
-        10,
+    const result = await waitForConvexReady(sandbox, args.convexIndexes, stillWanted, {
+      stopOnFailedPush: () => pushFailureIsFinal(ctx, sessionId),
+    });
+    if (result.kind !== "notReady") {
+      console.log(
+        `[sandbox] watchConvexReadiness: ${result.kind === "ready" ? `ready after ${Math.round(result.waitedMs / 1000)}s` : "aborted, sandbox stopped"} (${sandboxId})`,
       );
-    } catch {
+      return null;
     }
-    const detail =
-      `Convex dev was not ready after ${Math.round(CONVEX_READY_TIMEOUT_MS / 60000)} minutes.\n${redactSecrets(logTail)}`.slice(
-        0,
-        4000,
-      );
+    const detail = result.detail.slice(0, 4000);
     console.error(
-      `[sandbox] watchConvexReadiness: timed out (${args.sandboxId}): ${detail}`,
+      `[sandbox] watchConvexReadiness: not ready (${sandboxId}): ${detail}`,
     );
     if (sessionId !== undefined) {
       await ctx.runMutation(internal.sessions.sandboxStartupWarning, {
@@ -736,19 +678,19 @@ async function buildPreviewUrl(
         ? VERCEL_EDITOR_INTERNAL_PORT
         : vercelAppListenPort(args.port);
 
-  const fixedVercelProxyPort = previewProxyPort(args.port);
+  const proxyPort = previewProxyPort(args.port);
   const sign = () => signUserPreviewGrant(ctx, {
     sandboxId: args.sandboxId,
-    port: fixedVercelProxyPort,
+    port: proxyPort,
     sub: subject,
     repoId: args.repoId,
   });
-  const appLink = warm && fixedVercelProxyPort === VERCEL_PREVIEW_PROXY_PORT;
+  const appLink = warm && proxyPort === VERCEL_PREVIEW_PROXY_PORT;
   const cached = appLink && warm.origin;
   let earlyGrant: string | undefined;
   if (cached) {
     const [live, grant] = await Promise.all([
-      verifyWarmPreview(cached, upstreamPort, previewSessionSecret(args.sandboxId, fixedVercelProxyPort)),
+      verifyWarmPreview(cached, upstreamPort, previewSessionSecret(args.sandboxId, proxyPort)),
       sign(),
     ]);
     if (live) {
@@ -770,7 +712,9 @@ async function buildPreviewUrl(
   ]);
   if (session && !sessionSandboxProfile(sessionOwner(session)).runsServices) {
     throw new Error(
-      "A project coordinator's sandbox never runs the app. Open the project preview instead.",
+      session.controlsComputer === true
+        ? "This chat works on your computer itself, so it has no app to show."
+        : "A project coordinator's sandbox never runs the app. Open the project preview instead.",
     );
   }
 
@@ -821,8 +765,6 @@ async function buildPreviewUrl(
   }
 
   const previewPublicJwk = getPreviewGrantPublicJwk();
-  const webAppUrl = tryGetEvaBaseUrl();
-  if (!webAppUrl) throw new Error("Preview authentication requires WEB_APP_URL");
   const proxyTargetPort = upstreamPort;
   const proxyUsable =
     customTabPort === undefined ? ready : handle.state === "running";
@@ -832,21 +774,8 @@ async function buildPreviewUrl(
       await ensurePreviewNavigationProxy(
         handle,
         proxyTargetPort,
-        {
-          publicKeyJwk: previewPublicJwk,
-          sandboxId: args.sandboxId,
-          repoId: args.repoId,
-          webAppUrl,
-          inject: args.navigationSync === true,
-          authPort: fixedVercelProxyPort,
-          sessionSecret: previewSessionSecret(
-            args.sandboxId,
-            fixedVercelProxyPort,
-          ),
-          ...previewActivityParams(args.sandboxId),
-          commentsUiUrl: previewCommentsUiUrl(),
-        },
-        fixedVercelProxyPort,
+        previewGuardParams(args, proxyPort, args.navigationSync === true),
+        proxyPort,
         waitAfterWake,
       );
     } catch (e) {
@@ -856,13 +785,13 @@ async function buildPreviewUrl(
       );
       if (previewPublicJwk) {
         throw new Error(
-          `Vercel preview proxy failed to start on port ${fixedVercelProxyPort}: ${proxyErrorMessage}`,
+          `Preview proxy failed to start on port ${proxyPort}: ${proxyErrorMessage}`,
         );
       }
     }
   };
 
-  const signedPreview = await handle.previewUrl(fixedVercelProxyPort, 86400);
+  const signedPreview = await handle.previewUrl(proxyPort, 86400);
   const [grant] = await Promise.all([
     previewPublicJwk && proxyUsable ? freshGrant ?? sign() : null,
     appLink && proxyUsable
@@ -1679,19 +1608,22 @@ async function runPrewarmEntityDaemon(
     const killDaemon = () =>
       execHandle(
         sandbox,
-        buildKillEntityDaemonCmd(args.entityIdField, entityIdStr),
+        buildKillEntityRunnerCmd(args.entityIdField, entityIdStr),
         10,
       );
+
+    const isWarm = (aliveState: string): boolean => {
+      if (aliveState !== "alive") return false;
+      console.log(
+        `[sandbox][execution] prewarmEntityDaemon: already warm entityId=${entityIdStr}`,
+      );
+      return true;
+    };
 
     const settleIfReady = async (
       aliveState: string,
     ): Promise<{ prewarmed: boolean } | null> => {
-      if (aliveState === "alive") {
-        console.log(
-          `[sandbox][execution] prewarmEntityDaemon: already warm entityId=${entityIdStr}`,
-        );
-        return { prewarmed: false };
-      }
+      if (isWarm(aliveState)) return { prewarmed: false };
       if (aliveState === "stale") {
         console.log(
           `[sandbox][execution] prewarmEntityDaemon: stale callback script — uploading bundle entityId=${entityIdStr}`,
@@ -1725,27 +1657,25 @@ async function runPrewarmEntityDaemon(
       return true;
     };
 
-    const initialReady = await settleIfReady(await probeAliveState());
-    if (initialReady !== null) return initialReady;
+    if (isWarm(await probeAliveState())) return { prewarmed: false };
 
     const claimLease = () =>
       ctx.runMutation(internal.sandboxDaemon.claimDaemonLaunchLease, {
         entityId: entityIdStr,
       });
-    let leased = await claimLease();
-    if (!leased) {
+    let leaseId = await claimLease();
+    if (leaseId === null) {
       console.log(
         `[sandbox][execution] prewarmEntityDaemon: launch lease held — waiting for in-flight launch entityId=${entityIdStr}`,
       );
       const waitDeadline = Date.now() + PREWARM_LAUNCH_LEASE_WAIT_MS;
-      while (!leased && Date.now() < waitDeadline) {
+      while (leaseId === null && Date.now() < waitDeadline) {
         await sleep(PREWARM_LAUNCH_LEASE_POLL_MS);
         if (await skipIfStopped()) return { prewarmed: false };
-        const waitedReady = await settleIfReady(await probeAliveState());
-        if (waitedReady !== null) return waitedReady;
-        leased = await claimLease();
+        if (isWarm(await probeAliveState())) return { prewarmed: false };
+        leaseId = await claimLease();
       }
-      if (!leased) {
+      if (leaseId === null) {
         console.log(
           `[sandbox][execution] prewarmEntityDaemon: launch lease held — giving up after ${Date.now() - startedAt}ms entityId=${entityIdStr}`,
         );
@@ -1842,7 +1772,7 @@ async function runPrewarmEntityDaemon(
       return { prewarmed: true };
     } finally {
       await ctx.runMutation(internal.sandboxDaemon.releaseDaemonLaunchLease, {
-        entityId: entityIdStr,
+        leaseId,
       });
     }
   } catch (error) {
@@ -1948,12 +1878,13 @@ export const reconcileStaleActiveSandboxes = internalAction({
   },
 });
 
-export const killEntityDaemon = internalAction({
+export const killEntityRunner = internalAction({
   args: {
     sandboxId: v.string(),
     repoId: v.id("githubRepos"),
     entityIdField: v.string(),
     entityId: v.string(),
+    launchedBefore: v.number(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -1966,7 +1897,11 @@ export const killEntityDaemon = internalAction({
       if (!sandbox) return null;
       await execHandle(
         sandbox,
-        buildKillEntityDaemonCmd(args.entityIdField, args.entityId),
+        buildKillEntityRunnerCmd(
+          args.entityIdField,
+          args.entityId,
+          args.launchedBefore,
+        ),
         10,
       );
     } catch {
@@ -2041,6 +1976,7 @@ const launchArgs = {
   providerAccountId: v.optional(v.id("userProviderAccounts")),
   credentialOwnerUserId: v.optional(v.id("users")),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
+  readOnly: v.optional(v.boolean()),
 };
 
 const launchArgsValidator = v.object({
@@ -2064,12 +2000,17 @@ async function launchAgentOnSandbox(
     const paths = await materializeAttachmentsToSandbox(
       ctx,
       sandbox,
+      args.turnId ?? args.entityId,
       args.attachmentStorageIds,
     );
     prompt += buildAttachmentPromptNote(paths);
   }
 
-  await execHandle(sandbox, KILL_PRIOR_AGENT_PROCESSES_CMD, 10);
+  await execHandle(
+    sandbox,
+    buildKillEntityRunnerCmd(args.entityIdField, args.entityId),
+    10,
+  );
   console.log(
     `[sandbox][execution] cleaned prior runner in ${Date.now() - launchStartedAt}ms entityId=${args.entityId}`,
   );
@@ -2087,6 +2028,8 @@ async function launchAgentOnSandbox(
   if (args.runId) {
     extraEnvVars.RUN_ID = args.runId;
   }
+  const readOnly = args.readOnly === true;
+  if (readOnly) extraEnvVars.EVA_READ_ONLY_AGENT = "1";
   if (args.outputSchema) {
     extraEnvVars.AI_OUTPUT_SCHEMA = args.outputSchema;
   }
@@ -2128,7 +2071,8 @@ async function launchAgentOnSandbox(
       claudeSessionId,
       providerAccountId: args.providerAccountId,
       credentialOwnerUserId: args.credentialOwnerUserId,
-      enableMcp: true,
+      enableMcp: !readOnly,
+      readOnlyGit: readOnly,
     },
   );
   await measureServer(ctx, "agentLaunch", launchStartedAt);

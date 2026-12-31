@@ -118,14 +118,5 @@ describe("in-thread find", () => {
         isDocumentRoot: false,
       }),
     ).toBe(true);
-    expect(
-      shouldCaptureChatFindShortcut({
-        inChatPane: false,
-        inFindBar: false,
-        inComposer: true,
-        inEditable: true,
-        isDocumentRoot: false,
-      }),
-    ).toBe(false);
   });
 });

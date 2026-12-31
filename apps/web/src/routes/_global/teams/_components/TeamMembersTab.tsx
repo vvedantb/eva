@@ -19,10 +19,10 @@ import {
   SettingsEmptyState,
   ListEnter,
 } from "@vvedantb/ui";
-import { IconTrash, IconUsers } from "@tabler/icons-react";
+import { IconTrash, IconUsers } from "@vvedantb/ui/icons";
 import { UserInitials } from "@eva/shared/user-initials";
 import { catchMutationError } from "@/lib/utils/mutationToast";
-import { AddTeamMemberDialog } from "./AddTeamMemberDialog";
+import { AddTeamMemberPopover } from "./AddTeamMemberPopover";
 import {
   RemoveMemberDialog,
   type RemoveMemberTarget,
@@ -97,7 +97,7 @@ export function TeamMembersTab({
   return (
     <>
       <div className="mb-4 flex justify-end">
-        {isOwner ? <AddTeamMemberDialog teamId={teamId} /> : null}
+        {isOwner ? <AddTeamMemberPopover teamId={teamId} /> : null}
       </div>
       <div className="space-y-2">
         {members.length === 0 ? (

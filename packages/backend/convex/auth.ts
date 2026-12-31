@@ -1,3 +1,5 @@
+import { invalidateInboxScope } from "./_inboxScope";
+import { internal } from "./_generated/api";
 import { mutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
 import {
@@ -134,6 +136,7 @@ export const ensureUserExists = mutation({
           `Rebinding user ${userWithSameEmail._id} from Clerk ID ${userWithSameEmail.clerkId ?? "(none)"} to ${clerkUserId} via email match`,
         );
 
+        await invalidateInboxScope(ctx, userWithSameEmail._id);
         await ctx.db.patch(userWithSameEmail._id, {
           ...profile,
           clerkId: clerkUserId,
@@ -151,6 +154,7 @@ export const ensureUserExists = mutation({
       clerkId: clerkUserId,
     });
 
+    await ctx.scheduler.runAfter(0, internal.migrations.refreshInboxScope, { userId });
     return {
       userId,
       wasCreated: true,

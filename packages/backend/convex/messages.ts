@@ -4,7 +4,9 @@ import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   assertMessageParentAccess,
-  authQuery,
+  assertMessageReadAccess,
+  scopedListQuery,
+  type ScopedListCtx,
   authMutation,
 } from "./functions";
 import { messageFields, variationValidator } from "./validators";
@@ -14,7 +16,8 @@ import {
   messageMediaStorageIds,
   messageNeedsUrlResolution,
 } from "./_messages/media";
-import { trimActivityLogForTranscript } from "./_messages/activityLog";
+import { fullActivity, storeActivity, transcriptActivity } from "./_messages/activityLog";
+import { resolveExperimentalFlags } from "./_auth/experimentalFlags";
 import { resolveStorageEntries } from "./_chat/storageUrls";
 import {
   collectForkPrefix,
@@ -23,6 +26,18 @@ import {
   threadRootPreview,
 } from "@eva/shared";
 import { MAX_THREAD_REPLIES } from "./_messages/replies";
+import {
+  evaReactionResultValidator,
+  messageEvaAnswers,
+  saveReaction,
+} from "./_messages/reactions";
+import { answerByReaction } from "./_messages/reactionAnswer";
+import { canReactTo, EVA_REACTOR } from "@eva/shared/messageReactions";
+import { resolveChatParent } from "./_chat/chatParent";
+import {
+  chatEntityKindValidator,
+  messageReactionKeyValidator,
+} from "./_validators/enums";
 import {
   isPreviewCommentRoot,
   authorFields,
@@ -73,6 +88,7 @@ const messageValidator = v.object({
     ),
   ),
   annotationSnapshotUrl: v.optional(v.string()),
+  stepsFolded: v.optional(v.literal(true)),
 });
 
 /** Temporary upload URL for a composer image attachment (client POSTs the file, then sends the message). */
@@ -87,21 +103,29 @@ const MAX_TAIL = 400;
 type MessageRange =
   | { kind: "all" }
   | { kind: "tail"; count: number }
+  | { kind: "opened"; count: number; openedAt: number }
   | { kind: "since"; creationTime: number }
   | { kind: "before"; creationTime: number; count: number }
   | { kind: "allBefore"; creationTime: number };
 
 function messageRange(args: {
   tail?: number;
+  openedAt?: number;
   since?: number;
   before?: number;
 }): MessageRange {
-  const { tail, since, before } = args;
+  const { tail, openedAt, since, before } = args;
   if (
     tail !== undefined &&
     (!Number.isInteger(tail) || tail < 1 || tail > MAX_TAIL)
   ) {
     throw new Error(`tail must be an integer from 1 to ${MAX_TAIL}`);
+  }
+  if (openedAt !== undefined) {
+    if (tail === undefined || since !== undefined || before !== undefined) {
+      throw new Error("openedAt needs tail, and no since or before");
+    }
+    return { kind: "opened", count: tail, openedAt };
   }
   if (since !== undefined) {
     if (tail !== undefined || before !== undefined) {
@@ -129,8 +153,8 @@ async function readMessages(
     readAllPages((cursor) =>
       pagedReader(db)
         .query("messages")
-        .withIndex("by_parent_and_reply_to", (q) => {
-          const top = q.eq("parentId", parentId).eq("replyTo", undefined);
+        .withIndex("by_parent_reply_event", (q) => {
+          const top = q.eq("parentId", parentId).eq("replyTo", undefined).eq("taskEvent.field", undefined);
           if (lowerBound !== undefined) {
             return top.gte("_creationTime", lowerBound);
           }
@@ -139,12 +163,22 @@ async function readMessages(
             : top.lt("_creationTime", upperBound);
         })
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    ).then((rows) => rows.filter((row) => !isTaskEvent(row)));
+    );
   switch (range.kind) {
     case "all":
       return pages(undefined, undefined);
     case "since":
       return pages(range.creationTime, undefined);
+    case "opened": {
+      const [earlier, later] = await Promise.all([
+        newestChatRows(db, parentId, range.count, {
+          kind: "topLevel",
+          before: range.openedAt,
+        }),
+        pages(range.openedAt, undefined),
+      ]);
+      return [...earlier.reverse(), ...later];
+    }
     case "tail":
       return (
         await newestChatRows(db, parentId, range.count, { kind: "topLevel" })
@@ -211,22 +245,35 @@ async function resolveMessageUrls(
   return Promise.all(messages.map((m) => withMessageUrls(ctx, m)));
 }
 
+async function showsTranscriptSteps(ctx: ScopedListCtx) {
+  const clerkId = ctx.scope?.clerkId;
+  if (!clerkId) return resolveExperimentalFlags(await ctx.db.get(ctx.userId)).claudeStyleActivity;
+  const optedIn = await ctx.db.query("users")
+    .withIndex("by_clerk_and_expanded_steps", q =>
+      q.eq("clerkId", clerkId).eq("experimentalFlags.claudeStyleActivity", true),
+    )
+    .first();
+  return optedIn?._id === ctx.userId;
+}
+
 /**
  * Lists all messages for a parent entity (session, doc, etc.) with resolved
  * media URLs.
  *
- * Activity payloads ship without their expanded-only step detail — the single
- * heaviest thing on this subscription, and invisible until a reader opens a
- * disclosure. `activityLogById` serves the full payload for the one turn that
- * gets expanded.
+ * A finished turn ships without its steps (`stepsFolded`), and any other log
+ * without its expanded-only detail: the heaviest things on this subscription,
+ * and invisible until a reader opens them. `activityLogById` serves the full
+ * payload for the one turn that gets opened.
  *
  * The whole list of a 400-message chat reads 5.6 MB and returns 3.2 MB (load
  * test, 2026-11-09), so the web app never asks for it (mobile still does).
  * Every result is oldest first:
- * - `tail`: the newest `tail` messages. A chat opens from this.
- * - `since`: every message created at or after `since`. The open chat follows
- *   this, anchored on the oldest row of its first tail, so new messages never
- *   leave a gap.
+ * - `tail` + `openedAt`: the newest `tail` messages created before `openedAt`
+ *   and every later one. A chat opens from this and stays on it, so its rows
+ *   load once and new messages never push one out.
+ * - `tail` alone, then `since` (every message created at or after it): how
+ *   phone apps built before 25 December 2026 open a chat. Delete both once
+ *   those are gone.
  * - `before` + `tail`: the newest `tail` messages created before `before`. One
  *   page of older history; its args are fixed, so it caches like any query.
  *   `before` alone: every message created before it (find and fork, until
@@ -234,27 +281,24 @@ async function resolveMessageUrls(
  * Task event lines (`taskEvent`) are not here: `listTaskEvents` serves them.
  * See `useChatTranscript` in the web app.
  */
-export const listByParent = authQuery({
+export const listByParent = scopedListQuery({
   args: {
     parentId: parentIdValidator,
     tail: v.optional(v.number()),
+    openedAt: v.optional(v.number()),
     since: v.optional(v.number()),
     before: v.optional(v.number()),
   },
   returns: v.array(messageValidator),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
-    const messages = await resolveMessageUrls(
-      ctx,
-      args.parentId,
-      messageRange(args),
-    );
-    return messages.map((message) => {
-      const activityLog = trimActivityLogForTranscript(message.activityLog);
-      return activityLog === message.activityLog
-        ? message
-        : Object.assign({}, message, { activityLog });
-    });
+    await assertMessageReadAccess(ctx, args.parentId);
+    const messages = await resolveMessageUrls(ctx, args.parentId, messageRange(args));
+    const showsSteps = messages.some(message => message.foldedActivity || (message.finishedAt && message.activityLog))
+      && await showsTranscriptSteps(ctx);
+    return Promise.all(messages.map(async ({ foldedActivity, ...message }) => ({
+      ...message,
+      ...await transcriptActivity(ctx.db, { ...message, foldedActivity }, showsSteps),
+    })));
   },
 });
 
@@ -266,11 +310,11 @@ export const listByParent = authQuery({
  * (`@eva/shared/taskEvents`). A migrated event keeps its original time while
  * its row is new, so this is the only order that puts it where it happened.
  */
-export const listTaskEvents = authQuery({
+export const listTaskEvents = scopedListQuery({
   args: { parentId: parentIdValidator },
   returns: v.array(taskEventRowValidator),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     return await readTaskEventRows(ctx.db, args.parentId);
   },
 });
@@ -280,11 +324,11 @@ export const listTaskEvents = authQuery({
  * A chat's thread roots in transcript order, for the thread panel's previous
  * and next: only roots carry `lastReplyAt`, so the index skips every other row.
  */
-export const listThreadRoots = authQuery({
+export const listThreadRoots = scopedListQuery({
   args: { parentId: parentIdValidator },
   returns: v.array(v.id("messages")),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const roots = await ctx.db
       .query("messages")
       .withIndex("by_parent_and_last_reply_at", (q) =>
@@ -294,6 +338,83 @@ export const listThreadRoots = authQuery({
     return roots
       .sort((a, b) => a._creationTime - b._creationTime)
       .map((root) => root._id);
+  },
+});
+
+/**
+ * Puts one of the caller's reactions on a message, or takes it off. A new ✅
+ * or ❌ on Eva's open yes/no question also answers it (`answerByReaction`).
+ */
+export const setReaction = authMutation({
+  args: {
+    messageId: v.string(),
+    key: messageReactionKeyValidator,
+    on: v.boolean(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const messageId = ctx.db.normalizeId("messages", args.messageId);
+    const message = messageId ? await ctx.db.get(messageId) : null;
+    if (!message) throw new Error("Message not found");
+    await assertMessageParentAccess(ctx.db, message.parentId, ctx.userId);
+    const alreadyOn = (message.reactions ?? []).some(
+      (row) => row.key === args.key && row.by === ctx.userId,
+    );
+    await saveReaction(ctx, message, { key: args.key, by: ctx.userId }, args.on);
+    if (args.on && !alreadyOn) await answerByReaction(ctx, message, args.key);
+    return null;
+  },
+});
+
+/**
+ * Eva's own reaction, from the `react_to_message` MCP tool, which has already
+ * checked the sandbox token. Only people's messages in her own chat; without
+ * `messageId`, the message she answers now.
+ */
+export const setEvaReaction = internalMutation({
+  args: {
+    entityKind: chatEntityKindValidator,
+    entityId: v.string(),
+    messageId: v.optional(v.string()),
+    key: messageReactionKeyValidator,
+    on: v.boolean(),
+  },
+  returns: evaReactionResultValidator,
+  handler: async (
+    ctx,
+    args,
+  ): Promise<Infer<typeof evaReactionResultValidator>> => {
+    const refused = (reason: string) => ({ status: "refused" as const, reason });
+    const parentId = await resolveChatParent(
+      ctx.db,
+      args.entityKind,
+      args.entityId,
+    );
+    if (!parentId) {
+      return refused("This sandbox is not attached to a chat any more.");
+    }
+    if (args.messageId === undefined) {
+      const asked = await messageEvaAnswers(ctx, parentId);
+      if (!asked) {
+        return refused(
+          "No person's message started this turn. Pass messageId to react to another one.",
+        );
+      }
+      await saveReaction(ctx, asked, { key: args.key, by: EVA_REACTOR }, args.on);
+      return { status: "saved", messageId: asked._id };
+    }
+    const messageId = ctx.db.normalizeId("messages", args.messageId);
+    const message = messageId ? await ctx.db.get(messageId) : null;
+    if (
+      message?.parentId !== parentId ||
+      message.role !== "user" ||
+      isTaskEvent(message) ||
+      !canReactTo(message)
+    ) {
+      return refused("messageId must name a person's message in this chat.");
+    }
+    await saveReaction(ctx, message, { key: args.key, by: EVA_REACTOR }, args.on);
+    return { status: "saved", messageId: message._id };
   },
 });
 
@@ -337,11 +458,11 @@ async function commentsOfRoots(
  * The chat's messages that have replies, latest reply first. A preview
  * comment comes with its full comment, so it shows as in the drawer.
  */
-export const listThreadSummaries = authQuery({
+export const listThreadSummaries = scopedListQuery({
   args: { parentId: parentIdValidator },
   returns: v.array(threadSummaryValidator),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const roots = await ctx.db
       .query("messages")
       .withIndex("by_parent_and_last_reply_at", (q) =>
@@ -393,7 +514,7 @@ export const listThreadSummaries = authQuery({
  * thread" (or "has a question") with the root's first words instead of a
  * running bubble, and her question card moves to the thread.
  */
-export const openThreadTurn = authQuery({
+export const openThreadTurn = scopedListQuery({
   args: { parentId: parentIdValidator },
   returns: v.union(
     v.null(),
@@ -404,7 +525,7 @@ export const openThreadTurn = authQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const replyTo = (await findOpenTurn(ctx, args.parentId))?.replyTo;
     const root = replyTo === undefined ? null : await ctx.db.get(replyTo);
     if (!root) return null;
@@ -434,11 +555,11 @@ export const openThreadTurn = authQuery({
  * if history sits above its live rows. Reads one row plus any task event
  * lines above it, which `listByParent` leaves out too.
  */
-export const hasMessagesBefore = authQuery({
+export const hasMessagesBefore = scopedListQuery({
   args: { parentId: parentIdValidator, before: v.number() },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const older = await newestChatRow(ctx.db, args.parentId, {
       kind: "topLevel",
       before: args.before,
@@ -459,11 +580,11 @@ const SEARCH_HIT_LIMIT = 50;
  * finds "authentication"; "thenticat" finds nothing). Hits come by
  * relevance, so the oldest of the top `SEARCH_HIT_LIMIT` is returned.
  */
-export const searchOlderByParent = authQuery({
+export const searchOlderByParent = scopedListQuery({
   args: { parentId: parentIdValidator, query: v.string(), before: v.number() },
   returns: v.union(v.id("messages"), v.null()),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const query = args.query.trim();
     if (query.length < SEARCH_MIN_QUERY_LENGTH) return null;
     const hits = await ctx.db
@@ -494,7 +615,7 @@ export const searchOlderByParent = authQuery({
  * history. Null when the id is unknown (an optimistic row), belongs to another
  * chat, or cannot be forked (`collectForkPrefix`).
  */
-export const forkPrefixByParent = authQuery({
+export const forkPrefixByParent = scopedListQuery({
   args: { parentId: parentIdValidator, throughMessageId: v.string() },
   returns: v.union(
     v.object({
@@ -510,7 +631,7 @@ export const forkPrefixByParent = authQuery({
     v.null(),
   ),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const throughId = ctx.db.normalizeId("messages", args.throughMessageId);
     if (!throughId) return null;
     const through = await ctx.db.get(throughId);
@@ -548,7 +669,7 @@ export const forkPrefixByParent = authQuery({
  * composer's up-arrow recall. Reads through `by_parent_and_role`, so it never
  * touches the assistant rows that carry the heavy activity logs.
  */
-export const listUserMessagesByParent = authQuery({
+export const listUserMessagesByParent = scopedListQuery({
   args: { parentId: parentIdValidator },
   returns: v.array(
     v.object({
@@ -559,7 +680,7 @@ export const listUserMessagesByParent = authQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const rows = await readAllPages((cursor) =>
       pagedReader(ctx.db)
         .query("messages")
@@ -583,13 +704,13 @@ export const listUserMessagesByParent = authQuery({
 
 /**
  * The untrimmed activity payload for one message, fetched when a reader expands
- * a turn whose steps `listByParent` trimmed.
+ * a turn whose steps `listByParent` folded or trimmed.
  *
  * Takes a plain string because the chat renders optimistic rows under
  * client-minted ids; `normalizeId` rejects those the same way it rejects a
  * deleted row, so the caller gets `null` rather than an argument error.
  */
-export const activityLogById = authQuery({
+export const activityLogById = scopedListQuery({
   args: { messageId: v.string() },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
@@ -597,8 +718,8 @@ export const activityLogById = authQuery({
     if (!messageId) return null;
     const message = await ctx.db.get(messageId);
     if (!message) return null;
-    await assertMessageParentAccess(ctx.db, message.parentId, ctx.userId);
-    return message.activityLog ?? null;
+    await assertMessageReadAccess(ctx, message.parentId);
+    return (await fullActivity(ctx.db, message)) ?? null;
   },
 });
 
@@ -651,12 +772,15 @@ export const updateLastInternal = internalMutation({
     const patch: {
       content?: string;
       activityLog?: string;
+      foldedActivity?: Doc<"messages">["foldedActivity"];
       variations?: (typeof variationValidator.type)[];
       mediaStorageIds?: Id<"_storage">[];
       mediaNames?: Record<Id<"_storage">, string>;
     } = {};
     if (args.content !== undefined) patch.content = args.content;
-    if (args.activityLog !== undefined) patch.activityLog = args.activityLog;
+    if (args.activityLog !== undefined) {
+      Object.assign(patch, await storeActivity(ctx.db, target, args.activityLog));
+    }
     if (args.variations !== undefined) patch.variations = args.variations;
 
     const mediaStorageIds = appendMediaStorageIds(target.mediaStorageIds, args);

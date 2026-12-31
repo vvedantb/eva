@@ -11,7 +11,7 @@ import {
   Surface,
   Textarea,
 } from "@vvedantb/ui";
-import { IconUpload } from "@tabler/icons-react";
+import { IconUpload } from "@vvedantb/ui/icons";
 import {
   PRD_UPLOAD_EXTENSIONS,
   prdTitleFromContent,

@@ -30,7 +30,7 @@ test("MCP setup latency and discovery work", async () => {
     protocolVersion: "2025-06-18",
     capabilities: {},
     clientInfo: { name: "bench", version: "1" },
-  }, '"listChanged":true', true);
+  }, '"listChanged":true', false);
   await measure("list", "tools/list", {}, '"name":"get_document"', true);
   await measure("search", "tools/call", {
     name: "search_tools", arguments: { query: "get_document" },

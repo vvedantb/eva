@@ -10,8 +10,8 @@ Use these names in requests and code reviews, so everyone means the same part.
 
 | Name | What it is | Code |
 | --- | --- | --- |
-| App rail | Left icon column: Home, Inbox, Sessions, the repos | `RepoRail` |
-| Sidebar panel | The panel beside the app rail (Sessions, repo nav, settings) | `SidebarPanel` |
+| App rail | Left icon column: Home, Inbox, Work, the repos | `RepoRail` |
+| Sidebar panel | The panel beside the app rail (Work, repo nav, settings) | `SidebarPanel` |
 | Sandbox rail | Right vertical icon strip: preview, files, terminal | `SidePanelTabs.Rail`, `SandboxSurfaceTabs` |
 | Sandbox card | The panel the sandbox rail opens | `SandboxPanelFrame` |
 
@@ -35,6 +35,7 @@ The shadcn class names still work: `bg-primary` is the brand, `text-muted-foregr
 
 - Cards and surfaces are tone only (no `shadow-sm`). Floating overlays (dialogs, popovers, menus, tooltips, toasts) use `smooth-shadow-ring-*` from `shadow-plugin` — one continuous edge, never `border` + `shadow` on the same element.
 - Non-modal overlays (popover, menu, tooltip, hover-card, select) use light glass (`bg-popover/95 backdrop-blur-md`) and Radix `origin-(--radix-*-transform-origin)`. Modal dialogs stay opaque with a scrim.
+- One-field forms use FieldPopover; dialogs are for deletes, merges and longer forms.
 
 **Layout & surface colors**
 
@@ -58,7 +59,7 @@ Groups of controls sit on a **track**: the segmented-tabs trough (`--default` li
 
 **App rail**
 
-- `RepoRail` uses `Sidebar.RailGroup` (`@vvedantb/ui`). Three groups: Home / Inbox / Sessions, the repos (centred with `justify-center-safe`), and the bottom actions.
+- `RepoRail` uses `Sidebar.RailGroup` (`@vvedantb/ui`). Three groups: Home / Inbox / Today, Work and the other sections (centred with `justify-center-safe`), and the bottom actions.
 - One pill per group slides to the active tile with the tabs motion (`--tabs-dur`, `--tabs-ease`); moving to another group snaps.
 - No rail edge, no `RailSeparator`. The sidebar panel beside it has no edge line either; its own nav highlight stays the grey `bg-sidebar-accent` (a list, not a tab group).
 - Rail icons are 22px. Home uses the package `IconEva`, with no disc, so its pill shows.
@@ -82,6 +83,7 @@ Groups of controls sit on a **track**: the segmented-tabs trough (`--default` li
 **Radius**
 
 - Use the theme radius tokens (`rounded-surface`, `rounded-control`, `rounded-menu-item`, `rounded-full`); `scripts/design-check.mjs` rejects raw `rounded-lg/xl/[…]` in new code.
+- A class with `overflow-y-auto` or `overflow-y-scroll` also needs `[scrollbar-gutter:stable]`, so content does not move when the scrollbar appears. Menus and popovers opt out with `[scrollbar-gutter:auto]`. `scripts/design-check.mjs` rejects new files without one.
 
 ## Component structure
 

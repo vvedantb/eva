@@ -1,9 +1,9 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalQuery } from "./_generated/server";
-import { assertMessageParentAccess, authQuery } from "./functions";
+import { assertMessageReadAccess, scopedListQuery } from "./functions";
 import { chatParentIdValidator } from "./validators";
-import { newestChatRows } from "./_messages/taskEvents";
+import { isTaskEvent, newestChatRows } from "./_messages/taskEvents";
 
 const PREDICTION_CONTEXT_MESSAGE_LIMIT = 30;
 
@@ -24,18 +24,25 @@ function waitsOnUser(message: Doc<"messages">): boolean {
  * System rows ("Sandbox stopped") are skipped: they land after the reply in
  * most idle chats, and the user is still answering that reply.
  */
-export const getPredictionTarget = authQuery({
+export const getPredictionTarget = scopedListQuery({
   args: { parentId: chatParentIdValidator },
   returns: v.union(v.id("messages"), v.null()),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
-    const recent = await newestChatRows(
-      ctx.db,
-      args.parentId,
-      PREDICTION_CONTEXT_MESSAGE_LIMIT,
-    );
-    const latest = recent.find((message) => message.isSystemAlert !== true);
-    return latest && waitsOnUser(latest) ? latest._id : null;
+    await assertMessageReadAccess(ctx, args.parentId);
+    const newestFirst = ctx.db
+      .query("messages")
+      .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
+      .order("desc");
+    let alerts = 0;
+    for await (const message of newestFirst) {
+      if (isTaskEvent(message)) continue;
+      if (message.isSystemAlert !== true) {
+        return waitsOnUser(message) ? message._id : null;
+      }
+      alerts++;
+      if (alerts >= PREDICTION_CONTEXT_MESSAGE_LIMIT) break;
+    }
+    return null;
   },
 });
 

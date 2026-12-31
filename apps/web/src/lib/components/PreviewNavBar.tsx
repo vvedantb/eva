@@ -25,7 +25,7 @@ import {
   IconChevronDown,
   IconExternalLink,
   IconMaximize,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { stripPreviewGrant } from "@/lib/utils/previewGrant";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import { reloadPreviewFrame } from "./sandbox/reloadPreviewFrame";
@@ -283,9 +283,9 @@ export function PreviewNavBar({
       return;
     }
     if (document.fullscreenElement) {
-      document.exitFullscreen();
+      void document.exitFullscreen();
     } else {
-      containerRef.current?.requestFullscreen();
+      void containerRef.current?.requestFullscreen();
     }
   }
 

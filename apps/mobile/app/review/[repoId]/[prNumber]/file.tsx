@@ -1,5 +1,5 @@
 import { api } from "@eva/backend";
-import { IconAlertTriangle } from "@tabler/icons-react-native";
+import { IconAlertTriangle } from "@vvedantb/native-ui/icons";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
@@ -8,6 +8,7 @@ import { View } from "react-native";
 import { DiffOptions } from "@/diff/DiffOptions";
 import { PrDiffGate, PrFileDiff } from "@/diff/PrFileDiff";
 import { usePrDiff } from "@/diff/prDiffStore";
+import { reviewHref } from "@/ui/screenTabs";
 
 export default function ReviewFileScreen() {
   const params = useLocalSearchParams<{ repoId: string; prNumber: string; path?: string }>();
@@ -20,7 +21,7 @@ export default function ReviewFileScreen() {
   const header = (
     <RouterStackPageHeader
       title="Code"
-      fallbackHref={{ pathname: "/review/[repoId]/[prNumber]", params: { repoId: params.repoId, prNumber: params.prNumber, tab: "code" } }}
+      fallbackHref={reviewHref(params.repoId, params.prNumber, "code")}
       headerRight={
         pr === null ? undefined : <DiffOptions pr={pr} refreshing={state.status === "ready" && state.refreshing} onRefresh={reload} />
       }
@@ -44,7 +45,7 @@ export default function ReviewFileScreen() {
     <View className="flex-1">
       {header}
       <PrDiffGate state={state}>
-        {(diff) => <PrFileDiff pr={pr} diff={diff} path={params.path} onPathChange={(path) => router.setParams({ path })} commentable />}
+        {(diff) => <PrFileDiff pr={pr} diff={diff} path={params.path} onPathChange={(path) => router.setParams({ path })} />}
       </PrDiffGate>
     </View>
   );

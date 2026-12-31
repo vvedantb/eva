@@ -153,7 +153,7 @@ export function MarkdownMentionText({
             const navigateToSkills = (e: MouseEvent<HTMLButtonElement>) => {
               e.preventDefault();
               e.stopPropagation();
-              navigate({ to: `${repoBasePath}/settings/skills` });
+              void navigate({ to: `${repoBasePath}/settings/skills` });
             };
             if (isHarnessSkillTokenId(id)) {
               return <span className={SKILL_CHIP_CLASS}>/{label}</span>;

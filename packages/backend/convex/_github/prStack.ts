@@ -2,7 +2,7 @@
 
 import { v } from "convex/values";
 import { z } from "zod";
-import type { getInstallationOctokit } from "../githubAuth";
+import { fallbackUnlessLimited, type getInstallationOctokit } from "../githubAuth";
 import type { PullRequestTarget } from "./pullRequestDraftState";
 
 type InstallationOctokit = Awaited<ReturnType<typeof getInstallationOctokit>>;
@@ -144,7 +144,7 @@ export async function fetchPullRequestStack(
       number: target.pull_number,
       first: MAX_STACK_ENTRIES,
     })
-    .catch(() => null);
+    .catch(fallbackUnlessLimited(null));
   const parsed = stackResponseSchema.safeParse(raw);
   if (!parsed.success) return null;
 

@@ -8,7 +8,7 @@ import {
   IconChevronUp,
   IconMessages,
   IconX,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import {
   Button,
   Conversation,
@@ -16,10 +16,12 @@ import {
   ConversationEmptyState,
   ConversationScrollButton,
   cn,
+  toast,
   useDocumentVisible,
 } from "@vvedantb/ui";
 import { api, type Id } from "@eva/backend";
 import { useThreadReadState } from "@eva/shared/chatReadState";
+import { useMessageReactions } from "@eva/shared/messageReactionMutations";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
 import {
   isPreviewCommentCancel,
@@ -27,6 +29,7 @@ import {
   previewCommentRequest,
   previewCommentStatus,
 } from "@eva/shared/previewComments";
+import { MessageReactions } from "@/lib/components/chat/MessageReactions";
 import { MentionText } from "@/lib/components/mentions";
 import { WorkingBubble } from "@/lib/components/chat/TypingIndicator";
 import { ChatMessageScroll } from "@/lib/components/chat/ChatMessageScroll";
@@ -187,17 +190,19 @@ export function ThreadView({
           <ConversationScrollButton resetKey={rootId} />
         </Conversation>
       )}
-      <div className="shrink-0 p-3 pt-0">
-        <ReplyComposer
-          key={rootId}
-          repoId={repoId}
-          placeholder={PREVIEW_COMMENTS_COPY.threadReplyPlaceholder}
-          request={comment ? previewCommentRequest(comment, thread?.posts ?? []) : null}
-          onSend={(content, attachments) =>
-            reply({ rootId, content, attachments, steer: isPreviewCommentCancel(content) })
-          }
-        />
-      </div>
+      {thread?.canReply === false ? null : (
+        <div className="shrink-0 p-3 pt-0">
+          <ReplyComposer
+            key={rootId}
+            repoId={repoId}
+            placeholder={PREVIEW_COMMENTS_COPY.threadReplyPlaceholder}
+            request={comment ? previewCommentRequest(comment, thread?.posts ?? []) : null}
+            onSend={(content, attachments) =>
+              reply({ rootId, content, attachments, steer: isPreviewCommentCancel(content) })
+            }
+          />
+        </div>
+      )}
     </>
   );
 }
@@ -243,18 +248,7 @@ function RootPost({
   onDelete: ((id: PreviewComment["id"]) => void) | undefined;
 }) {
   if (thread.root.kind === "chat") {
-    const { post } = thread.root;
-    return (
-      <CommentPost
-        author={post.eva ? { kind: "eva" } : personAuthor(post)}
-        at={post.timestamp}
-        content={post.text}
-        menuItems={commentMenuItems({ linkHref })}
-      >
-        <PostText post={post} indent={false} />
-        <CommentAttachments attachments={post.attachments} className="mt-2 mb-0" />
-      </CommentPost>
-    );
+    return <ChatRootPost post={thread.root.post} linkHref={linkHref} />;
   }
   const { comment } = thread.root;
   return (
@@ -295,6 +289,36 @@ function RootPost({
   );
 }
 
+function usePostReactions(post: Post) {
+  const viewerId = useQuery(api.auth.me) ?? undefined;
+  return useMessageReactions(viewerId, () =>
+    toast.error("Could not save the reaction"),
+  )(post.id, post.reactions);
+}
+
+function ChatRootPost({
+  post,
+  linkHref,
+}: {
+  post: Post;
+  linkHref: string | undefined;
+}) {
+  const reactions = usePostReactions(post);
+  return (
+    <CommentPost
+      author={post.eva ? { kind: "eva" } : personAuthor(post)}
+      at={post.timestamp}
+      content={post.text}
+      menuItems={commentMenuItems({ linkHref })}
+      reactions={reactions}
+    >
+      <PostText post={post} indent={false} />
+      <CommentAttachments attachments={post.attachments} className="mt-2 mb-0" />
+      <MessageReactions reactions={reactions} className="mt-1.5" />
+    </CommentPost>
+  );
+}
+
 function ReplyPost({
   post,
   linkHref,
@@ -304,6 +328,7 @@ function ReplyPost({
   linkHref: string | undefined;
   linked: boolean;
 }) {
+  const reactions = usePostReactions(post);
   return (
     <CommentPost
       commentId={post.id}
@@ -312,6 +337,7 @@ function ReplyPost({
       at={post.timestamp}
       content={post.working ? "" : post.text}
       menuItems={commentMenuItems({ linkHref })}
+      reactions={post.working ? undefined : reactions}
     >
       {post.working && post.text.trim() === "" ? (
         <WorkingBubble label={PREVIEW_COMMENTS_COPY.working} className="ml-7" />
@@ -319,6 +345,7 @@ function ReplyPost({
         <>
           <PostText post={post} indent />
           <CommentAttachments attachments={post.attachments} className="mt-2 mb-0 pl-7" />
+          <MessageReactions reactions={reactions} className="mt-1.5 pl-7" />
         </>
       )}
     </CommentPost>

@@ -1,4 +1,4 @@
-export type ChatOwnerKind = "standalone" | "session" | "task" | "project" | "ave";
+export type ChatOwnerKind = "standalone" | "computer" | "session" | "task" | "project" | "ave";
 
 export function sendsInstantly(ownerKind: ChatOwnerKind): boolean {
   return ownerKind === "project" || ownerKind === "ave";

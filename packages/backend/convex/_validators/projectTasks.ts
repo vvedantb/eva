@@ -24,7 +24,6 @@ export const projectTaskFactsValidator = v.object({
   scheduled: v.optional(v.boolean()),
   coordinatorRetries: v.optional(v.number()),
   openAsk: v.optional(v.union(v.literal("coordinator"), v.literal("person"))),
-  opus: v.boolean(),
 } satisfies Record<keyof ProjectTaskFacts, GenericValidator>);
 
 const needsYouValidator = v.union(
@@ -47,6 +46,7 @@ export const projectTaskRowValidator = v.union(
     sessionId: v.id("sessions"),
     numId: v.optional(v.number()),
     title: v.string(),
+    path: v.optional(v.string()),
     workStatus: taskStatusValidator,
     stage: v.union(
       v.literal("launched"),

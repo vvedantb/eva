@@ -71,7 +71,7 @@ export function findMentionTrigger(
 
 export interface TriggerExtras {
   hasEmptySkills?: boolean;
-  searchesOtherRepos?: boolean;
+  loadsData?: boolean;
 }
 
 export function enabledTriggers(
@@ -80,7 +80,7 @@ export function enabledTriggers(
 ): Record<MentionChipKind, boolean> {
   return {
     at: triggerPool("at", pools).length > 0,
-    hash: triggerPool("hash", pools).length > 0 || extras.searchesOtherRepos === true,
+    hash: triggerPool("hash", pools).length > 0 || extras.loadsData === true,
     slash: pools.skills.length > 0 || extras.hasEmptySkills === true,
   };
 }

@@ -5,8 +5,8 @@ import {
   IconDots,
   IconFileText,
   IconPencil,
-} from "@tabler/icons-react-native";
-import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
+} from "@vvedantb/native-ui/icons";
+import { goBackOrShowSection } from "@/ui/sectionIndex";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import {
@@ -35,6 +35,7 @@ import { displayTitle, timeAgo } from "@/ui/format";
 import { copyText } from "@/ui/copyText";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
+import { reviewHref } from "@/ui/screenTabs";
 
 type Doc = NonNullable<FunctionReturnType<typeof api.docs.get>>;
 type DocTab = "content" | "html";
@@ -42,7 +43,7 @@ type DocTab = "content" | "html";
 export default function DocScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ docId: string; repo?: string }>();
-  const leave = () => goBackOrReplace(router, "/projects?section=docs");
+  const leave = () => goBackOrShowSection(router, { tab: "more", section: "docs" });
   const repos = useQuery(api.githubRepos.list, {});
   const repo = repos?.find((candidate) => candidate._id === params.repo);
   const docs = useQuery(api.docs.list, repo ? { repoId: repo._id } : "skip");
@@ -62,7 +63,7 @@ export default function DocScreen() {
     );
   }
   if (doc.kind === "pr-recap" && doc.prNumber !== undefined) {
-    return <Redirect href={{ pathname: "/review/[repoId]/[prNumber]", params: { repoId: repo._id, prNumber: String(doc.prNumber) } }} />;
+    return <Redirect href={reviewHref(repo._id, doc.prNumber)} />;
   }
   return <DocPage doc={doc} onBack={leave} />;
 }
@@ -167,7 +168,7 @@ function DocEditSheet({ open, onOpenChange, doc }: { open: boolean; onOpenChange
   const [saving, setSaving] = useState(false);
   const save = () => {
     setSaving(true);
-    update({ id: doc._id, title: title.trim() || doc.title, content })
+    void update({ id: doc._id, title: title.trim() || doc.title, content })
       .then(() => {
         onOpenChange(false);
       })

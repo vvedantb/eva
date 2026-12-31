@@ -12,6 +12,7 @@ import {
 } from "bun:test";
 
 const sandbox = { root: mkdtempSync(join(tmpdir(), "session-resume-")) };
+const originalHome = process.env.HOME;
 
 const original = { ...(await import("../config.js")) };
 mock.module("../config.js", () => {
@@ -97,10 +98,13 @@ function restartSandbox(): void {
 
 beforeEach(() => {
   rmSync(sandbox.root, { recursive: true, force: true });
+  process.env.HOME = sandbox.root;
   resetStateForTests();
 });
 
 afterEach(() => {
+  if (originalHome === undefined) delete process.env.HOME;
+  else process.env.HOME = originalHome;
   vi.restoreAllMocks();
 });
 

@@ -1,7 +1,6 @@
-import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api } from "@eva/backend";
-import type { FunctionReturnType } from "convex/server";
+import { useChangelog, type ChangelogEntry } from "@eva/shared/changelog";
 import {
+  Button,
   cn,
   CenteredSpinner,
   tokenTransition,
@@ -10,12 +9,13 @@ import {
   EmptyState,
 } from "@vvedantb/ui";
 import { m } from "motion/react";
-import { IconSparkles } from "@tabler/icons-react";
+import { IconSparkles } from "@vvedantb/ui/icons";
 import dayjs from "dayjs";
 import { PageWrapper } from "@/lib/components/PageWrapper";
+import { ReportVideo } from "@/lib/components/ReportVideo";
 
 export function WhatsNewClient() {
-  const entries = useQuery(api.changelog.listChangelog);
+  const { entries, loadingMore, showOlder } = useChangelog();
 
   return (
     <PageWrapper title="What's New">
@@ -61,20 +61,28 @@ export function WhatsNewClient() {
                   <ChangelogFeedbackSummary feedback={entry.feedback} />
                 ) : null}
                 <div className="px-4 py-3">
+                  {entry.videoUrl ? (
+                    <ReportVideo url={entry.videoUrl} className="mb-3" />
+                  ) : null}
                   <Markdown className="text-sm">{entry.content}</Markdown>
                 </div>
               </article>
             </m.li>
           ))}
+          {showOlder || loadingMore ? (
+            <li>
+              <Button variant="outline" disabled={loadingMore} onClick={showOlder}>
+                {loadingMore ? "Loading updates…" : "Show older updates"}
+              </Button>
+            </li>
+          ) : null}
         </ol>
       )}
     </PageWrapper>
   );
 }
 
-type ChangelogFeedback = NonNullable<
-  FunctionReturnType<typeof api.changelog.listChangelog>[number]["feedback"]
->;
+type ChangelogFeedback = NonNullable<ChangelogEntry["feedback"]>;
 
 function ChangelogFeedbackSummary({
   feedback,

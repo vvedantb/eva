@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
   silentStreamDelayMs,
-  thinkingHeartbeatLabel,
   thinkingHeartbeatSeconds,
   visibleActivityKey,
 } from "./streamingActivityHeartbeat";
@@ -131,14 +130,6 @@ describe("thinkingHeartbeatSeconds", () => {
     expect(thinkingHeartbeatSeconds(59)).toBe(30);
     expect(thinkingHeartbeatSeconds(60)).toBe(60);
     expect(thinkingHeartbeatSeconds(90)).toBe(90);
-  });
-});
-
-describe("thinkingHeartbeatLabel", () => {
-  it("matches the operational heartbeat copy", () => {
-    expect(thinkingHeartbeatLabel(30)).toBe(
-      "Model is thinking... (30s since last output)",
-    );
   });
 });
 

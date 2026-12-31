@@ -14,9 +14,8 @@ import {
   findMergedPullRequestUrlForBranch,
   getPullRequest,
   patchPullRequest,
-  refreshPullRequestBodyWithGitHub,
 } from "./_github/pullRequestWrite";
-import { getActionRepoWithAccess } from "./functions";
+import { assertActionSessionAccess, getActionRepoWithAccess } from "./functions";
 import {
   buildPrBody,
   buildTaskPrSections,
@@ -85,7 +84,7 @@ export const createTaskPr = action({
         internal.taskWorkflow.getTaskPrCreationData,
         { sessionId: args.sessionId },
       );
-      await getActionRepoWithAccess(ctx, data.repoId);
+      await assertActionSessionAccess(ctx, args.sessionId);
       return {
         url: await openTaskPr(ctx, args.sessionId, data, data.isQuickTask),
       };
@@ -307,20 +306,6 @@ export const updatePrTitle = internalAction({
       );
     }
     return null;
-  },
-});
-
-export const refreshPullRequestBody = internalAction({
-  args: {
-    installationId: v.number(),
-    repoOwner: v.string(),
-    repoName: v.string(),
-    branchName: v.string(),
-    body: v.string(),
-  },
-  returns: v.string(),
-  handler: async (_ctx, args) => {
-    return await refreshPullRequestBodyWithGitHub(args);
   },
 });
 

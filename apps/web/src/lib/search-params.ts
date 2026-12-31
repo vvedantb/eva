@@ -10,6 +10,7 @@ import {
   QUICK_TASK_SORT_FIELDS,
   QUICK_TASK_TIME_RANGES,
   BOARD_COLUMNS,
+  BOARD_SHOWS,
 } from "@eva/shared";
 import { SANDBOX_TABS, type SandboxTab } from "@eva/shared/appTabSlug";
 import type { DocViewerTab } from "./docViewerTabs";
@@ -17,7 +18,6 @@ import {
   PROJECT_STAGES,
 } from "@eva/shared/projectView";
 import {
-  parseAsBoolean,
   parseAsString,
   parseAsStringLiteral,
   parseAsArrayOf,
@@ -29,6 +29,10 @@ const tabOptions = { history: "push" as const };
 
 export const searchParser = parseAsString
   .withDefault("")
+  .withOptions(searchOptions);
+
+export const boardShowParser = parseAsStringLiteral(BOARD_SHOWS)
+  .withDefault(QUICK_TASK_FILTER_DEFAULTS.show)
   .withOptions(searchOptions);
 
 export const statusesParser = parseAsArrayOf(
@@ -230,35 +234,8 @@ export function splitCorruptedSandboxTabParam(raw: string): {
   return { tab, diffFile, diffView, file };
 }
 
-export function parseDiffSearchFields(search: {
-  diffFile?: string;
-  diffView?: string;
-  prTab?: string;
-}): {
-  diffFile: string | undefined;
-  diffView: DiffView | undefined;
-  prTab: ReviewTab | undefined;
-} {
-  return {
-    diffFile: typeof search.diffFile === "string" ? search.diffFile : undefined,
-    diffView:
-      search.diffView === "unified" || search.diffView === "split"
-        ? search.diffView
-        : undefined,
-    prTab:
-      typeof search.prTab === "string"
-        ? canonicalReviewTab(search.prTab)
-        : undefined,
-  };
-}
-
 export const designVariationParser = parseAsString
   .withDefault("0")
-  .withOptions(tabOptions);
-
-const viewModes = ["desktop", "mobile"] as const;
-export const viewModeParser = parseAsStringLiteral(viewModes)
-  .withDefault("desktop")
   .withOptions(tabOptions);
 
 export const snapshotSettingsTabs = ["configuration", "status", "builds"] as const;
@@ -313,10 +290,6 @@ export const AUTOMATION_DEFAULT_TAB: AutomationTab = "latest";
 
 export const inboxSelectedParser = parseAsString.withOptions(searchOptions);
 
-export const inboxHistoryParser = parseAsBoolean
-  .withDefault(false)
-  .withOptions(searchOptions);
-
 export const messageLinkParser = parseAsString.withOptions(searchOptions);
 export const previewCommentLinkParser = parseAsString.withOptions(searchOptions);
 export const threadReplyLinkParser = parseAsString.withOptions(searchOptions);
@@ -358,12 +331,6 @@ export function isTeamDetailTab(s: string): s is TeamDetailTab {
 }
 
 export const runGroupParser = parseAsString.withOptions(searchOptions);
-
-const statsViews = ["impact", "usage", "runs"] as const;
-export type StatsView = (typeof statsViews)[number];
-export const statsViewParser = parseAsStringLiteral(statsViews)
-  .withDefault("impact")
-  .withOptions(searchOptions);
 
 export const linkedRepoIdsParser = parseAsArrayOf(parseAsString)
   .withDefault([])

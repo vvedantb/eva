@@ -1,6 +1,7 @@
 import { v, type Infer } from "convex/values";
+import { MESSAGE_REACTION_KEYS } from "@eva/shared/messageReactions";
 import { PREVIEW_WAKE_KINDS } from "@eva/shared/previewWake";
-import { WORK_STATUSES } from "@eva/shared/taskMeta";
+import { BOARD_COLUMNS, WORK_STATUSES } from "@eva/shared/taskMeta";
 
 export function literalUnion<const Values extends readonly [string, ...string[]]>(
   values: Values,
@@ -10,6 +11,8 @@ export function literalUnion<const Values extends readonly [string, ...string[]]
 
 /** The statuses of a piece of work. The review and cancelled ones went after schema-narrowing-ok: b2Statuses. */
 export const taskStatusValidator = literalUnion(WORK_STATUSES);
+
+export const projectStageValidator = literalUnion(BOARD_COLUMNS);
 
 export const OPEN_TASK_STATUSES = ["todo", "in_progress"] as const;
 export const NON_DRAFT_TASK_STATUSES = [...OPEN_TASK_STATUSES, "done"] as const;
@@ -74,6 +77,8 @@ export type ChatLogEntryKind = Infer<typeof chatLogEntryKindValidator>;
 export const FEEDBACK_SENTIMENTS = ["positive", "negative"] as const;
 export const feedbackSentimentValidator = literalUnion(FEEDBACK_SENTIMENTS);
 export type FeedbackSentiment = Infer<typeof feedbackSentimentValidator>;
+
+export const messageReactionKeyValidator = literalUnion(MESSAGE_REACTION_KEYS);
 
 export const FEEDBACK_AUTHORS = ["user", "agent"] as const;
 export const feedbackAuthorValidator = literalUnion(FEEDBACK_AUTHORS);
@@ -144,6 +149,7 @@ export const notificationTypeValidator = v.union(
   v.literal("changes_requested"),
   v.literal("mention"),
   v.literal("system"),
+  v.literal("decision"),
   v.literal("session_archived"),
   v.literal("routed_question"),
   v.literal("thread_reply"),

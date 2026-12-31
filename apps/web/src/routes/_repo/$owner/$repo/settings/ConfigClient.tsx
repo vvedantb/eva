@@ -32,6 +32,7 @@ export function ConfigClient() {
           updateConfig={updateConfig}
       />
       <AppSettingsSection
+          key={repoId}
           repoId={repoId}
           repo={repo}
           updateConfig={updateConfig}

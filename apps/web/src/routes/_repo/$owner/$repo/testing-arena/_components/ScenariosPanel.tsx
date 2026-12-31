@@ -11,12 +11,7 @@ import {
   Textarea,
   ListEnter,
 } from "@vvedantb/ui";
-import {
-  IconPencil,
-  IconPlus,
-  IconSparkles,
-  IconTrash,
-} from "@tabler/icons-react";
+import { IconPencil, IconPlus, IconSparkles, IconTrash } from "@vvedantb/ui/icons";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
 type Scenario = FunctionReturnType<typeof api.arenaScenarios.listByDoc>[number];
@@ -87,7 +82,7 @@ export function ScenariosPanel({
         <Switch
           checked={prRunsEnabled}
           onCheckedChange={(enabled) => {
-            catchMutationError(
+            void catchMutationError(
               setPrRuns({ docId, enabled }),
               "Couldn't update PR runs",
               "arena-pr-runs",
@@ -177,7 +172,7 @@ function ScenarioRow({ scenario }: { scenario: Scenario }) {
             size="icon-xs"
             variant="ghost"
             onClick={() => {
-              catchMutationError(
+              void catchMutationError(
                 remove({ scenarioId: scenario._id }),
                 "Couldn't delete scenario",
                 "arena-scenario-remove",

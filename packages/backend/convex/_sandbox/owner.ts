@@ -6,7 +6,7 @@ import type {
 } from "convex/server";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import { SANDBOX_STARTUP_PREFIX, sandboxOwnerKey } from "@eva/shared";
-import { hasRepoAccess } from "../functions";
+import { hasSessionAccess } from "../functions";
 
 export const sandboxOwnerValidator = v.object({
   kind: v.literal("session"),
@@ -86,7 +86,7 @@ export async function resolveSandboxOwnerForUser(
   owner: SandboxOwner,
 ): Promise<ResolvedSandboxOwner | null> {
   const session = await db.get(owner.sessionId);
-  if (!session || !(await hasRepoAccess(db, session.repoId, userId))) {
+  if (!session || !(await hasSessionAccess(db, session, userId))) {
     return null;
   }
   return {

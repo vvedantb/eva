@@ -1,7 +1,7 @@
 "use node";
 
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
-import { getInstallationOctokit } from "../githubAuth";
+import { getInstallationOctokit, GitHubLimitError } from "../githubAuth";
 import { isPullRequestAlreadyExistsError } from "./prErrors";
 import { errorMessage } from "@vvedantb/server";
 import { sleep } from "../_shared/async";
@@ -23,10 +23,6 @@ export type PullRequestCreateParams = PullRequestWriteTarget & {
   body: string;
   labels: string[];
   draft?: boolean;
-};
-
-export type PullRequestRefreshParams = PullRequestWriteTarget & {
-  body: string;
 };
 
 export type OpenPullRequestRef = {
@@ -92,6 +88,7 @@ export async function waitForPullRequestHead(params: {
         `${params.branchName} is not ahead of ${params.baseBranch}: every commit on it is already in ${params.baseBranch}, or the run committed locally and its push to GitHub failed`,
       );
     } catch (error) {
+      if (error instanceof GitHubLimitError) throw error;
       if (error instanceof Error && error.message.includes("is not ahead of")) {
         throw error;
       }
@@ -175,26 +172,6 @@ export async function createPullRequestWithGitHub(
   }
 
   return prUrl;
-}
-
-export async function refreshPullRequestBodyWithGitHub(
-  args: PullRequestRefreshParams,
-): Promise<string> {
-  const octokit = await getInstallationOctokit(args.installationId);
-  const pr = await findOpenPullRequestForBranch(args);
-  if (!pr) {
-    throw new Error(
-      `No open pull request found for ${args.repoOwner}/${args.repoName}:${args.branchName}`,
-    );
-  }
-
-  await octokit.rest.pulls.update({
-    owner: args.repoOwner,
-    repo: args.repoName,
-    pull_number: pr.number,
-    body: args.body,
-  });
-  return pr.url;
 }
 
 export async function getPullRequest(

@@ -4,6 +4,8 @@ import type { SandboxIdlePauseMode } from "@eva/shared";
 import { describe, expect, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
+import { getUserPresenceRow, LAST_SEEN_MIN_INTERVAL_MS } from "../convex/_users/lastSeen";
+import { firstPresentUserInRoom } from "../convex/presence";
 import { modules } from "./_helpers/convexModules";
 
 const TIMEOUT_MS = 30_000;
@@ -214,11 +216,62 @@ describe("app-wide sandbox settings", () => {
 });
 
 describe("presence", () => {
+  test("retired rooms are silent and sandbox beacons still disconnect without a member list", async () => {
+    const f = await fixture();
+    const heartbeat = (roomId: string, userId = f.ben) =>
+      f.asBen.mutation(api.presence.heartbeat, { userId, roomId, interval: 10_000, sessionId: roomId });
+    const present = (roomId: string) => f.t.run(ctx => firstPresentUserInRoom(ctx, roomId));
+    expect(await heartbeat("platform")).toEqual({ roomToken: "", sessionToken: "" });
+    expect(await present("platform")).toBeNull();
+    const room = "sandbox:foo";
+    await expect(heartbeat(room, f.ann)).rejects.toThrow("another user");
+    const beacon = await heartbeat(room);
+    expect(beacon.roomToken).toBe("");
+    expect(await present(room)).toBe(f.ben);
+    await f.asBen.mutation(api.presence.disconnect, { sessionToken: beacon.sessionToken });
+    expect(await present(room)).toBeNull();
+  }, TIMEOUT_MS);
+
+  test("a typing room still exposes live updates to authenticated subscribers", async () => {
+    const f = await fixture();
+    const roomId = "typing:chat:test";
+    const { roomToken, sessionToken } = await f.asBen.mutation(api.presence.heartbeat, {
+      userId: f.ben, roomId, interval: 10_000, sessionId: "chat",
+    });
+    await f.asBen.mutation(api.presence.updateTyping, { roomId, isTyping: true });
+    expect(await f.asAnn.query(api.presence.list, { roomToken })).toMatchObject([
+      { userId: f.ben, online: true, data: { isTyping: true } },
+    ]);
+    await expect(f.t.query(api.presence.list, { roomToken })).rejects.toThrow();
+    await f.asBen.mutation(api.presence.disconnect, { sessionToken });
+  }, TIMEOUT_MS);
   test(
-    "updatePath accepts app paths and refuses anything a follower could be sent off-app by",
+    "visits record the current path once and keep the same last-seen deadline across navigation",
     async () => {
       const f = await fixture();
-      await f.asBen.mutation(api.presence.updatePath, {
+      const read = () => f.t.run(ctx => getUserPresenceRow(ctx.db, f.ben));
+      const first = await f.asBen.mutation(api.presence.visit, { path: "/a/app" });
+      expect(first).toBe(LAST_SEEN_MIN_INTERVAL_MS + 1);
+      const initial = await read();
+      if (!initial) throw new Error("First visit did not create a presence row");
+      expect(initial.lastSeenAt).toBeNumber();
+      const next = await f.asBen.mutation(api.presence.visit, { path: "/a/app/docs" });
+      expect(next).toBeGreaterThan(0);
+      expect(next).toBeLessThanOrEqual(first);
+      expect(await read()).toEqual({ ...initial, lastSeenPath: "/a/app/docs" });
+      await f.t.run(ctx => ctx.db.patch(initial._id, { lastSeenAt: 0 }));
+      expect(await f.asBen.mutation(api.presence.visit, {})).toBe(first);
+      const fresh = await read();
+      expect(fresh?.lastSeenPath).toBe("/a/app/docs");
+      expect(fresh?.lastSeenAt).toBeGreaterThan(0);
+    },
+    TIMEOUT_MS,
+  );
+  test(
+    "visits accept app paths and refuse anything a follower could be sent off-app by",
+    async () => {
+      const f = await fixture();
+      await f.asBen.mutation(api.presence.visit, {
         path: "/a/app/docs/3",
       });
       for (const path of [
@@ -229,7 +282,7 @@ describe("presence", () => {
         "/a\nb",
       ]) {
         await expect(
-          f.asBen.mutation(api.presence.updatePath, { path }),
+          f.asBen.mutation(api.presence.visit, { path }),
           path,
         ).rejects.toThrow("Invalid path");
       }

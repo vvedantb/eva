@@ -11,9 +11,8 @@ import {
   snapshotBuildFields,
 } from "../validators";
 import { authQuery, authMutation, getRepoWithAccess } from "../functions";
-import { workflow, cancelTrackedWorkflow } from "../workflowManager";
+import { workflow, cancelTrackedWorkflow, isTrackedWorkflowRunning } from "../workflowManager";
 import { sanitizeSeededApps } from "./sanitizeSeededApps";
-import { findSiblingsOf } from "../_githubRepos/helpers";
 import { listSandboxOwnerRows } from "../_sandbox/owner";
 
 const snapshotBuildReturnValidator = v.object({
@@ -22,16 +21,10 @@ const snapshotBuildReturnValidator = v.object({
   ...snapshotBuildFields,
 });
 
-const STALE_BUILD_MS = 30 * 60 * 1000;
 const MAX_CRON_RETRIES = 2;
+const POLL_BATCH_SIZE = 16;
 
-async function resolveBuildKind(
-  ctx: {
-    db: { get: (id: Id<"githubRepos">) => Promise<Doc<"githubRepos"> | null> };
-  },
-  repoId: Id<"githubRepos">,
-): Promise<"base" | "seeded"> {
-  const repo = await ctx.db.get(repoId);
+function buildKind(repo: Doc<"githubRepos"> | null): "base" | "seeded" {
   return (repo?.stopCommands?.length ?? 0) > 0 ? "seeded" : "base";
 }
 
@@ -74,20 +67,14 @@ export const claimPrepSandbox = internalMutation({
   },
 });
 
-async function expireStaleBuild(
+async function isBuildWorking(
   ctx: MutationCtx,
-  runningBuild: Doc<"snapshotBuilds"> | null,
+  latest: Doc<"snapshotBuilds"> | null,
 ): Promise<boolean> {
-  if (!runningBuild || runningBuild.status !== "running") return false;
-  if (Date.now() - runningBuild.startedAt > STALE_BUILD_MS) {
-    await abandonBuild(
-      ctx,
-      runningBuild,
-      `Build timed out (exceeded ${STALE_BUILD_MS / 60_000} minutes)`,
-    );
-    return false;
-  }
-  return true;
+  if (latest?.status !== "running") return false;
+  if (await isTrackedWorkflowRunning(ctx, latest.workflowId)) return true;
+  await abandonBuild(ctx, latest, "The build stopped without a result");
+  return false;
 }
 
 function sanitizeBuildForReturn(build: Doc<"snapshotBuilds">) {
@@ -152,10 +139,10 @@ export const triggerScheduledBuild = internalMutation({
       .order("desc")
       .first();
 
-    if (await expireStaleBuild(ctx, runningBuild)) return null;
+    if (await isBuildWorking(ctx, runningBuild)) return null;
 
     const now = Date.now();
-    const kind = await resolveBuildKind(ctx, config.repoId);
+    const kind = buildKind(repo);
     const buildId = await ctx.db.insert("snapshotBuilds", {
       repoSnapshotId: args.repoSnapshotId,
       status: "running",
@@ -170,6 +157,7 @@ export const triggerScheduledBuild = internalMutation({
       internal.snapshotWorkflow.snapshotBuildWorkflow,
       {
         fencedPublication: true,
+        pollBatchSize: POLL_BATCH_SIZE,
         buildId,
         repoSnapshotId: args.repoSnapshotId,
         forceImageRebuild: args.forceImageRebuild,
@@ -196,6 +184,79 @@ export const listReferencedSandboxIds = internalQuery({
   },
 });
 
+/**
+ * Starts a full rebuild of the snapshot `appRepoId` boots from. An app that
+ * still shares a sibling's config gets its own first.
+ */
+export async function startManualBuild(
+  ctx: MutationCtx,
+  sharedConfig: Doc<"repoSnapshots">,
+  app: Doc<"githubRepos">,
+  whenRunning: "refuse" | "replace",
+): Promise<Id<"snapshotBuilds">> {
+  const appRepoId = app._id;
+  let config = sharedConfig;
+  if (appRepoId !== sharedConfig.repoId) {
+    const appSpecific = await ctx.db
+      .query("repoSnapshots")
+      .withIndex("by_repo", (q) => q.eq("repoId", appRepoId))
+      .first();
+    if (appSpecific) {
+      config = appSpecific;
+    } else {
+      const now = Date.now();
+      const id = await ctx.db.insert("repoSnapshots", {
+        repoId: appRepoId,
+        schedule: sharedConfig.schedule,
+        enabled: sharedConfig.enabled ?? true,
+        buildCommands: sharedConfig.buildCommands,
+        seedCommands: sharedConfig.seedCommands,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const created = await ctx.db.get(id);
+      if (!created) throw new Error("Failed to create app snapshot config");
+      config = created;
+    }
+  }
+
+  const latest = await ctx.db
+    .query("snapshotBuilds")
+    .withIndex("by_repo_snapshot", (q) => q.eq("repoSnapshotId", config._id))
+    .order("desc")
+    .first();
+
+  if (latest && (await isBuildWorking(ctx, latest))) {
+    if (whenRunning === "refuse") {
+      throw new Error("A build is already running for this snapshot");
+    }
+    await abandonBuild(ctx, latest, "The sandbox provider changed");
+  }
+
+  const buildId = await ctx.db.insert("snapshotBuilds", {
+    repoSnapshotId: config._id,
+    status: "running",
+    triggeredBy: "manual",
+    kind: buildKind(app),
+    logs: "",
+    startedAt: Date.now(),
+  });
+  const workflowId = await workflow.start(
+    ctx,
+    internal.snapshotWorkflow.snapshotBuildWorkflow,
+    {
+      fencedPublication: true,
+      pollBatchSize: POLL_BATCH_SIZE,
+      buildId,
+      repoSnapshotId: config._id,
+      appRepoId,
+      forceImageRebuild: true,
+    },
+  );
+  await ctx.db.patch(buildId, { workflowId });
+  return buildId;
+}
+
 /** Manually starts a new snapshot build, failing if one is already running. */
 export const startBuild = authMutation({
   args: {
@@ -204,149 +265,13 @@ export const startBuild = authMutation({
   },
   returns: v.id("snapshotBuilds"),
   handler: async (ctx, args) => {
-    const sharedConfig = await ctx.db.get(args.repoSnapshotId);
-    if (!sharedConfig) throw new Error("Snapshot config not found");
-    await getRepoWithAccess(ctx.db, sharedConfig.repoId, ctx.userId);
-
-    let config = sharedConfig;
-    const effectiveAppRepoId = args.appRepoId ?? sharedConfig.repoId;
-    await getRepoWithAccess(ctx.db, effectiveAppRepoId, ctx.userId);
-    if (effectiveAppRepoId !== sharedConfig.repoId) {
-      const appSpecific = await ctx.db
-        .query("repoSnapshots")
-        .withIndex("by_repo", (q) => q.eq("repoId", effectiveAppRepoId))
-        .first();
-      if (appSpecific) {
-        config = appSpecific;
-      } else {
-        const now = Date.now();
-        const id = await ctx.db.insert("repoSnapshots", {
-          repoId: effectiveAppRepoId,
-          schedule: sharedConfig.schedule,
-          enabled: sharedConfig.enabled ?? true,
-          buildCommands: sharedConfig.buildCommands,
-          seedCommands: sharedConfig.seedCommands,
-          createdAt: now,
-          updatedAt: now,
-        });
-        const created = await ctx.db.get(id);
-        if (!created) throw new Error("Failed to create app snapshot config");
-        config = created;
-      }
-    }
-
-    const runningBuild = await ctx.db
-      .query("snapshotBuilds")
-      .withIndex("by_repo_snapshot", (q) => q.eq("repoSnapshotId", config._id))
-      .order("desc")
-      .first();
-
-    if (await expireStaleBuild(ctx, runningBuild)) {
-      throw new Error("A build is already running for this snapshot");
-    }
-
-    const now = Date.now();
-    const kind = await resolveBuildKind(ctx, effectiveAppRepoId);
-    const buildId = await ctx.db.insert("snapshotBuilds", {
-      repoSnapshotId: config._id,
-      status: "running",
-      triggeredBy: "manual",
-      kind,
-      logs: "",
-      startedAt: now,
-    });
-
-    const workflowId = await workflow.start(
-      ctx,
-      internal.snapshotWorkflow.snapshotBuildWorkflow,
-      {
-        fencedPublication: true,
-        buildId,
-        repoSnapshotId: config._id,
-        appRepoId: effectiveAppRepoId,
-        forceImageRebuild: true,
-      },
-    );
-    await ctx.db.patch(buildId, { workflowId });
-
-    return buildId;
-  },
-});
-
-export const startBuildForRepo = internalMutation({
-  args: { repoId: v.id("githubRepos") },
-  returns: v.id("snapshotBuilds"),
-  handler: async (ctx, args) => {
-    const appSpecific = await ctx.db
-      .query("repoSnapshots")
-      .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-      .first();
-
-    let repoSnapshotId = appSpecific?._id;
-    if (!repoSnapshotId) {
-      const repo = await ctx.db.get(args.repoId);
-      if (!repo) throw new Error("Repo not found");
-      const siblings = await findSiblingsOf(ctx.db, repo);
-      let shared: Doc<"repoSnapshots"> | null = null;
-      for (const sibling of siblings) {
-        if (sibling._id === args.repoId) continue;
-        const siblingSnapshot = await ctx.db
-          .query("repoSnapshots")
-          .withIndex("by_repo", (q) => q.eq("repoId", sibling._id))
-          .first();
-        if (siblingSnapshot) {
-          shared = siblingSnapshot;
-          break;
-        }
-      }
-      if (!shared) throw new Error("No snapshot config found for this repo");
-      const now = Date.now();
-      repoSnapshotId = await ctx.db.insert("repoSnapshots", {
-        repoId: args.repoId,
-        schedule: shared.schedule,
-        enabled: shared.enabled ?? true,
-        buildCommands: shared.buildCommands,
-        seedCommands: shared.seedCommands,
-        createdAt: now,
-        updatedAt: now,
-      });
-    }
-
-    const runningBuild = await ctx.db
-      .query("snapshotBuilds")
-      .withIndex("by_repo_snapshot", (q) =>
-        q.eq("repoSnapshotId", repoSnapshotId),
-      )
-      .order("desc")
-      .first();
-    if (await expireStaleBuild(ctx, runningBuild)) {
-      throw new Error("A build is already running for this snapshot");
-    }
-
-    const now = Date.now();
-    const kind = await resolveBuildKind(ctx, args.repoId);
-    const buildId = await ctx.db.insert("snapshotBuilds", {
-      repoSnapshotId,
-      status: "running",
-      triggeredBy: "manual",
-      kind,
-      logs: "",
-      startedAt: now,
-    });
-
-    const workflowId = await workflow.start(
-      ctx,
-      internal.snapshotWorkflow.snapshotBuildWorkflow,
-      {
-        fencedPublication: true,
-        buildId,
-        repoSnapshotId,
-        appRepoId: args.repoId,
-      },
-    );
-    await ctx.db.patch(buildId, { workflowId });
-
-    return buildId;
+    const config = await ctx.db.get(args.repoSnapshotId);
+    if (!config) throw new Error("Snapshot config not found");
+    const owner = await getRepoWithAccess(ctx.db, config.repoId, ctx.userId);
+    const app = args.appRepoId && args.appRepoId !== config.repoId
+      ? await getRepoWithAccess(ctx.db, args.appRepoId, ctx.userId)
+      : owner;
+    return await startManualBuild(ctx, config, app, "refuse");
   },
 });
 
@@ -391,6 +316,7 @@ export const completeBuild = internalMutation({
         internal.snapshotWorkflow.snapshotBuildWorkflow,
         {
           fencedPublication: true,
+          pollBatchSize: POLL_BATCH_SIZE,
           buildId: retryBuildId,
           repoSnapshotId: build.repoSnapshotId,
         },

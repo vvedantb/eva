@@ -8,15 +8,15 @@ export {
   getByOwnerAndName,
   findAccessibleIdByOwnerAndName,
   getTeamIdForRepo,
+  getSandboxSettings,
+  visibleSandboxApps,
+  listWithComputers,
   getLogoUrl,
   listByTeam,
   listSiblingApps,
   getInternal,
   getInstallationAccessState,
-  findParentRepoByOwnerAndName,
   listSiblingRepoIds,
-  getInstallationIdByOwnerAndName,
-  listGroupedByCodebase,
   getAppSlug,
 } from "./_githubRepos/queries";
 
@@ -27,15 +27,18 @@ export {
   updateConfig,
   updateMcpRootPrompt,
   toggleHidden,
-  deleteInternal,
 } from "./_githubRepos/mutations";
+
+export {
+  listUsableSandboxProviders,
+  setSandboxProvider,
+} from "./_githubRepos/sandboxProvider";
 
 export { refreshLogo } from "./_githubRepos/logo";
 
 export {
   upsert,
   syncDetectedApp,
-  syncConnectedStatus,
   cleanupStaleSubApps,
   cleanupMonorepoRoots,
 } from "./_githubRepos/sync";

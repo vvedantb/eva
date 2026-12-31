@@ -1,5 +1,5 @@
-import { api, type Id } from "@eva/backend";
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import type { Id } from "@eva/backend";
+import { useImpactOverview } from "@eva/shared/impactOverview";
 import { cn, CenteredSpinner, tokenTransition } from "@vvedantb/ui";
 import { m } from "motion/react";
 import { Kpi, KpiGroup } from "@/lib/components/analytics/Kpi";
@@ -10,10 +10,6 @@ import { RunsOverTimeChart } from "@/lib/components/analytics/RunsOverTimeChart"
 import { Leaderboard } from "@/lib/components/analytics/Leaderboard";
 import { ActivityHeatmap } from "@/lib/components/analytics/ActivityHeatmap";
 import {
-  getStartTime,
-  getPreviousStartTime,
-  getBucketSize,
-  DAY_MS,
   HOURS_SAVED_PER_TASK,
   type TimeRange,
 } from "@/lib/components/analytics/timeRange";
@@ -25,8 +21,8 @@ import {
   IconGitMerge,
   IconClockBolt,
   IconTargetArrow,
-  IconClockHour4,
-} from "@tabler/icons-react";
+  IconClock,
+} from "@vvedantb/ui/icons";
 import { useLoadedFade } from "@/lib/hooks/useLoadedFade";
 
 interface ImpactViewProps {
@@ -37,40 +33,12 @@ interface ImpactViewProps {
 
 /** The Impact tab: what Eva delivered (PRs, tasks, time saved) for the picked apps. */
 export function ImpactView({ repoIds, range, now }: ImpactViewProps) {
-  const startTime = getStartTime(range, now);
-  const bucketSize = getBucketSize(range);
-  const timelineStart = startTime ?? now - 90 * DAY_MS;
-
-  const impactStats = useQuery(api.analytics.getImpactStats, {
-    repoIds,
-    startTime,
-    previousStartTime: getPreviousStartTime(range, now),
-  });
-  const timeline = useQuery(api.analytics.getActivityTimeline, {
-    repoIds,
-    startTime: timelineStart,
-    endTime: now,
-    bucketSizeMs: bucketSize,
-  });
-  const leaderboard = useQuery(api.analytics.getLeaderboard, {
-    repoIds,
-    startTime,
-  });
-  const heatmap = useQuery(api.analytics.getActivityHeatmap, {
-    repoIds,
-    startTime: now - 365 * DAY_MS,
-  });
-
-  const isLoading =
-    impactStats === undefined ||
-    timeline === undefined ||
-    leaderboard === undefined ||
-    heatmap === undefined;
-  const loadedFade = useLoadedFade(isLoading);
-
-  if (isLoading) {
+  const overview = useImpactOverview(repoIds, range, now);
+  const loadedFade = useLoadedFade(overview === undefined);
+  if (!overview) {
     return <CenteredSpinner label="Loading stats" className="min-h-144" />;
   }
+  const { stats: impactStats, timeline, leaderboard, heatmap, timelineStart, bucketSizeMs } = overview;
 
   return (
     <div className={cn("space-y-8", loadedFade)}>
@@ -154,7 +122,7 @@ export function ImpactView({ repoIds, range, now }: ImpactViewProps) {
         transition={tokenTransition.base}
       >
         <Kpi
-          icon={IconClockHour4}
+          icon={IconClock}
           label="Estimated Hours Saved"
           value={`${impactStats.tasksCompleted * HOURS_SAVED_PER_TASK}h`}
           subtitle={`est. ${HOURS_SAVED_PER_TASK}h saved per completed task · agent worked ${formatDurationCompactMs(impactStats.agentWorkMs)}`}
@@ -176,7 +144,7 @@ export function ImpactView({ repoIds, range, now }: ImpactViewProps) {
         repoIds={repoIds}
         startTime={timelineStart}
         endTime={now}
-        bucketSizeMs={bucketSize}
+        bucketSizeMs={bucketSizeMs}
       />
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">

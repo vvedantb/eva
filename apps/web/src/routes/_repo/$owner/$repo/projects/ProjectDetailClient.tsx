@@ -119,7 +119,6 @@ export function ProjectDetailClient({
       to: evaHref(projectPathSegment, "browser"),
       search: true,
     });
-    setExpandRightSignal((n) => n + 1);
   });
 
   const openDocument = (docId: string) => {
@@ -183,7 +182,6 @@ export function ProjectDetailClient({
           project={project}
           repoId={repo._id}
           sandbox={sandbox}
-          chatId={chatId}
           chatTurnOpen={chatTurnOpen}
           shownChat={shownChat}
         />

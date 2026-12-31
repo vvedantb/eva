@@ -31,6 +31,7 @@ import {
   cursorReasoningLevel,
   cursorUse1mContext,
   normalizedCursorModel,
+  READ_ONLY_AGENT,
 } from "../config.js";
 import { evaMcpServers } from "../evaMcp.js";
 import { cursorCompactionEventPhase } from "./cursor.js";
@@ -793,6 +794,7 @@ export async function runCursorSdkAttempt(
     apiKey: (process.env.CURSOR_API_KEY || "").trim(),
     model: await resolveCursorModelSelection(sdk),
     local: { cwd: AGENT_CWD, store },
+    ...(READ_ONLY_AGENT ? { tools: ["read", "grep", "glob", "ls"] } : {}),
     ...(Object.keys(evaMcpServers).length > 0
       ? { mcpServers: evaMcpServers }
       : {}),

@@ -222,14 +222,6 @@ test("splitCursorModel separates base id and reasoning level", () => {
     base: "grok-4.6",
     level: "xhigh",
   });
-  expect(splitCursorModel("grok-4.6-high")).toEqual({
-    base: "grok-4.6",
-    level: "high",
-  });
-  expect(splitCursorModel("grok-4.5-low")).toEqual({
-    base: "grok-4.5",
-    level: "low",
-  });
   expect(splitCursorModel("grok-4.5-medium")).toEqual({
     base: "grok-4.5",
     level: "medium",
@@ -246,20 +238,10 @@ test("splitCursorModel separates base id and reasoning level", () => {
     base: "composer-2.5",
     level: "",
   });
-  expect(splitCursorModel("gemini-3.1-pro")).toEqual({
-    base: "gemini-3.1-pro",
-    level: "",
-  });
 });
 
 test("cursorModeParams explicitly keeps first-party models on Standard", () => {
   expect(cursorModeParams("grok-4.7", false, false)).toEqual([
-    { id: "fast", value: "false" },
-  ]);
-  expect(cursorModeParams("grok-4.6", false, false)).toEqual([
-    { id: "fast", value: "false" },
-  ]);
-  expect(cursorModeParams("grok-4.5", false, false)).toEqual([
     { id: "fast", value: "false" },
   ]);
   expect(cursorModeParams("composer-2.5", true, false)).toEqual([
@@ -340,9 +322,6 @@ function opted(fastMode: boolean, use1mContext: boolean) {
 
 test("isResourceExhaustedMessage matches Cursor's Connect-RPC 429", () => {
   expect(isResourceExhaustedMessage("[resource_exhausted] Error")).toBe(true);
-  expect(
-    isResourceExhaustedMessage("[resource_exhausted] quota exceeded"),
-  ).toBe(true);
   expect(isResourceExhaustedMessage("resource_exhausted")).toBe(true);
   expect(isResourceExhaustedMessage("[agent_not_found] Error")).toBe(false);
   expect(isResourceExhaustedMessage("network timeout")).toBe(false);

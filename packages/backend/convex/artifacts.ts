@@ -13,6 +13,7 @@ import {
   authMutation,
   authAction,
   hasTeamAccess,
+  scopedListQuery,
 } from "./functions";
 import { artifactFields, messageFields } from "./validators";
 import { chatTurnAnchor } from "./_chat/chatParent";
@@ -29,7 +30,7 @@ import {
 } from "./_chatSource/helpers";
 import { errorMessage } from "@vvedantb/server";
 import { LIST_LIMIT, SMALL_SET_LIMIT } from "./_shared/readLimits";
-import { POSTGRES_REPLICA_ENV_KEY, type RepoInfo } from "./mcp/toolShared";
+import { POSTGRES_REPLICA_ENV_KEY } from "./mcp/toolShared";
 
 const artifactDoc = v.object({
   _id: v.id("artifacts"),
@@ -185,7 +186,7 @@ export const listAll = authQuery({
  * Artifacts created from one session, quick task, or project sandbox. A
  * project rolls up its child tasks' artifacts (`listRowsForChatRollUp`).
  */
-export const listForSource = authQuery({
+export const listForSource = scopedListQuery({
   args: { source: chatSourceArgValidator },
   returns: v.array(artifactDoc),
   handler: async (ctx, args) => {
@@ -361,24 +362,16 @@ export const callTool = authAction({
     try {
       switch (name) {
         case "list_repos": {
-          const reachable: RepoInfo[] = await ctx.runQuery(
-            internal.mcp.queries.listUserRepos,
-            { userId },
-          );
-          const repos = reachable.filter((r) => !r.hidden);
-          const replicaIds = new Set(
-            await ctx.runQuery(internal.mcp.queries.reposWithEnvVar, {
-              key: POSTGRES_REPLICA_ENV_KEY,
-              repoIds: repos.map((r) => r.id),
-            }),
-          );
+          const repos = await ctx.runQuery(internal.mcp.queries.listUserRepos, {
+            userId, envKey: POSTGRES_REPLICA_ENV_KEY, includeHidden: false,
+          });
           return textResult(
             repos.map((r) => ({
               id: r.id,
               owner: r.owner,
               name: r.name,
               app: r.rootDirectory,
-              hasPostgresReplica: replicaIds.has(r.id),
+              hasPostgresReplica: r.hasEnvVar === true,
             })),
           );
         }

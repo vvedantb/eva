@@ -6,7 +6,6 @@ import {
   runningBackgroundAgents,
   settleOrphanedBackgroundAgents,
 } from "../convex/_sessions/backgroundAgents";
-import { readStopTaskToolUseIds } from "../callback-src/providers/claimPendingTurnParse";
 
 test("mergeBackgroundAgents upserts by toolUseId", () => {
   const merged = mergeBackgroundAgents(
@@ -130,26 +129,6 @@ test("a restart leaves settled entries and other tasks alone", () => {
   ]);
 });
 
-test("readStopTaskToolUseIds unwraps Convex HTTP envelope", () => {
-  expect(
-    readStopTaskToolUseIds({
-      status: "success",
-      value: {
-        prompt: null,
-        attachmentUrls: [],
-        stopTaskToolUseIds: ["tool-1", "tool-2"],
-      },
-    }),
-  ).toEqual(["tool-1", "tool-2"]);
-
-  expect(
-    readStopTaskToolUseIds({
-      prompt: null,
-      stopTaskToolUseIds: ["tool-3"],
-    }),
-  ).toEqual(["tool-3"]);
-});
-
 test("mergeBackgroundAgents keeps running entries and only the newest settled ones", () => {
   const settled = Array.from(
     { length: MAX_SETTLED_BACKGROUND_AGENTS + 5 },
@@ -206,5 +185,19 @@ test("settleOrphanedBackgroundAgents caps settled entries and keeps the newly st
     toolUseId: "orphan",
     status: "stale",
     settledAt: 9000,
+  });
+});
+
+test("a running report that arrives after the end does not revive the agent", () => {
+  const [agent] = mergeBackgroundAgents(
+    [{ toolUseId: "a", status: "completed", startedAt: 1, settledAt: 5 }],
+    [{ toolUseId: "a", status: "running", startedAt: 1, backgrounded: true }],
+  );
+  expect(agent).toEqual({
+    toolUseId: "a",
+    status: "completed",
+    startedAt: 1,
+    settledAt: 5,
+    backgrounded: true,
   });
 });

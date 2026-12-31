@@ -15,6 +15,7 @@ import { Route as RepoRouteImport } from './routes/_repo'
 import { Route as AgentCallbackRouteImport } from './routes/agent-callback'
 import { Route as GlobalAutomationsRouteImport } from './routes/_global/automations'
 import { Route as GlobalAveRouteImport } from './routes/_global/ave'
+import { Route as GlobalBoardRouteImport } from './routes/_global/board'
 import { Route as GlobalChangelogRouteImport } from './routes/_global/changelog'
 import { Route as GlobalDocsRouteImport } from './routes/_global/docs'
 import { Route as GlobalDocumentsRouteImport } from './routes/_global/documents'
@@ -26,14 +27,12 @@ import { Route as GlobalQuickTasksRouteImport } from './routes/_global/quick-tas
 import { Route as GlobalReviewsRouteImport } from './routes/_global/reviews'
 import { Route as GlobalSessionsRouteImport } from './routes/_global/sessions'
 import { Route as GlobalSettingsRouteRouteImport } from './routes/_global/settings/route'
-import { Route as GlobalStatsRouteImport } from './routes/_global/stats'
 import { Route as GlobalTestingRouteImport } from './routes/_global/testing'
 import { Route as GlobalTestingArenaRouteImport } from './routes/_global/testing-arena'
 import { Route as GlobalTodayRouteImport } from './routes/_global/today'
 import { Route as GlobalWhatsNewRouteImport } from './routes/_global/whats-new'
 import { Route as DevFeaturePreviewsRouteImport } from './routes/dev/feature-previews'
 import { Route as DevLandingDemosRouteImport } from './routes/dev/landing-demos'
-import { Route as DevUiGalleryRouteImport } from './routes/dev/ui-gallery'
 import { Route as GlobalArtifactsIndexRouteImport } from './routes/_global/artifacts/index'
 import { Route as GlobalArtifactsArtifactIdRouteImport } from './routes/_global/artifacts/$artifactId'
 import { Route as GlobalProjectsBoardRouteImport } from './routes/_global/projects_.board'
@@ -41,6 +40,7 @@ import { Route as GlobalProjectsTimelineRouteImport } from './routes/_global/pro
 import { Route as GlobalSessionsBoardRouteImport } from './routes/_global/sessions_.board'
 import { Route as GlobalSettingsIndexRouteImport } from './routes/_global/settings/index'
 import { Route as GlobalSettingsAccountsRouteImport } from './routes/_global/settings/accounts'
+import { Route as GlobalSettingsComputersRouteImport } from './routes/_global/settings/computers'
 import { Route as GlobalSettingsExperimentalRouteImport } from './routes/_global/settings/experimental'
 import { Route as GlobalSettingsGrokBotRouteImport } from './routes/_global/settings/grok-bot'
 import { Route as GlobalSettingsNotificationsRouteImport } from './routes/_global/settings/notifications'
@@ -50,9 +50,11 @@ import { Route as GlobalSettingsSandboxesRouteImport } from './routes/_global/se
 import { Route as GlobalSettingsShortcutsRouteImport } from './routes/_global/settings/shortcuts'
 import { Route as GlobalSettingsThemeRouteImport } from './routes/_global/settings/theme'
 import { Route as GlobalSetupIdRouteImport } from './routes/_global/setup/$id'
+import { Route as GlobalStatsChar123ViewChar125RouteImport } from './routes/_global/stats.{-$view}'
 import { Route as GlobalTeamsIndexRouteImport } from './routes/_global/teams/index'
 import { Route as GlobalTeamsTeamIdRouteRouteImport } from './routes/_global/teams/$teamId/route'
 import { Route as RepoOwnerRepoRouteImport } from './routes/_repo/$owner/$repo'
+import { Route as DevUiGalleryChar123SectionChar125RouteImport } from './routes/dev/ui-gallery.{-$section}'
 import { Route as PKindIdRouteImport } from './routes/p.$kind.$id'
 import { Route as GlobalTeamsTeamIdIndexRouteImport } from './routes/_global/teams/$teamId/index'
 import { Route as GlobalTeamsTeamIdTeamTabRouteImport } from './routes/_global/teams/$teamId/$teamTab'
@@ -173,6 +175,11 @@ const GlobalAveRoute = GlobalAveRouteImport.update({
   path: '/ave',
   getParentRoute: () => GlobalRoute,
 } as any)
+const GlobalBoardRoute = GlobalBoardRouteImport.update({
+  id: '/board',
+  path: '/board',
+  getParentRoute: () => GlobalRoute,
+} as any)
 const GlobalChangelogRoute = GlobalChangelogRouteImport.update({
   id: '/changelog',
   path: '/changelog',
@@ -228,11 +235,6 @@ const GlobalSettingsRouteRoute = GlobalSettingsRouteRouteImport.update({
   path: '/settings',
   getParentRoute: () => GlobalRoute,
 } as any)
-const GlobalStatsRoute = GlobalStatsRouteImport.update({
-  id: '/stats',
-  path: '/stats',
-  getParentRoute: () => GlobalRoute,
-} as any)
 const GlobalTestingRoute = GlobalTestingRouteImport.update({
   id: '/testing',
   path: '/testing',
@@ -261,11 +263,6 @@ const DevFeaturePreviewsRoute = DevFeaturePreviewsRouteImport.update({
 const DevLandingDemosRoute = DevLandingDemosRouteImport.update({
   id: '/dev/landing-demos',
   path: '/dev/landing-demos',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DevUiGalleryRoute = DevUiGalleryRouteImport.update({
-  id: '/dev/ui-gallery',
-  path: '/dev/ui-gallery',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GlobalArtifactsIndexRoute = GlobalArtifactsIndexRouteImport.update({
@@ -302,6 +299,11 @@ const GlobalSettingsIndexRoute = GlobalSettingsIndexRouteImport.update({
 const GlobalSettingsAccountsRoute = GlobalSettingsAccountsRouteImport.update({
   id: '/accounts',
   path: '/accounts',
+  getParentRoute: () => GlobalSettingsRouteRoute,
+} as any)
+const GlobalSettingsComputersRoute = GlobalSettingsComputersRouteImport.update({
+  id: '/computers',
+  path: '/computers',
   getParentRoute: () => GlobalSettingsRouteRoute,
 } as any)
 const GlobalSettingsExperimentalRoute =
@@ -353,6 +355,12 @@ const GlobalSetupIdRoute = GlobalSetupIdRouteImport.update({
   path: '/setup/$id',
   getParentRoute: () => GlobalRoute,
 } as any)
+const GlobalStatsChar123ViewChar125Route =
+  GlobalStatsChar123ViewChar125RouteImport.update({
+    id: '/stats/{-$view}',
+    path: '/stats/{-$view}',
+    getParentRoute: () => GlobalRoute,
+  } as any)
 const GlobalTeamsIndexRoute = GlobalTeamsIndexRouteImport.update({
   id: '/teams/',
   path: '/teams/',
@@ -368,6 +376,12 @@ const RepoOwnerRepoRoute = RepoOwnerRepoRouteImport.update({
   path: '/$owner/$repo',
   getParentRoute: () => RepoRoute,
 } as any)
+const DevUiGalleryChar123SectionChar125Route =
+  DevUiGalleryChar123SectionChar125RouteImport.update({
+    id: '/dev/ui-gallery/{-$section}',
+    path: '/dev/ui-gallery/{-$section}',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const PKindIdRoute = PKindIdRouteImport.update({
   id: '/p/$kind/$id',
   path: '/p/$kind/$id',
@@ -914,6 +928,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof GlobalSettingsRouteRouteWithChildren
   '/automations': typeof GlobalAutomationsRoute
   '/ave': typeof GlobalAveRoute
+  '/board': typeof GlobalBoardRoute
   '/changelog': typeof GlobalChangelogRoute
   '/docs': typeof GlobalDocsRoute
   '/documents': typeof GlobalDocumentsRoute
@@ -924,20 +939,19 @@ export interface FileRoutesByFullPath {
   '/quick-tasks': typeof GlobalQuickTasksRoute
   '/reviews': typeof GlobalReviewsRoute
   '/sessions': typeof GlobalSessionsRoute
-  '/stats': typeof GlobalStatsRoute
   '/testing': typeof GlobalTestingRoute
   '/testing-arena': typeof GlobalTestingArenaRoute
   '/today': typeof GlobalTodayRoute
   '/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
-  '/dev/ui-gallery': typeof DevUiGalleryRoute
   '/teams/$teamId': typeof GlobalTeamsTeamIdRouteRouteWithChildren
   '/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
   '/projects/board': typeof GlobalProjectsBoardRoute
   '/projects/timeline': typeof GlobalProjectsTimelineRoute
   '/sessions/board': typeof GlobalSessionsBoardRoute
   '/settings/accounts': typeof GlobalSettingsAccountsRoute
+  '/settings/computers': typeof GlobalSettingsComputersRoute
   '/settings/experimental': typeof GlobalSettingsExperimentalRoute
   '/settings/grok-bot': typeof GlobalSettingsGrokBotRoute
   '/settings/notifications': typeof GlobalSettingsNotificationsRoute
@@ -947,7 +961,9 @@ export interface FileRoutesByFullPath {
   '/settings/shortcuts': typeof GlobalSettingsShortcutsRoute
   '/settings/theme': typeof GlobalSettingsThemeRoute
   '/setup/$id': typeof GlobalSetupIdRoute
+  '/stats/{-$view}': typeof GlobalStatsChar123ViewChar125Route
   '/$owner/$repo': typeof RepoOwnerRepoRouteWithChildren
+  '/dev/ui-gallery/{-$section}': typeof DevUiGalleryChar123SectionChar125Route
   '/p/$kind/$id': typeof PKindIdRoute
   '/artifacts/': typeof GlobalArtifactsIndexRoute
   '/settings/': typeof GlobalSettingsIndexRoute
@@ -1048,6 +1064,7 @@ export interface FileRoutesByTo {
   '/agent-callback': typeof AgentCallbackRoute
   '/automations': typeof GlobalAutomationsRoute
   '/ave': typeof GlobalAveRoute
+  '/board': typeof GlobalBoardRoute
   '/changelog': typeof GlobalChangelogRoute
   '/docs': typeof GlobalDocsRoute
   '/documents': typeof GlobalDocumentsRoute
@@ -1058,19 +1075,18 @@ export interface FileRoutesByTo {
   '/quick-tasks': typeof GlobalQuickTasksRoute
   '/reviews': typeof GlobalReviewsRoute
   '/sessions': typeof GlobalSessionsRoute
-  '/stats': typeof GlobalStatsRoute
   '/testing': typeof GlobalTestingRoute
   '/testing-arena': typeof GlobalTestingArenaRoute
   '/today': typeof GlobalTodayRoute
   '/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
-  '/dev/ui-gallery': typeof DevUiGalleryRoute
   '/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
   '/projects/board': typeof GlobalProjectsBoardRoute
   '/projects/timeline': typeof GlobalProjectsTimelineRoute
   '/sessions/board': typeof GlobalSessionsBoardRoute
   '/settings/accounts': typeof GlobalSettingsAccountsRoute
+  '/settings/computers': typeof GlobalSettingsComputersRoute
   '/settings/experimental': typeof GlobalSettingsExperimentalRoute
   '/settings/grok-bot': typeof GlobalSettingsGrokBotRoute
   '/settings/notifications': typeof GlobalSettingsNotificationsRoute
@@ -1080,6 +1096,8 @@ export interface FileRoutesByTo {
   '/settings/shortcuts': typeof GlobalSettingsShortcutsRoute
   '/settings/theme': typeof GlobalSettingsThemeRoute
   '/setup/$id': typeof GlobalSetupIdRoute
+  '/stats/{-$view}': typeof GlobalStatsChar123ViewChar125Route
+  '/dev/ui-gallery/{-$section}': typeof DevUiGalleryChar123SectionChar125Route
   '/p/$kind/$id': typeof PKindIdRoute
   '/artifacts': typeof GlobalArtifactsIndexRoute
   '/settings': typeof GlobalSettingsIndexRoute
@@ -1166,6 +1184,7 @@ export interface FileRoutesById {
   '/_global/settings': typeof GlobalSettingsRouteRouteWithChildren
   '/_global/automations': typeof GlobalAutomationsRoute
   '/_global/ave': typeof GlobalAveRoute
+  '/_global/board': typeof GlobalBoardRoute
   '/_global/changelog': typeof GlobalChangelogRoute
   '/_global/docs': typeof GlobalDocsRoute
   '/_global/documents': typeof GlobalDocumentsRoute
@@ -1176,20 +1195,19 @@ export interface FileRoutesById {
   '/_global/quick-tasks': typeof GlobalQuickTasksRoute
   '/_global/reviews': typeof GlobalReviewsRoute
   '/_global/sessions': typeof GlobalSessionsRoute
-  '/_global/stats': typeof GlobalStatsRoute
   '/_global/testing': typeof GlobalTestingRoute
   '/_global/testing-arena': typeof GlobalTestingArenaRoute
   '/_global/today': typeof GlobalTodayRoute
   '/_global/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
-  '/dev/ui-gallery': typeof DevUiGalleryRoute
   '/_global/teams/$teamId': typeof GlobalTeamsTeamIdRouteRouteWithChildren
   '/_global/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
   '/_global/projects_/board': typeof GlobalProjectsBoardRoute
   '/_global/projects_/timeline': typeof GlobalProjectsTimelineRoute
   '/_global/sessions_/board': typeof GlobalSessionsBoardRoute
   '/_global/settings/accounts': typeof GlobalSettingsAccountsRoute
+  '/_global/settings/computers': typeof GlobalSettingsComputersRoute
   '/_global/settings/experimental': typeof GlobalSettingsExperimentalRoute
   '/_global/settings/grok-bot': typeof GlobalSettingsGrokBotRoute
   '/_global/settings/notifications': typeof GlobalSettingsNotificationsRoute
@@ -1199,7 +1217,9 @@ export interface FileRoutesById {
   '/_global/settings/shortcuts': typeof GlobalSettingsShortcutsRoute
   '/_global/settings/theme': typeof GlobalSettingsThemeRoute
   '/_global/setup/$id': typeof GlobalSetupIdRoute
+  '/_global/stats/{-$view}': typeof GlobalStatsChar123ViewChar125Route
   '/_repo/$owner/$repo': typeof RepoOwnerRepoRouteWithChildren
+  '/dev/ui-gallery/{-$section}': typeof DevUiGalleryChar123SectionChar125Route
   '/p/$kind/$id': typeof PKindIdRoute
   '/_global/artifacts/': typeof GlobalArtifactsIndexRoute
   '/_global/settings/': typeof GlobalSettingsIndexRoute
@@ -1303,6 +1323,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/automations'
     | '/ave'
+    | '/board'
     | '/changelog'
     | '/docs'
     | '/documents'
@@ -1313,20 +1334,19 @@ export interface FileRouteTypes {
     | '/quick-tasks'
     | '/reviews'
     | '/sessions'
-    | '/stats'
     | '/testing'
     | '/testing-arena'
     | '/today'
     | '/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
-    | '/dev/ui-gallery'
     | '/teams/$teamId'
     | '/artifacts/$artifactId'
     | '/projects/board'
     | '/projects/timeline'
     | '/sessions/board'
     | '/settings/accounts'
+    | '/settings/computers'
     | '/settings/experimental'
     | '/settings/grok-bot'
     | '/settings/notifications'
@@ -1336,7 +1356,9 @@ export interface FileRouteTypes {
     | '/settings/shortcuts'
     | '/settings/theme'
     | '/setup/$id'
+    | '/stats/{-$view}'
     | '/$owner/$repo'
+    | '/dev/ui-gallery/{-$section}'
     | '/p/$kind/$id'
     | '/artifacts/'
     | '/settings/'
@@ -1437,6 +1459,7 @@ export interface FileRouteTypes {
     | '/agent-callback'
     | '/automations'
     | '/ave'
+    | '/board'
     | '/changelog'
     | '/docs'
     | '/documents'
@@ -1447,19 +1470,18 @@ export interface FileRouteTypes {
     | '/quick-tasks'
     | '/reviews'
     | '/sessions'
-    | '/stats'
     | '/testing'
     | '/testing-arena'
     | '/today'
     | '/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
-    | '/dev/ui-gallery'
     | '/artifacts/$artifactId'
     | '/projects/board'
     | '/projects/timeline'
     | '/sessions/board'
     | '/settings/accounts'
+    | '/settings/computers'
     | '/settings/experimental'
     | '/settings/grok-bot'
     | '/settings/notifications'
@@ -1469,6 +1491,8 @@ export interface FileRouteTypes {
     | '/settings/shortcuts'
     | '/settings/theme'
     | '/setup/$id'
+    | '/stats/{-$view}'
+    | '/dev/ui-gallery/{-$section}'
     | '/p/$kind/$id'
     | '/artifacts'
     | '/settings'
@@ -1554,6 +1578,7 @@ export interface FileRouteTypes {
     | '/_global/settings'
     | '/_global/automations'
     | '/_global/ave'
+    | '/_global/board'
     | '/_global/changelog'
     | '/_global/docs'
     | '/_global/documents'
@@ -1564,20 +1589,19 @@ export interface FileRouteTypes {
     | '/_global/quick-tasks'
     | '/_global/reviews'
     | '/_global/sessions'
-    | '/_global/stats'
     | '/_global/testing'
     | '/_global/testing-arena'
     | '/_global/today'
     | '/_global/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
-    | '/dev/ui-gallery'
     | '/_global/teams/$teamId'
     | '/_global/artifacts/$artifactId'
     | '/_global/projects_/board'
     | '/_global/projects_/timeline'
     | '/_global/sessions_/board'
     | '/_global/settings/accounts'
+    | '/_global/settings/computers'
     | '/_global/settings/experimental'
     | '/_global/settings/grok-bot'
     | '/_global/settings/notifications'
@@ -1587,7 +1611,9 @@ export interface FileRouteTypes {
     | '/_global/settings/shortcuts'
     | '/_global/settings/theme'
     | '/_global/setup/$id'
+    | '/_global/stats/{-$view}'
     | '/_repo/$owner/$repo'
+    | '/dev/ui-gallery/{-$section}'
     | '/p/$kind/$id'
     | '/_global/artifacts/'
     | '/_global/settings/'
@@ -1691,7 +1717,7 @@ export interface RootRouteChildren {
   AgentCallbackRoute: typeof AgentCallbackRoute
   DevFeaturePreviewsRoute: typeof DevFeaturePreviewsRoute
   DevLandingDemosRoute: typeof DevLandingDemosRoute
-  DevUiGalleryRoute: typeof DevUiGalleryRoute
+  DevUiGalleryChar123SectionChar125Route: typeof DevUiGalleryChar123SectionChar125Route
   PKindIdRoute: typeof PKindIdRoute
 }
 
@@ -1737,6 +1763,13 @@ declare module '@tanstack/react-router' {
       path: '/ave'
       fullPath: '/ave'
       preLoaderRoute: typeof GlobalAveRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/board': {
+      id: '/_global/board'
+      path: '/board'
+      fullPath: '/board'
+      preLoaderRoute: typeof GlobalBoardRouteImport
       parentRoute: typeof GlobalRoute
     }
     '/_global/changelog': {
@@ -1816,13 +1849,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GlobalSettingsRouteRouteImport
       parentRoute: typeof GlobalRoute
     }
-    '/_global/stats': {
-      id: '/_global/stats'
-      path: '/stats'
-      fullPath: '/stats'
-      preLoaderRoute: typeof GlobalStatsRouteImport
-      parentRoute: typeof GlobalRoute
-    }
     '/_global/testing': {
       id: '/_global/testing'
       path: '/testing'
@@ -1863,13 +1889,6 @@ declare module '@tanstack/react-router' {
       path: '/dev/landing-demos'
       fullPath: '/dev/landing-demos'
       preLoaderRoute: typeof DevLandingDemosRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/dev/ui-gallery': {
-      id: '/dev/ui-gallery'
-      path: '/dev/ui-gallery'
-      fullPath: '/dev/ui-gallery'
-      preLoaderRoute: typeof DevUiGalleryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_global/artifacts/': {
@@ -1919,6 +1938,13 @@ declare module '@tanstack/react-router' {
       path: '/accounts'
       fullPath: '/settings/accounts'
       preLoaderRoute: typeof GlobalSettingsAccountsRouteImport
+      parentRoute: typeof GlobalSettingsRouteRoute
+    }
+    '/_global/settings/computers': {
+      id: '/_global/settings/computers'
+      path: '/computers'
+      fullPath: '/settings/computers'
+      preLoaderRoute: typeof GlobalSettingsComputersRouteImport
       parentRoute: typeof GlobalSettingsRouteRoute
     }
     '/_global/settings/experimental': {
@@ -1984,6 +2010,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GlobalSetupIdRouteImport
       parentRoute: typeof GlobalRoute
     }
+    '/_global/stats/{-$view}': {
+      id: '/_global/stats/{-$view}'
+      path: '/stats/{-$view}'
+      fullPath: '/stats/{-$view}'
+      preLoaderRoute: typeof GlobalStatsChar123ViewChar125RouteImport
+      parentRoute: typeof GlobalRoute
+    }
     '/_global/teams/': {
       id: '/_global/teams/'
       path: '/teams'
@@ -2004,6 +2037,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/$owner/$repo'
       preLoaderRoute: typeof RepoOwnerRepoRouteImport
       parentRoute: typeof RepoRoute
+    }
+    '/dev/ui-gallery/{-$section}': {
+      id: '/dev/ui-gallery/{-$section}'
+      path: '/dev/ui-gallery/{-$section}'
+      fullPath: '/dev/ui-gallery/{-$section}'
+      preLoaderRoute: typeof DevUiGalleryChar123SectionChar125RouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/p/$kind/$id': {
       id: '/p/$kind/$id'
@@ -2647,6 +2687,7 @@ declare module '@tanstack/react-router' {
 
 interface GlobalSettingsRouteRouteChildren {
   GlobalSettingsAccountsRoute: typeof GlobalSettingsAccountsRoute
+  GlobalSettingsComputersRoute: typeof GlobalSettingsComputersRoute
   GlobalSettingsExperimentalRoute: typeof GlobalSettingsExperimentalRoute
   GlobalSettingsGrokBotRoute: typeof GlobalSettingsGrokBotRoute
   GlobalSettingsNotificationsRoute: typeof GlobalSettingsNotificationsRoute
@@ -2660,6 +2701,7 @@ interface GlobalSettingsRouteRouteChildren {
 
 const GlobalSettingsRouteRouteChildren: GlobalSettingsRouteRouteChildren = {
   GlobalSettingsAccountsRoute: GlobalSettingsAccountsRoute,
+  GlobalSettingsComputersRoute: GlobalSettingsComputersRoute,
   GlobalSettingsExperimentalRoute: GlobalSettingsExperimentalRoute,
   GlobalSettingsGrokBotRoute: GlobalSettingsGrokBotRoute,
   GlobalSettingsNotificationsRoute: GlobalSettingsNotificationsRoute,
@@ -2694,6 +2736,7 @@ interface GlobalRouteChildren {
   GlobalSettingsRouteRoute: typeof GlobalSettingsRouteRouteWithChildren
   GlobalAutomationsRoute: typeof GlobalAutomationsRoute
   GlobalAveRoute: typeof GlobalAveRoute
+  GlobalBoardRoute: typeof GlobalBoardRoute
   GlobalChangelogRoute: typeof GlobalChangelogRoute
   GlobalDocsRoute: typeof GlobalDocsRoute
   GlobalDocumentsRoute: typeof GlobalDocumentsRoute
@@ -2704,7 +2747,6 @@ interface GlobalRouteChildren {
   GlobalQuickTasksRoute: typeof GlobalQuickTasksRoute
   GlobalReviewsRoute: typeof GlobalReviewsRoute
   GlobalSessionsRoute: typeof GlobalSessionsRoute
-  GlobalStatsRoute: typeof GlobalStatsRoute
   GlobalTestingRoute: typeof GlobalTestingRoute
   GlobalTestingArenaRoute: typeof GlobalTestingArenaRoute
   GlobalTodayRoute: typeof GlobalTodayRoute
@@ -2715,6 +2757,7 @@ interface GlobalRouteChildren {
   GlobalProjectsTimelineRoute: typeof GlobalProjectsTimelineRoute
   GlobalSessionsBoardRoute: typeof GlobalSessionsBoardRoute
   GlobalSetupIdRoute: typeof GlobalSetupIdRoute
+  GlobalStatsChar123ViewChar125Route: typeof GlobalStatsChar123ViewChar125Route
   GlobalArtifactsIndexRoute: typeof GlobalArtifactsIndexRoute
   GlobalTeamsIndexRoute: typeof GlobalTeamsIndexRoute
 }
@@ -2723,6 +2766,7 @@ const GlobalRouteChildren: GlobalRouteChildren = {
   GlobalSettingsRouteRoute: GlobalSettingsRouteRouteWithChildren,
   GlobalAutomationsRoute: GlobalAutomationsRoute,
   GlobalAveRoute: GlobalAveRoute,
+  GlobalBoardRoute: GlobalBoardRoute,
   GlobalChangelogRoute: GlobalChangelogRoute,
   GlobalDocsRoute: GlobalDocsRoute,
   GlobalDocumentsRoute: GlobalDocumentsRoute,
@@ -2733,7 +2777,6 @@ const GlobalRouteChildren: GlobalRouteChildren = {
   GlobalQuickTasksRoute: GlobalQuickTasksRoute,
   GlobalReviewsRoute: GlobalReviewsRoute,
   GlobalSessionsRoute: GlobalSessionsRoute,
-  GlobalStatsRoute: GlobalStatsRoute,
   GlobalTestingRoute: GlobalTestingRoute,
   GlobalTestingArenaRoute: GlobalTestingArenaRoute,
   GlobalTodayRoute: GlobalTodayRoute,
@@ -2744,6 +2787,7 @@ const GlobalRouteChildren: GlobalRouteChildren = {
   GlobalProjectsTimelineRoute: GlobalProjectsTimelineRoute,
   GlobalSessionsBoardRoute: GlobalSessionsBoardRoute,
   GlobalSetupIdRoute: GlobalSetupIdRoute,
+  GlobalStatsChar123ViewChar125Route: GlobalStatsChar123ViewChar125Route,
   GlobalArtifactsIndexRoute: GlobalArtifactsIndexRoute,
   GlobalTeamsIndexRoute: GlobalTeamsIndexRoute,
 }
@@ -3244,7 +3288,8 @@ const rootRouteChildren: RootRouteChildren = {
   AgentCallbackRoute: AgentCallbackRoute,
   DevFeaturePreviewsRoute: DevFeaturePreviewsRoute,
   DevLandingDemosRoute: DevLandingDemosRoute,
-  DevUiGalleryRoute: DevUiGalleryRoute,
+  DevUiGalleryChar123SectionChar125Route:
+    DevUiGalleryChar123SectionChar125Route,
   PKindIdRoute: PKindIdRoute,
 }
 export const routeTree = rootRouteImport

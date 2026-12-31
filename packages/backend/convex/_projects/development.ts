@@ -1,4 +1,6 @@
+import { patchTaskState } from "../_agentTasks/closeTimes";
 import { v } from "convex/values";
+import { insertProject } from "../_chatSource/projectSessions";
 import {
   authMutation,
   getRepoWithAccess,
@@ -27,9 +29,12 @@ export const createFromTasks = authMutation({
       throw new Error("Tasks must belong to this repository");
     }
     const projectNumId = await allocateNumId(ctx.db, args.repoId, "projects");
-    const projectId = await ctx.db.insert("projects", {
+    const projectId = await insertProject(ctx.db, {
+      inboxIndexed: true,
+      doneTaskCount: 0,
       repoId: args.repoId,
       userId: ctx.userId,
+      personal: sessions.every((session) => session?.personal !== undefined) ? true : undefined,
       title: args.title,
       rawInput: args.title,
       baseBranch: repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH,
@@ -38,7 +43,11 @@ export const createFromTasks = authMutation({
     });
     for (const session of sessions) {
       if (session) {
-        await ctx.db.patch(session._id, { projectId, updatedAt: Date.now() });
+        await patchTaskState(ctx, session._id, {
+          projectId,
+          inboxProjectRepoId: session.coordinatorRetries !== undefined ? args.repoId : undefined,
+          updatedAt: Date.now(),
+        });
       }
     }
     await onProjectTasksChanged(ctx, projectId);

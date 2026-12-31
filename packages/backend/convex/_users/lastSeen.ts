@@ -50,15 +50,21 @@ export async function loadLastSeenAt(
   return user?.lastSeenAt;
 }
 
-export async function upsertUserPresence(
+/** Return the delay until another visit can refresh the timestamp, even after rapid navigation. */
+export async function recordVisit(
   db: GenericDatabaseWriter<DataModel>,
   userId: Id<"users">,
-  patch: LastSeenFields,
-): Promise<void> {
+  path?: string,
+): Promise<number> {
   const row = await getUserPresenceRow(db, userId);
-  if (!row) {
-    await db.insert("userPresence", { userId, ...patch });
-    return;
+  const now = Date.now();
+  const patch: LastSeenFields = {};
+  if (shouldWriteLastSeenAt(row?.lastSeenAt, now)) patch.lastSeenAt = now;
+  if (path !== undefined && path !== row?.lastSeenPath) patch.lastSeenPath = path;
+  if (!row) await db.insert("userPresence", { userId, ...patch });
+  else if (patch.lastSeenAt !== undefined || patch.lastSeenPath !== undefined) {
+    await db.patch(row._id, patch);
   }
-  await db.patch(row._id, patch);
+  const lastSeenAt = patch.lastSeenAt ?? row?.lastSeenAt ?? now;
+  return LAST_SEEN_MIN_INTERVAL_MS + 1 - (now - lastSeenAt);
 }

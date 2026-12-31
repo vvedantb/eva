@@ -51,6 +51,7 @@ export function SubagentThreadLayer({
         sources.push({
           messageId: message._id,
           activityLog: message.activityLog,
+          stepsFolded: message.stepsFolded === true,
         });
       }
     }

@@ -200,31 +200,6 @@ describe("projects on sessions", () => {
   );
 
   test(
-    "a project task whose coordinator runs Opus still starts on Sonnet",
-    async () => {
-      const f = await fixture();
-      const taskId = await f.t.run(async (ctx) => {
-        const project = await ctx.db.get(f.projectId);
-        if (!project) throw new Error("project missing");
-        const { mainChat } = await ensureCoordinatorSession(ctx, project);
-        await ctx.db.patch(mainChat._id, { lastModel: "claude:opus" });
-        return await createProjectSession(ctx, {
-          repoId: f.repoId,
-          projectId: f.projectId,
-          title: "Second project task",
-          createdBy: f.userId,
-        });
-      });
-      const { chatId } = await f.asUser.mutation(api.sessions.ensureOwned, {
-        owner: { kind: "work", sessionId: taskId },
-      });
-      const chat = await f.t.run((ctx) => ctx.db.get(chatId));
-      expect(chat?.lastModel).toBe("claude:sonnet");
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
     "a person chatting in a child task keeps an explicit account, unlocked as the project owner",
     async () => {
       const f = await fixture();

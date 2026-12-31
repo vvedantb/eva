@@ -1,7 +1,6 @@
 "use node";
 
 export {
-  killSandboxProcess,
   stopSandbox,
   deleteSandbox,
   verifySandboxLiveness,
@@ -13,7 +12,7 @@ export {
   inspectSnapshotRetention,
   inspectSnapshotsByIds,
   purgeDeletedSnapshotTombstones,
-} from "./_sandbox_runtime/bulkSnapshotRetention";
+} from "./_sandbox/vercelSnapshotMaintenance";
 
 export {
   restoreSeededRuntimeState,
@@ -37,13 +36,12 @@ export {
   launchOnExistingSandbox,
   launchAgentTurn,
   prewarmSessionDaemon,
-  killEntityDaemon,
+  killEntityRunner,
   extendSandboxDeadline,
   reconcileStaleActiveSandboxes,
   validateSandbox,
 } from "./_sandbox_runtime/execution";
 
-export { runDevServerInSandbox } from "./_sandbox_runtime/runDevServer";
 
 export { ensureSessionPreviewServices } from "./_sandbox_runtime/previewRecovery";
 
@@ -58,7 +56,6 @@ export {
   listSandboxFiles,
 } from "./_sandbox_runtime/services";
 
-export { revertSessionToTurn } from "./_sandbox_runtime/turnRevert";
 
 export {
   reconcileBackgroundProcesses,

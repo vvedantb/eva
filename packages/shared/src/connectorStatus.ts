@@ -6,7 +6,8 @@ export type ConnectorProviderId =
   | "posthog"
   | "vercel"
   | "axiom"
-  | "supabase";
+  | "supabase"
+  | "github";
 
 type ConnectorSource = "oauth" | "env" | "none";
 
@@ -55,6 +56,7 @@ const CONNECTOR_GROUP: Record<ConnectorProviderId, ConnectorGroupId> = {
   axiom: "monitoring",
   vercel: "hosting",
   supabase: "hosting",
+  github: "hosting",
 };
 
 export interface ConnectorSection {

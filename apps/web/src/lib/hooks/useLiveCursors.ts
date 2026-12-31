@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
-import usePresence from "@convex-dev/presence/react";
-import { z } from "zod";
+import type { FunctionArgs } from "convex/server";
+import usePresence, { type PresenceState } from "@convex-dev/presence/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import {
@@ -28,29 +28,35 @@ export function cursorMovedEnough(
   );
 }
 
-const cursorPayloadSchema = z.object({
-  x: z.number(),
-  y: z.number(),
-  anchor: z.string().optional(),
-  ax: z.number().optional(),
-  ay: z.number().optional(),
-  hover: z.string().optional(),
-  scrollPath: z.string().optional(),
-  scrollRatio: z.number().optional(),
-  click: z.boolean().optional(),
-});
+type CursorPayload = Omit<
+  FunctionArgs<typeof api.presence.updateCursor>,
+  "roomId"
+>;
 
-type CursorPayload = z.infer<typeof cursorPayloadSchema>;
-
-const cursorDataSchema = cursorPayloadSchema.extend({
-  firstName: z.string(),
-  accentColor: z.string(),
-  updatedAt: z.number(),
-});
-
-export type RemoteCursor = z.infer<typeof cursorDataSchema> & {
-  userId: string;
+type CursorData = CursorPayload & {
+  firstName: string;
+  color: string;
+  updatedAt: number;
 };
+
+export type RemoteCursor = CursorData & { userId: string };
+
+function isCursorData(data: PresenceState["data"]): data is CursorData {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    "x" in data &&
+    typeof data.x === "number" &&
+    "y" in data &&
+    typeof data.y === "number" &&
+    "firstName" in data &&
+    typeof data.firstName === "string" &&
+    "color" in data &&
+    typeof data.color === "string" &&
+    "updatedAt" in data &&
+    typeof data.updatedAt === "number"
+  );
+}
 
 function shouldSend(last: CursorPayload | null, next: CursorPayload): boolean {
   if (last === null || next.click === true) return true;
@@ -225,10 +231,10 @@ export function useLiveCursors(
   for (const member of presenceState) {
     if (member.userId === userId) continue;
     if (!member.online) continue;
-    const parsed = cursorDataSchema.safeParse(member.data);
-    if (!parsed.success) continue;
-    if (now - parsed.data.updatedAt > CURSOR_ACTIVE_MS) continue;
-    cursors.push({ ...parsed.data, userId: member.userId });
+    const { data } = member;
+    if (!isCursorData(data)) continue;
+    if (now - data.updatedAt > CURSOR_ACTIVE_MS) continue;
+    cursors.push({ ...data, userId: member.userId });
   }
   return cursors;
 }

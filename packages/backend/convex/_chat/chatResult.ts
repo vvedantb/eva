@@ -1,3 +1,4 @@
+import { storeActivity } from "../_messages/activityLog";
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -15,7 +16,6 @@ import {
   resultTargetMessage,
 } from "../_sessions/resultTarget";
 import { normalizeAIModel } from "../_validators/aiModels";
-import { scheduleScopeCheck } from "../_scopeCheck/mutations";
 import { recordTurnChange } from "../chatLog";
 import { insertTurnFollowUp } from "../_messages/replies";
 import { newestChatRows } from "../_messages/taskEvents";
@@ -35,7 +35,7 @@ export async function recordDelayedPublishFailure(
 ): Promise<boolean> {
   const publishError = delayedPublishFailureError(args.result, args.error);
   if (publishError === undefined) return false;
-  await insertTurnFollowUp(ctx, {
+  await ctx.db.insert("messages", {
     parentId: args.parentId,
     role: "assistant",
     content: args.alertTitle,
@@ -60,6 +60,7 @@ export async function salvageAndClearStreamingActivity(
 }
 
 export type AssistantTurnResultPatch = {
+  foldedActivity?: Doc<"messages">["foldedActivity"];
   content: string;
   activityLog?: string;
   pendingQuestion?: string;
@@ -128,14 +129,14 @@ export async function writeAssistantTurnResult(
   const recent = await newestChatRows(ctx.db, parentId, 20);
   const last = resultTargetMessage(recent);
   if (!last) return null;
+  const finishedAt = Date.now();
+  if (fields.foldedActivity && last.foldedActivity && fields.foldedActivity.id !== last.foldedActivity.id) {
+    await ctx.db.delete(last.foldedActivity.id);
+  }
   await ctx.db.patch(last._id, {
     ...fields,
-    finishedAt: Date.now(),
-  });
-  await scheduleScopeCheck(ctx, {
-    _id: last._id,
-    beforeSha: fields.beforeSha,
-    afterSha: fields.afterSha,
+    ...(fields.foldedActivity ? {} : await storeActivity(ctx.db, last, fields.activityLog, finishedAt)),
+    finishedAt,
   });
   for (const message of orphanPlaceholderMessages(recent, last)) {
     await ctx.db.delete(message._id);

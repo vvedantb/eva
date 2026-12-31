@@ -1,7 +1,7 @@
 # A1: Jev intent check
 
 **Date:** 7 December 2026
-**For:** B6 in `internal/plans/todo/sessions-and-projects.md` (Jev reads intent from chat messages: review request, question, cancel review, reassign).
+**For:** B6 in `internal/plans/implemented/sessions-and-projects.md` (Jev reads intent from chat messages: review request, question, cancel review, reassign).
 **Status:** Desk research, corrected on 7 December 2026. The first version missed that Eva already runs Jev in production through its own client; its no-go was wrong and is replaced below. No message was sent to any model for this report.
 
 ## Summary and recommendation

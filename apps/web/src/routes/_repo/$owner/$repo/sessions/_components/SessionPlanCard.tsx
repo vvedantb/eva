@@ -16,7 +16,7 @@ import {
   IconFileExport,
   IconPencil,
   IconX,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { lazyWithPreload } from "@/lib/lazyWithPreload";
 import {
   buildCollapsedPlanPreviewMarkdown,
@@ -99,7 +99,7 @@ export function SessionPlanCard({
     if (markdown === null) return;
     try {
       await onSave(markdown);
-      setEditing(false);
+      if (getMarkdownRef.current() === markdown) setEditing(false);
     } catch {
       return;
     }

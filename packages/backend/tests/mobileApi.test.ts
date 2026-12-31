@@ -629,8 +629,8 @@ describe("mobile api", () => {
       const { sessionId: created } = await asUser.mutation(api.sessions.submitNewWork, {
         ...input, submit: schedule(scheduledAt),
       });
-      const rows = await readBoard(asUser, ids.repoId);
-      expect(rows.filter((task) => task.title === input.prompt)).toHaveLength(1);
+      const rows = await asUser.query(api.sessions.listTodo, { repoId: ids.repoId });
+      expect(rows.filter((task) => task.title === input.prompt)).toMatchObject([{ scheduledAt }]);
       const draft = await asUser.mutation(api.sessions.saveDraft, { repoId: ids.repoId, description: input.prompt });
       const activation = { ...input, draftId: draft };
       await expect(asUser.mutation(api.sessions.submitNewWork, {
@@ -681,6 +681,7 @@ describe("mobile api", () => {
         prompt: "Billing step",
         projectId: ids.projectId,
       });
+      await asUser.mutation(api.sessions.setOnBoard, { id: taskId, onBoard: true });
       const listed = await readBoard(asUser, ids.repoId);
       const sections = groupByBoardColumn(applyQuickTaskFilters(listed, QUICK_TASK_LIST_DEFAULTS, Date.now()));
       expect(sections.map((section) => [section.column, section.rows.map((row) => row.title)])).toEqual([
@@ -699,6 +700,7 @@ describe("mobile api", () => {
     async () => {
       const { t, ids, asUser } = await fixture();
       const { sessionId: mine } = await asUser.mutation(api.sessions.submitNewWork, { submit: { kind: "save" } as const, repoId: ids.repoId, prompt: "Fix the footer" });
+      await asUser.mutation(api.sessions.setOnBoard, { id: mine, onBoard: true });
       const theirs = await t.run(async (ctx) => {
         const teammate = await ctx.db.insert("users", {});
         return await ctx.db.insert("sessions", {
@@ -951,30 +953,40 @@ describe("mobile api", () => {
   test("sessionMenuActions lists the web row menu in its order and groups, per list and view", () => {
     const pr = { branchName: "eva/login", prUrl: "https://github.com/vvedantb/eva/pull/1" };
     expect(sessionMenuActions({ archived: false, hideGit: false, ...pr })).toEqual([
-      ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink", "copyBranchName"],
+      ["rename", "fork", "copyLink"],
       ["openPr", "sendForReview"],
       ["addToProject", "groupIntoProject"],
       ["markDone"],
     ]);
     expect(sessionMenuActions({ archived: false, hideGit: false, ...pr, prState: "open", hasUnpushedWork: true })).toEqual([
-      ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink", "copyBranchName"],
+      ["rename", "fork", "copyLink"],
       ["commitPush", "openPr"],
       ["addToProject", "groupIntoProject"],
       ["markDone"],
     ]);
     expect(sessionMenuActions({ archived: true, hideGit: false, ...pr })).toEqual([
-      ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink", "copyBranchName"],
+      ["rename", "fork", "copyLink"],
       ["openPr", "sendForReview"],
       ["reopen"],
     ]);
     expect(sessionMenuActions({ archived: false, hideGit: true, ...pr })).toEqual([
-      ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink"],
+      ["rename", "fork", "copyLink"],
       ["addToProject", "groupIntoProject"],
       ["markDone"],
     ]);
     expect(sessionMenuActions({ archived: true, hideGit: true })).toEqual([
-      ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink"],
+      ["rename", "fork", "copyLink"],
       ["reopen"],
+    ]);
+    const onComputer = { archived: false, hideGit: false, computerId: "computer", ...pr };
+    expect(sessionMenuActions(onComputer)).toEqual([
+      ["rename", "fork", "copyLink"],
+      ["openPr", "sendForReview"],
+      ["markDone"],
+    ]);
+    expect(sessionMenuActions({ ...onComputer, controlsComputer: true, prUrl: undefined })).toEqual([
+      ["rename", "copyLink"],
+      ["markDone"],
     ]);
   });
 

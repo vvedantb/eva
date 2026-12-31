@@ -5,6 +5,7 @@ import { stripSkillTokens } from "../_mentions/skillToken";
 import { isTaskEvent } from "./taskEvents";
 
 const PREVIEW_MAX_CHARS = 160;
+const PREVIEW_SCAN_ROWS = 30;
 
 type MessageParentId = Id<"sessionChats"> | Id<"sessions">;
 
@@ -21,17 +22,23 @@ export async function firstUserMessagePreview(
   db: DatabaseReader,
   parentId: MessageParentId,
 ): Promise<string | null> {
-  const messages = await db
+  const oldestFirst = db
     .query("messages")
     .withIndex("by_parent", (q) => q.eq("parentId", parentId))
-    .order("asc")
-    .take(30);
+    .order("asc");
 
-  for (const message of messages) {
-    if (message.role !== "user") continue;
-    if (message.isSystemAlert === true || isTaskEvent(message)) continue;
-    const preview = formatMessagePreview(message.content);
-    if (preview.length > 0) return preview;
+  let scanned = 0;
+  for await (const message of oldestFirst) {
+    if (
+      message.role === "user" &&
+      message.isSystemAlert !== true &&
+      !isTaskEvent(message)
+    ) {
+      const preview = formatMessagePreview(message.content);
+      if (preview.length > 0) return preview;
+    }
+    scanned++;
+    if (scanned >= PREVIEW_SCAN_ROWS) break;
   }
   return null;
 }

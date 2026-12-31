@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { api, type RecapWalkthroughStep } from "@eva/backend";
 import { Button, Spinner, toast } from "@vvedantb/ui";
-import { IconMessageQuestion } from "@tabler/icons-react";
+import { IconMessageQuestion } from "@vvedantb/ui/icons";
 import { useSeedChatDraft } from "@/lib/components/chat/useSeedChatDraft";
 import type { ChatDraftTarget } from "@/lib/components/chat/useChatDraftSeed";
 import { useReviewChatTarget } from "@/lib/contexts/ReviewChatTargetContext";

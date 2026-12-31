@@ -185,7 +185,7 @@ type CallbackState = {
   consecutiveHeartbeatFailures: number;
   heartbeatFailureStreakStartedAt: number;
   inFlightToolUses: number;
-  codexToolItemIds: Set<string>;
+  inFlightToolIds: Set<string>;
   cursorKnownToolIds: Set<string>;
   cursorTerminalToolIds: Set<string>;
   todoState: TodoItem[];
@@ -241,7 +241,7 @@ export const callbackState: CallbackState = {
   consecutiveHeartbeatFailures: 0,
   heartbeatFailureStreakStartedAt: 0,
   inFlightToolUses: 0,
-  codexToolItemIds: new Set<string>(),
+  inFlightToolIds: new Set<string>(),
   cursorKnownToolIds: new Set<string>(),
   cursorTerminalToolIds: new Set<string>(),
   todoState: [],
@@ -317,6 +317,7 @@ export function resetDaemonTurnStreamingState(): void {
   callbackState.lastProcessed = 0;
   callbackState.realtimeOutputBuffer = "";
   callbackState.inFlightToolUses = 0;
+  callbackState.inFlightToolIds.clear();
   callbackState.pendingQuestionData = "";
   callbackState.todoState.length = 0;
   callbackState.lastStepType = "thinking";
@@ -338,7 +339,7 @@ export function resetAttemptState(): void {
   callbackState.fatalHeartbeatErrorMessage = "";
   callbackState.heartbeatFailureStreakStartedAt = 0;
   callbackState.inFlightToolUses = 0;
-  callbackState.codexToolItemIds.clear();
+  callbackState.inFlightToolIds.clear();
   callbackState.cursorKnownToolIds.clear();
   callbackState.cursorTerminalToolIds.clear();
   callbackState.questionAnswers.clear();
@@ -355,6 +356,7 @@ export function resetStateForTests(): void {
   callbackState.pendingQuestionData = "";
   callbackState.fatalHeartbeatErrorMessage = "";
   callbackState.inFlightToolUses = 0;
+  callbackState.inFlightToolIds.clear();
   callbackState.firstTextBlockAt = 0;
   callbackState.waitingForFirstAssistantEvent = false;
   callbackState.claudeInitAt = 0;

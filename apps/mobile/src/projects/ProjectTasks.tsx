@@ -10,7 +10,7 @@ import {
   projectTaskRowLine,
   type ProjectTaskView,
 } from "@eva/shared/projectView";
-import { IconLayoutList } from "@tabler/icons-react-native";
+import { IconLayoutList } from "@vvedantb/native-ui/icons";
 import { EmptyState } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -68,7 +68,7 @@ export function ProjectTasks({
   const reposById = new Map(repos.map((entry) => [String(entry._id), entry]));
   const numIdById = new Map([...tasks, ...archivedTasks].map((task) => [String(task._id), task.numId]));
   const pullRequests = projectPullRequestsNewestFirst(projectPrs);
-  const status = projectStatusFromRows(tasks, failedTaskIds, project.completedAt);
+  const status = projectStatusFromRows(tasks, failedTaskIds, project);
   const groups = [
     ...sections.map((section) => ({
       key: section.status,

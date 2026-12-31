@@ -30,7 +30,7 @@ const viewInTextMessage =
   "Do not put a native view (View, Pressable, Image, Svg, an icon) inside <Text>. When that <Text> is nested in another <Text> (a markdown paragraph), Android Fabric has no native parent for the view and crashes with `Unable to find parentView for tag` when it unmounts. Render the view beside the <Text>, or use text only.";
 
 const TEXT_SOURCES = new Set(["react-native", "@vvedantb/native-ui/primitives"]);
-const VIEW_SOURCES = new Set(["react-native-svg", "@tabler/icons-react-native", "lucide-react-native", "expo-image"]);
+const VIEW_SOURCES = new Set(["react-native-svg", "@vvedantb/native-ui/icons", "lucide-react-native", "expo-image"]);
 const ANIMATED_SOURCES = new Set(["react-native", "react-native-reanimated"]);
 
 function jsxName(name) {
@@ -45,9 +45,59 @@ function isChildBoundary(node) {
   return node.type === "JSXAttribute" || node.type === "FunctionDeclaration";
 }
 
+const livePickerMessage =
+  "Do not subscribe to this picker list with `useQuery`. It re-runs on every session or skill change while a page is open. Use `useRepoTags` or `useMentionData` (@eva/shared/pointInTimeQuery), or `useRepoSkillPicker` (@eva/shared/repoSkillPicker).";
+
+const PICKER_QUERIES = new Set(["sessions.listTags", "mentions.listData", "repoSkills.listForPicker"]);
+
+function apiPath(node) {
+  if (node?.type !== "MemberExpression" || node.object.type !== "MemberExpression") return null;
+  const { object, property } = node.object;
+  return object.type === "Identifier" && object.name === "api" ? `${property.name}.${node.property.name}` : null;
+}
+
+const sessionAccessMessage =
+  "Repo access does not open a session: one on a person's own computer is theirs alone. Use `hasSessionAccess`, `hasSessionChatAccess` or `hasTaskAccess` (convex/functions.ts).";
+
+const SESSION_NAME = /(session|chat|parent|resolved)$/i;
+
+function namesSession(node) {
+  if (node?.type === "Identifier") return SESSION_NAME.test(node.name);
+  return node?.type === "MemberExpression" && !node.computed && SESSION_NAME.test(node.property.name);
+}
+
+const ownIconsMessage =
+  "Do not import icons from Tabler. Use `@vvedantb/ui/icons` on web and `@vvedantb/native-ui/icons` on mobile: the names and props match.";
+
 export default {
   meta: { name: "eva" },
   rules: {
+    "no-repo-access-for-session": {
+      meta: { type: "problem", docs: { description: sessionAccessMessage } },
+      create(context) {
+        return {
+          CallExpression(node) {
+            if (node.callee.type !== "Identifier" || node.callee.name !== "hasRepoAccess") return;
+            const repoId = node.arguments[1];
+            if (repoId?.type !== "MemberExpression" || repoId.property.name !== "repoId") return;
+            if (namesSession(repoId.object)) context.report({ node, message: sessionAccessMessage });
+          },
+        };
+      },
+    },
+    "no-live-picker-query": {
+      meta: { type: "problem", docs: { description: livePickerMessage } },
+      create(context) {
+        return {
+          CallExpression(node) {
+            if (node.callee.type !== "Identifier" || node.callee.name !== "useQuery") return;
+            if (PICKER_QUERIES.has(apiPath(node.arguments[0]))) {
+              context.report({ node, message: livePickerMessage });
+            }
+          },
+        };
+      },
+    },
     "no-view-in-text": {
       meta: { type: "problem", docs: { description: viewInTextMessage } },
       create(context) {
@@ -88,6 +138,18 @@ export default {
                 context.report({ node: node.openingElement, message: viewInTextMessage });
                 return;
               }
+            }
+          },
+        };
+      },
+    },
+    "own-icons": {
+      meta: { type: "problem", docs: { description: ownIconsMessage } },
+      create(context) {
+        return {
+          ImportDeclaration(node) {
+            if (node.source.value.startsWith("@tabler/")) {
+              context.report({ node, message: ownIconsMessage });
             }
           },
         };

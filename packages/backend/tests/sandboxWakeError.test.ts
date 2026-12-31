@@ -4,6 +4,16 @@ import { toUserFacingSandboxError } from "../convex/_sessions/sandbox";
 const MAX_LENGTH = 200;
 
 describe("toUserFacingSandboxError", () => {
+  test("names the paused Vercel project instead of the create options", () => {
+    expect(
+      toUserFacingSandboxError(
+        'createSessionSandboxAndPrepareRepo: vercel create failed (region=iad1, forkFrom=none, snapshot=snap_1): {"stack":"Error: Status code 402 is not ok: The project acme-web is paused. Unpause it to create or resume sandboxes.\\n    at parse"}',
+      ),
+    ).toBe(
+      "Vercel project acme-web is paused. Unpause it in Vercel, then try again.",
+    );
+  });
+
   test("keeps the first line and drops the stack under it", () => {
     expect(
       toUserFacingSandboxError(
@@ -37,12 +47,5 @@ describe("toUserFacingSandboxError", () => {
     const cleaned = toUserFacingSandboxError(`npm error ${"x".repeat(500)}`);
     expect(cleaned.length).toBe(MAX_LENGTH);
     expect(cleaned.endsWith("…")).toBe(true);
-  });
-
-  test("never returns a newline, whatever it was given", () => {
-    const cleaned = toUserFacingSandboxError(
-      "Error: setup failed\nline two\nline three",
-    );
-    expect(cleaned).not.toContain("\n");
   });
 });

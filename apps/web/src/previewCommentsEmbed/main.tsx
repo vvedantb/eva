@@ -154,6 +154,9 @@ const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
     setSelectShortcut(binding) {
       if (isHotkey(binding)) store.set({ selectShortcut: binding });
     },
+    setLiveCursors(live) {
+      if (store.get().liveCursors !== live) store.set({ liveCursors: live });
+    },
   };
 };
 

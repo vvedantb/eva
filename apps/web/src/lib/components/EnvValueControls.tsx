@@ -1,5 +1,5 @@
 import { Button, CrossfadeIcon } from "@vvedantb/ui";
-import { IconCheck, IconCopy, IconEye, IconEyeOff } from "@tabler/icons-react";
+import { IconCheck, IconCopy, IconEye, IconEyeOff } from "@vvedantb/ui/icons";
 import type { useEnvReveal } from "./_utils/useEnvReveal";
 
 /** The masked or revealed value of one env var, with Reveal and Copy buttons. */

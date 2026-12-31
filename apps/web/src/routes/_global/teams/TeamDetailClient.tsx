@@ -1,6 +1,7 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useRef } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useQuery as useLiveQuery } from "convex/react";
 import { api } from "@eva/backend";
 import {
   isTeamDetailTab,
@@ -20,7 +21,7 @@ import {
   Button,
   CenteredSpinner,
 } from "@vvedantb/ui";
-import { IconUsers, IconPhoto, IconPhotoOff } from "@tabler/icons-react";
+import { IconUsers, IconPhoto, IconPhotoOff } from "@vvedantb/ui/icons";
 import { TeamActivityTab } from "./_components/TeamActivityTab";
 import { TeamMembersTab } from "./_components/TeamMembersTab";
 import { TeamReposTab } from "./_components/TeamReposTab";
@@ -41,7 +42,11 @@ export function TeamDetailClient({
   const team = useQuery(api.teams.get, { id: teamId });
   const members = useQuery(
     api.teamMembers.list,
-    team ? { teamId: team._id } : "skip",
+    team && (tab === "members" || tab === "activity") ? { teamId: team._id } : "skip",
+  );
+  const activity = useLiveQuery(
+    api.teamMembers.activity,
+    team && tab === "activity" ? { teamId: team._id } : "skip",
   );
   const repos = useQuery(
     api.githubRepos.listByTeam,
@@ -85,6 +90,7 @@ export function TeamDetailClient({
   }
 
   const tabLoading =
+    (tab === "activity" && activity === undefined) ||
     ((tab === "activity" || tab === "members") && members === undefined) ||
     (tab === "codebases" && (repos === undefined || allRepos === undefined));
   const isOwner = team.userRole === "owner";
@@ -158,7 +164,7 @@ export function TeamDetailClient({
           value={tab}
           onValueChange={(v) => {
             if (isTeamDetailTab(v)) {
-              navigate({
+              void navigate({
                 to: `/teams/${teamId}/${v}`,
               });
             }
@@ -237,8 +243,8 @@ export function TeamDetailClient({
 
       <TabsTransition value={tab} order={teamDetailTabs}>
         {tabLoading ? <CenteredSpinner label="Loading team" /> : null}
-        {members !== undefined && tab === "activity" ? (
-          <TeamActivityTab members={members} />
+        {members !== undefined && activity !== undefined && tab === "activity" ? (
+          <TeamActivityTab members={members} activity={activity} />
         ) : null}
         {members !== undefined && tab === "members" ? (
           <TeamMembersTab

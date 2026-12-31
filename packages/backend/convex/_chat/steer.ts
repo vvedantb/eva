@@ -6,7 +6,7 @@ import { findOpenChatQuestion } from "../pendingQuestions";
 import { loadSessionChat } from "../_sessionChats/helpers";
 import { cancelChatExecution } from "../_sessions/execution";
 import type { ChatEntityId } from "./surfaceAdapters";
-import { openTurnWorkflowId } from "./turnProjection";
+import { findOpenTurn } from "./turnStore";
 
 export type SteerDelivery = "native" | "interrupt" | "send";
 
@@ -44,11 +44,12 @@ export async function loadSteerTarget(
     const context = await loadSessionChat(ctx.db, chatId);
     if (!context) return null;
     const { chat } = context;
+    const openTurn = await findOpenTurn(ctx, chatId);
     return {
       entityId: chatId,
-      hasActiveTurn: (await openTurnWorkflowId(ctx, chatId)) !== undefined,
+      hasActiveTurn: openTurn?.workflowId !== undefined,
       isBusy: chat.syntheticTurnMessageId !== undefined,
-      runningModel: chat.lastModel,
+      runningModel: openTurn?.model ?? chat.lastModel,
       interrupt: () =>
         cancelChatExecution(ctx, context, { holdQueue: false }),
     };

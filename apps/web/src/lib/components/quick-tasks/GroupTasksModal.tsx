@@ -35,7 +35,7 @@ import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { ProjectStageBadge } from "@/lib/components/projects/ProjectPhaseBadge";
 import { useProjectListStatuses } from "@/lib/components/projects/useProjectStatus";
 import { entityPathSegment } from "@/lib/numId";
-import { IconGripVertical } from "@tabler/icons-react";
+import { IconGripVertical } from "@vvedantb/ui/icons";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { catchMutationError, withMutationToast } from "@/lib/utils/mutationToast";
 
@@ -155,7 +155,7 @@ export function GroupTasksModal({
       if (created) {
         const segment = entityPathSegment(created);
         if (segment) {
-          navigate({
+          void navigate({
             to: toInternalRepoHref(`${basePath}/projects/${segment}`),
           });
         }
@@ -195,7 +195,7 @@ export function GroupTasksModal({
     <Dialog
       open={isOpen}
       onOpenChange={(v) => {
-        if (!v) onClose();
+        if (!v && !isLoading) onClose();
       }}
     >
       <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-xl">
@@ -291,7 +291,7 @@ export function GroupTasksModal({
           </TabsTransition>
         </Tabs>
         <DialogFooter>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>
           {activeTab === "new" ? (
