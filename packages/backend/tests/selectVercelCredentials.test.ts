@@ -76,6 +76,40 @@ test("backfilled sweeps fit a budget smaller than the combined environment", asy
   expect((await sweep()).apps[0]?.settings.entries.map(row => row.value)).toEqual(["team", "web"]);
 });
 
+test("usage checks read only token presence and track team overrides and removal", async () => {
+  const t = convexTest({ schema, modules, transactionLimits: { bytesRead: 60_000 } });
+  const key = "CLAUDE_CODE_OAUTH_TOKEN";
+  const { userId, repoId, teamId } = await t.run(async ({ db }) => {
+    const userId = await db.insert("users", { clerkId: "owner" });
+    const teamId = await db.insert("teams", { name: "team", createdBy: userId, createdAt: 0 });
+    await db.insert("teamMembers", { teamId, userId, role: "owner", joinedAt: 0 });
+    const first = await db.insert("githubRepos", { owner: "example", name: "first", teamId, installationId: 1 });
+    const repoId = await db.insert("githubRepos", { owner: "example", name: "app", teamId, installationId: 1 });
+    const extra = { key: "UNRELATED", value: "x".repeat(24_000) };
+    await db.insert("teamEnvVars", { teamId, updatedAt: 0, vars: [extra] });
+    await db.insert("repoEnvVars", { repoId: first, updatedAt: 0, vars: [extra] });
+    await db.insert("repoEnvVars", { repoId, updatedAt: 0, vars: [extra, { key, value: "repo-token" }] });
+    return { userId, repoId, teamId };
+  });
+  const targets = () => t.query(internal.usageLimits.listRefreshTargetsInternal, { userId });
+  await expect(targets()).rejects.toThrow("Read too much data");
+  for (const table of ["teamEnvVars", "repoEnvVars"] as const) {
+    await t.mutation(internal.migrations.backfillSandboxProviderVars, { table });
+  }
+  const owner = t.withIdentity({ subject: "owner" });
+  expect(await targets()).toEqual([{ teamId, tokenRepoId: repoId, accountLabel: "team" }]);
+  expect(await owner.query(api.usageLimits.getForViewer, {})).toEqual([{ accountLabel: "team", reading: null }]);
+  const row = await t.run(({ db }) => db.query("sandboxProviderVars")
+    .withIndex("by_owner", q => q.eq("ownerId", repoId)).unique());
+  expect(row?.entries).toEqual([]);
+  await t.mutation(internal.teamEnvVars.upsertVarInternal, { teamId, key, value: "team-token" });
+  expect(await targets()).toEqual([{ teamId, accountLabel: "team" }]);
+  await owner.mutation(api.teamEnvVars.removeVar, { teamId, key });
+  expect((await targets())[0]?.tokenRepoId).toBe(repoId);
+  await owner.mutation(api.repoEnvVars.removeVar, { repoId, key });
+  expect(await targets()).toEqual([]);
+});
+
 test("backfilled settings track provider rotations and removals while preserving repo precedence", async () => {
   const t = convexTest(schema, modules);
   const { repoId, teamId } = await t.run(async ({ db }) => {

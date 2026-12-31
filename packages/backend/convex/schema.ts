@@ -525,6 +525,7 @@ const schema = defineSchema({
     .index("by_expires_at", ["expiresAt"]),
   notifications: defineTable(notificationFields)
     .index("by_user", ["userId"])
+    .index("by_user_toast", ["userId", "toastAt"])
     .index("by_user_and_read", ["userId", "read"])
     .index("by_user_and_type", ["userId", "type"])
     .index("by_user_type_read_urgency", ["userId", "type", "read", "urgency"])
@@ -547,6 +548,7 @@ const schema = defineSchema({
   repoEnvVars: defineTable(repoEnvVarFields).index("by_repo", ["repoId"]),
   sandboxProviderVars: defineTable({
     ownerId: v.union(v.id("githubRepos"), v.id("teams")),
+    hasUsageToken: v.optional(v.boolean()),
     entries: v.array(v.object({ key: v.string(), value: v.string() })),
   }).index("by_owner", ["ownerId"]),
   repoSnapshots: defineTable(repoSnapshotFields).index("by_repo", ["repoId"]),
@@ -599,6 +601,7 @@ const schema = defineSchema({
   }).index("by_status", ["status"]),
   userProviderAccounts: defineTable(userProviderAccountFields)
     .index("by_user_shared", ["userId", "shared"])
+    .index("by_user_shared_provider", ["userId", "shared", "provider"])
     .index("by_user", ["userId"])
     .index("by_user_and_provider", ["userId", "provider"]),
   githubUserTokens: defineTable(githubUserTokenFields).index("by_user", [

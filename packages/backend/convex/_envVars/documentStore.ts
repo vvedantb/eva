@@ -2,6 +2,8 @@ import { SANDBOX_PROVIDER_OPTIONS } from "@eva/shared";
 import type { GenericDatabaseReader } from "convex/server";
 import type { DatabaseWriter } from "../_generated/server";
 import { VERCEL_KEYS } from "./vercelCredentials";
+import { PROVIDER_PRIMARY_AUTH_KEY } from "../_validators/aiModels";
+import { usageLimitProviderValidator } from "../_validators/enums";
 import type { DataModel, Id } from "../_generated/dataModel";
 
 export const MASKED_ENV_VAR_VALUE = "••••••";
@@ -48,15 +50,21 @@ function providerRow(db: GenericDatabaseReader<DataModel>, ownerId: SandboxOwner
   return db.query("sandboxProviderVars").withIndex("by_owner", q => q.eq("ownerId", ownerId)).unique();
 }
 
-/** Keep only the stored provider ciphertext. An empty row means no provider keys are configured. */
+function includesUsageToken(vars: EnvVarEntry[]) {
+  const tokenKey = PROVIDER_PRIMARY_AUTH_KEY[usageLimitProviderValidator.value];
+  return vars.some(entry => entry.key === tokenKey);
+}
+
+/** Keep the sandbox provider ciphertext and only a presence bit for usage limits. */
 export async function syncProviderVars(db: DatabaseWriter, ownerId: SandboxOwner, vars: EnvVarEntry[]) {
   const row = await providerRow(db, ownerId);
   const entries = providerEntries(vars);
+  const hasUsageToken = includesUsageToken(vars);
   if (!row) {
-    await db.insert("sandboxProviderVars", { ownerId, entries });
-  } else if (entries.length !== row.entries.length ||
+    await db.insert("sandboxProviderVars", { ownerId, entries, hasUsageToken });
+  } else if (hasUsageToken !== row.hasUsageToken || entries.length !== row.entries.length ||
     entries.some(({ key, value }, i) => row.entries[i].key !== key || row.entries[i].value !== value)) {
-    await db.patch(row._id, { entries });
+    await db.patch(row._id, { entries, hasUsageToken });
   }
 }
 
@@ -65,14 +73,22 @@ export async function clearProviderVars(db: DatabaseWriter, ownerId: SandboxOwne
   if (row) await db.delete(row._id);
 }
 
-/** Pre-backfill environments use the original document, with identical key selection. */
-export async function sandboxProviderVars(db: GenericDatabaseReader<DataModel>, ownerId: SandboxOwner) {
-  const row = await providerRow(db, ownerId);
-  if (row) return row.entries;
+async function originalVars(db: GenericDatabaseReader<DataModel>, ownerId: SandboxOwner) {
   const repoId = db.normalizeId("githubRepos", ownerId);
   const teamId = db.normalizeId("teams", ownerId);
   const doc = repoId ? await findRepoEnvVarDoc(db, repoId) : teamId ? await findTeamEnvVarDoc(db, teamId) : null;
-  return providerEntries(doc?.vars ?? []);
+  return doc?.vars ?? [];
+}
+
+export async function hasUsageToken(db: GenericDatabaseReader<DataModel>, ownerId: SandboxOwner) {
+  const row = await providerRow(db, ownerId);
+  return row?.hasUsageToken ?? includesUsageToken(await originalVars(db, ownerId));
+}
+
+/** Pre-backfill environments use the original document, with identical key selection. */
+export async function sandboxProviderVars(db: GenericDatabaseReader<DataModel>, ownerId: SandboxOwner) {
+  const row = await providerRow(db, ownerId);
+  return row?.entries ?? providerEntries(await originalVars(db, ownerId));
 }
 
 /**

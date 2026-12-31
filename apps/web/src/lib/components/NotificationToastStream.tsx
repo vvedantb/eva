@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery as useLiveQuery } from "convex/react";
 import { api, type Id } from "@eva/backend";
-import { patchLoadedQuery } from "@vvedantb/server";
 import { useNavigate } from "@tanstack/react-router";
 import {
   Badge,
@@ -28,11 +27,7 @@ import {
   isDesktopNotificationsEnabled,
   showDesktopNotification,
 } from "@/lib/components/notifications/desktopNotifications";
-import {
-  isAwaitingRouting,
-  notificationToasts,
-  outlastsReading,
-} from "@eva/shared/notificationRouting";
+import { outlastsReading } from "@eva/shared/notificationRouting";
 
 const TOAST_LIMIT = 4;
 const TOAST_TTL_MS = 9000;
@@ -45,16 +40,11 @@ type ToastEntry = {
 };
 
 export function NotificationToastStream() {
-  const notifications = useQuery(api.notifications.list, {});
+  const [since, setSince] = useState<number | null>(null);
+  const feed = useLiveQuery(api.notifications.toastFeed, { since });
   const flags = useQuery(api.auth.getExperimentalFlags);
   const isBellEnabled = flags?.notificationBell === true;
-  const markAsRead = useMutation(
-    api.notifications.markAsRead,
-  ).withOptimisticUpdate((localStore, args) => {
-    patchLoadedQuery(localStore, api.notifications.list, {}, (current) =>
-      current.map((n) => (n._id === args.id ? { ...n, read: true } : n)),
-    );
-  });
+  const markAsRead = useMutation(api.notifications.markAsRead);
   const navigate = useNavigate();
   const seenNotificationIdsRef = useRef<Set<Id<"notifications">> | null>(null);
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
@@ -78,12 +68,11 @@ export function NotificationToastStream() {
   };
 
   useEffect(() => {
-    if (!notifications) {
+    if (!feed) {
       return;
     }
-    const arrived = notifications.filter(
-      (notification) => !isAwaitingRouting(notification),
-    );
+    const arrived = feed.notifications;
+    setSince(feed.since);
     const currentIds = new Set(arrived.map((notification) => notification._id));
     const seenNotificationIds = seenNotificationIdsRef.current;
     if (!seenNotificationIds) {
@@ -91,12 +80,11 @@ export function NotificationToastStream() {
       return;
     }
 
-    const newlyArrived = arrived.filter(
+    const announced = arrived.filter(
       (notification) => !seenNotificationIds.has(notification._id),
     );
     seenNotificationIdsRef.current = currentIds;
 
-    const announced = newlyArrived.filter(notificationToasts);
     if (announced.length === 0) {
       return;
     }
@@ -136,7 +124,7 @@ export function NotificationToastStream() {
       }
       return next.slice(0, TOAST_LIMIT);
     });
-  }, [notifications, isBellEnabled]);
+  }, [feed, isBellEnabled]);
 
   useEffect(() => {
     const delay = nextToastExpiryDelay(

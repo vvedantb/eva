@@ -1,10 +1,11 @@
 import { v } from "convex/values";
 import { loadWorkSession } from "./_sessions/record";
-import { internalQuery, internalMutation } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { internalQuery, internalMutation, type QueryCtx } from "./_generated/server";
 import {
   authQuery,
   authMutation,
-  hasRepoAccess,
+  scopedListQuery,
   hasTaskAccess,
   hasSessionAccess,
 } from "./functions";
@@ -17,6 +18,18 @@ import {
 import { projectAccount, sessionProject } from "./_projects/projectAccount";
 import { isAccountUsableBy } from "./_userProviderAccounts/sharing";
 import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
+
+async function accountsForSession(
+  ctx: QueryCtx,
+  session: Doc<"sessions">,
+  project: Promise<Doc<"projects"> | null> | null,
+) {
+  const [rows, account] = await Promise.all([
+    listSelectableAccountsFor(ctx, session.createdBy ?? session.userId),
+    project?.then(row => row && projectAccount(ctx.db, row)) ?? null,
+  ]);
+  return withProjectAccountFirst(ctx, rows, account);
+}
 
 const credentialValidator = v.object({ key: v.string(), value: v.string() });
 
@@ -61,21 +74,15 @@ export const listSelectable = authQuery({
  * collaborators pick from the owner's accounts. A project session lists its
  * project's account first (`withProjectAccountFirst`).
  */
-export const listForTaskOwner = authQuery({
+export const listForTaskOwner = scopedListQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.array(accountListItemValidator),
   handler: async (ctx, args) => {
     const session = await loadWorkSession(ctx.db, args.sessionId);
-    if (!session || !(await hasTaskAccess(ctx.db, session, ctx.userId))) {
+    if (!session || !(await hasTaskAccess(ctx.db, session, ctx.userId, ctx.canAccessRepo))) {
       return [];
     }
-    const project =
-      session.projectId !== undefined ? await ctx.db.get(session.projectId) : null;
-    return await withProjectAccountFirst(
-      ctx,
-      await listSelectableAccountsFor(ctx, session.createdBy ?? session.userId),
-      project ? await projectAccount(ctx.db, project) : null,
-    );
+    return accountsForSession(ctx, session, session.projectId ? ctx.db.get(session.projectId) : null);
   },
 });
 
@@ -85,22 +92,22 @@ export const listForTaskOwner = authQuery({
  * the turn, so collaborators pick from the owner's accounts; the project's
  * own account comes first.
  */
-export const listForProjectOwner = authQuery({
+export const listForProjectOwner = scopedListQuery({
   args: { projectId: v.id("projects") },
   returns: v.array(accountListItemValidator),
   handler: async (ctx, args) => {
     const project = await ctx.db.get(args.projectId);
     if (
       !project ||
-      !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))
+      !(await ctx.canAccessRepo(project.repoId))
     ) {
       return [];
     }
-    return await withProjectAccountFirst(
-      ctx,
-      await listSelectableAccountsFor(ctx, project.userId),
-      await projectAccount(ctx.db, project),
-    );
+    const [rows, account] = await Promise.all([
+      listSelectableAccountsFor(ctx, project.userId),
+      projectAccount(ctx.db, project),
+    ]);
+    return withProjectAccountFirst(ctx, rows, account);
   },
 });
 
@@ -111,23 +118,18 @@ export const listForProjectOwner = authQuery({
  * A project's coordinator or child task session lists the project's account
  * first (`withProjectAccountFirst`).
  */
-export const listForSessionOwner = authQuery({
+export const listForSessionOwner = scopedListQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.array(accountListItemValidator),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     if (
       !session ||
-      !(await hasSessionAccess(ctx.db, session, ctx.userId))
+      !(await hasSessionAccess(ctx.db, session, ctx.userId, ctx.canAccessRepo))
     ) {
       return [];
     }
-    const project = await sessionProject(ctx.db, session);
-    return await withProjectAccountFirst(
-      ctx,
-      await listSelectableAccountsFor(ctx, session.createdBy ?? session.userId),
-      project ? await projectAccount(ctx.db, project) : null,
-    );
+    return accountsForSession(ctx, session, sessionProject(ctx.db, session));
   },
 });
 
@@ -136,14 +138,14 @@ export const listForSessionOwner = authQuery({
  * model picker. Runs use the creator's credentials whoever edits it, so
  * teammates pick from the creator's accounts, shared ones included.
  */
-export const listForAutomationOwner = authQuery({
+export const listForAutomationOwner = scopedListQuery({
   args: { automationId: v.id("automations") },
   returns: v.array(accountListItemValidator),
   handler: async (ctx, args) => {
     const automation = await ctx.db.get(args.automationId);
     if (
       !automation ||
-      !(await hasRepoAccess(ctx.db, automation.repoId, ctx.userId))
+      !(await ctx.canAccessRepo(automation.repoId))
     ) {
       return [];
     }

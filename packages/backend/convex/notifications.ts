@@ -16,7 +16,7 @@ import {
   notificationTypeValidator,
   notificationUrgencyValidator,
 } from "./validators";
-import { authQuery, authMutation } from "./functions";
+import { authQuery, authMutation, scopedListQuery } from "./functions";
 import { notificationFields } from "./_validators/tableFields";
 import { schedulePush } from "./push";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
@@ -24,6 +24,8 @@ import {
   notificationEmail,
   notificationEmailFor,
   notificationPushes,
+  notificationToasts,
+  isAwaitingRouting,
   resolveNotificationPrefs,
   outlastsReading,
   type RoutableNotification,
@@ -161,6 +163,8 @@ export async function createNotification(
   }
   if (type === "mention") await shareWork(ctx, session, project);
   const chatTarget = session?._id ?? project?._id;
+  const routable = { type, urgency: params.urgency, chatTarget };
+  const createdAt = Date.now();
   const notificationId = await ctx.db.insert("notifications", {
     userId: params.userId,
     type,
@@ -174,15 +178,11 @@ export async function createNotification(
     threadRootId: params.threadRootId,
     urgency: params.urgency,
     read: false,
-    createdAt: Date.now(),
+    createdAt,
+    toastAt: !isAwaitingRouting(routable) && notificationToasts(routable) ? createdAt : undefined,
   });
 
   if (params.routesUrgency === true) return notificationId;
-  const routable: RoutableNotification = {
-    type,
-    urgency: params.urgency,
-    chatTarget,
-  };
   if (notificationPushes(routable)) {
     await pushNotification(ctx, notificationId);
   }
@@ -341,9 +341,12 @@ async function deliverRoutedMention(
   notification: Doc<"notifications">,
   urgency: Infer<typeof notificationUrgencyValidator>,
 ): Promise<void> {
-  await ctx.db.patch(notification._id, { urgency });
-  await syncReviewsOf(ctx, [notification]);
   const routed = { ...notification, urgency };
+  await ctx.db.patch(notification._id, {
+    urgency,
+    toastAt: notificationToasts(routed) ? notification.toastAt ?? Date.now() : undefined,
+  });
+  await syncReviewsOf(ctx, [notification]);
   if (notificationPushes(routed)) {
     await pushNotification(ctx, notification._id);
   }
@@ -378,11 +381,24 @@ export async function ownedNotifications(
   return owned;
 }
 
-/**
- * The current user's 100 most recent notifications that are not archived
- * (the web's new-notification toasts). The window is taken before the archive
- * filter, so a run of archived rows shortens it rather than paging past them.
- */
+/** Start at server time and include ties when the listener advances past a burst. */
+export const toastFeed = scopedListQuery({
+  args: { since: v.union(v.number(), v.null()) },
+  returns: v.object({ since: v.number(), notifications: v.array(notificationValidator) }),
+  handler: async (ctx, args) => {
+    const since = args.since ?? Date.now();
+    const rows = await ctx.db.query("notifications")
+      .withIndex("by_user_toast", q => q.eq("userId", ctx.userId).gte("toastAt", since))
+      .order("desc")
+      .take(100);
+    return {
+      since: rows[0]?.toastAt ?? since,
+      notifications: rows.filter(row => row.archivedAt === undefined && notificationToasts(row)),
+    };
+  },
+});
+
+/** The current user's 100 most recent notifications, excluding archived rows. */
 export const list = authQuery({
   args: {},
   returns: v.array(notificationValidator),

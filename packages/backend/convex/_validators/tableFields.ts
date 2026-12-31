@@ -1857,6 +1857,7 @@ export const projectRoutineValidator = v.union(
 
 export const notificationFields = {
   userId: v.id("users"),
+  toastAt: v.optional(v.number()),
   type: notificationTypeValidator,
   title: v.string(),
   message: v.optional(v.string()),

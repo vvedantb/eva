@@ -1,6 +1,7 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
-import { internal } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
+import { createNotification } from "../convex/notifications";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
@@ -54,6 +55,38 @@ async function urgencyOf(
 }
 
 describe("notification urgency", () => {
+  test("the toast cursor skips history and delivers bursts and delayed routing to the owner", async () => {
+    const f = await fixture();
+    const viewer = f.t.withIdentity({ subject: CLERK_ID });
+    const feed = (since: number | null) => viewer.query(api.notifications.toastFeed, { since });
+    await f.t.run(async ({ db }) => {
+      await db.patch(f.assigned, { toastAt: 1 });
+    });
+    const opened = await feed(null);
+    expect(opened.notifications).toEqual([]);
+    const burst = await f.t.run(async ctx => {
+      const other = await ctx.db.insert("users", { clerkId: "other" });
+      await createNotification(ctx, { userId: other, title: "Other user" });
+      await createNotification(ctx, { userId: f.userId, title: "Quiet", type: "status_changed" });
+      const first = await createNotification(ctx, { userId: f.userId, title: "First" });
+      const second = await createNotification(ctx, { userId: f.userId, title: "Second" });
+      return [second, first];
+    });
+    const arrived = await feed(opened.since);
+    expect(arrived.notifications.map(n => n._id)).toEqual(burst);
+    await f.t.mutation(internal.notifications.setUrgency, {
+      notificationId: f.unrouted, urgency: "high",
+    });
+    const routed = await feed(arrived.since);
+    expect(routed.notifications.map(n => n._id)).toContain(f.unrouted);
+    await viewer.mutation(api.notifications.archiveMany, { ids: burst });
+    expect((await feed(opened.since)).notifications.map(n => n._id)).toEqual([f.unrouted]);
+    await f.t.mutation(internal.notifications.setUrgency, {
+      notificationId: f.unrouted, urgency: "low",
+    });
+    expect((await feed(opened.since)).notifications).toEqual([]);
+  }, TIMEOUT_MS);
+
   test(
     "the instant email takes high and unrouted mentions and leaves the rest",
     async () => {

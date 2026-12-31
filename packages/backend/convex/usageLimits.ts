@@ -1,6 +1,6 @@
 import { v, type Infer } from "convex/values";
 import type { GenericDatabaseReader, GenericDatabaseWriter } from "convex/server";
-import { authMutation, authQuery, hasRepoAccess } from "./functions";
+import { authMutation, scopedListQuery, hasRepoAccess } from "./functions";
 import {
   internalMutation,
   internalQuery,
@@ -8,7 +8,6 @@ import {
 } from "./_generated/server";
 import {
   agentUsageLimitFields,
-  PROVIDER_PRIMARY_AUTH_KEY,
   usageLimitProviderValidator,
 } from "./validators";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
@@ -22,10 +21,7 @@ import {
   type UsageLimitProvider,
   type UsageLimitRowKey,
 } from "./_usageLimits/rows";
-import {
-  findRepoEnvVarDoc,
-  findTeamEnvVarDoc,
-} from "./_envVars/documentStore";
+import { hasUsageToken } from "./_envVars/documentStore";
 
 type UsageWindow = NonNullable<Doc<"agentUsageLimits">["windows"]>[number];
 
@@ -246,16 +242,13 @@ async function sharedClaudeTokenSource(
   db: GenericDatabaseReader<DataModel>,
   teamId: Id<"teams">,
 ): Promise<{ tokenRepoId?: Id<"githubRepos"> } | null> {
-  const key = PROVIDER_PRIMARY_AUTH_KEY[USAGE_LIMIT_PROVIDER];
-  const hasKey = (row: Doc<"teamEnvVars"> | Doc<"repoEnvVars"> | null) =>
-    row?.vars.some((entry) => entry.key === key) === true;
-  if (hasKey(await findTeamEnvVarDoc(db, teamId))) return {};
+  if (await hasUsageToken(db, teamId)) return {};
   const repos = db
     .query("githubRepos")
     .withIndex("by_team", (q) => q.eq("teamId", teamId));
   let checked = 0;
   for await (const repo of repos) {
-    if (hasKey(await findRepoEnvVarDoc(db, repo._id))) {
+    if (await hasUsageToken(db, repo._id)) {
       return { tokenRepoId: repo._id };
     }
     if (++checked >= MAX_TEAM_REPOS_CHECKED) break;
@@ -305,7 +298,7 @@ async function listUsageLimitCredentials(
  * table's business, and `accountLabel` is resolved on read rather than stored so
  * a rename shows up without rewriting rows.
  */
-export const getForViewer = authQuery({
+export const getForViewer = scopedListQuery({
   args: {},
   returns: v.array(
     v.object({

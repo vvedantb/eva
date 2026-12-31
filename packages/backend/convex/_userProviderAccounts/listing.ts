@@ -17,13 +17,14 @@ export async function listAccountsFor(
 ) {
   const accounts = ctx.db.query("userProviderAccounts");
   const query = scope === "shared"
-    ? accounts.withIndex("by_user_shared", q => q.eq("userId", userId).eq("shared", true))
+    ? provider === undefined
+      ? accounts.withIndex("by_user_shared", q => q.eq("userId", userId).eq("shared", true))
+      : accounts.withIndex("by_user_shared_provider", q =>
+          q.eq("userId", userId).eq("shared", true).eq("provider", provider))
     : provider === undefined
       ? accounts.withIndex("by_user", q => q.eq("userId", userId))
       : accounts.withIndex("by_user_and_provider", q => q.eq("userId", userId).eq("provider", provider));
-  const rows = (await query.take(SMALL_SET_LIMIT)).filter(
-    row => provider === undefined || row.provider === provider,
-  );
+  const rows = await query.take(SMALL_SET_LIMIT);
   if (rows.length === 0) return [];
   const usedByIds = [
     ...new Set(
