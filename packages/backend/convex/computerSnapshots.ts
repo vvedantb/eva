@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
 import { isComputerOffline } from "@eva/shared/computerProtocol";
 import { FALLBACK_GIT_BASE_BRANCH, sandboxStartupEntityId } from "@eva/shared";
-import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { chatsAwakeOn, computerWithReport } from "./_computers/access";
@@ -202,17 +202,18 @@ async function isQuiet(ctx: MutationCtx, computerId: Id<"computers">): Promise<b
   return !working.includes(true);
 }
 
-function needsMaintenance({ build, ready, leftovers }: Row, now: number): boolean {
-  if (leftovers.length > 0 || build.kind === "running") return true;
-  if (build.kind === "waiting") return build.from <= now;
-  if (build.kind === "failed") return false;
-  return !ready || now - ready.builtAt > DROP_UNUSED_AFTER_MS || !ready.fingerprint.startsWith(`${COPY_FORMAT}:`);
+function maintenanceAt({ build, ready, leftovers }: Row): number {
+  if (leftovers.length > 0 || build.kind === "running") return 0;
+  if (build.kind === "waiting") return build.from;
+  if (build.kind === "failed") return Infinity;
+  if (!ready || !ready.fingerprint.startsWith(`${COPY_FORMAT}:`)) return 0;
+  return ready.builtAt + DROP_UNUSED_AFTER_MS + 1;
 }
 
-/** The inbox scope is invalidated on access changes. A miss still gets a live check, including for hidden repos. */
-export const advance = internalMutation({
+/** Keep clock reads and heartbeat reports out of the cached schedule. An invalidated scope forces a live access check. */
+export const maintenanceSchedule = internalQuery({
   args: {},
-  returns: v.null(),
+  returns: v.array(v.object({ computerId: v.id("computers"), at: v.number() })),
   handler: async (ctx) => {
     const rows = await ctx.db.query("computerSnapshots").take(MAX_ROWS);
     const byComputer = new Map<Id<"computers">, Row[]>();
@@ -221,21 +222,32 @@ export const advance = internalMutation({
       group.push(row);
       byComputer.set(row.computerId, group);
     }
-    const now = Date.now();
     const sweepMayBeIncomplete = rows.length === MAX_ROWS;
     const scopes = new Map<Id<"users">, ReturnType<typeof inboxScopeFor>>();
-    const due = await Promise.all([...byComputer].map(async ([computerId, snapshots]) => {
-      const computer = await computerWithReport(ctx.db, computerId);
-      if (!computer || isComputerOffline(computer, now) || computer.setup?.kind !== "ready") return null;
-      if (sweepMayBeIncomplete || snapshots.some(row => needsMaintenance(row, now))) return computerId;
+    const plan = await Promise.all([...byComputer].map(async ([computerId, snapshots]) => {
+      const computer = await ctx.db.get(computerId);
+      if (computer?.setup?.kind !== "ready") return null;
+      const at = sweepMayBeIncomplete ? 0 : Math.min(...snapshots.map(maintenanceAt));
+      if (at === 0) return { computerId, at };
       const access = scopes.get(computer.userId) ?? inboxScopeFor(ctx.db, computer.userId);
       scopes.set(computer.userId, access);
       const scope = await access;
-      return scope && snapshots.every(row => scope.repoIds.includes(row.repoId)) ? null : computerId;
+      if (!scope || !snapshots.every(row => scope.repoIds.includes(row.repoId))) return { computerId, at: 0 };
+      return Number.isFinite(at) ? { computerId, at } : null;
     }));
-    for (const computerId of due) {
-      if (computerId) await ctx.scheduler.runAfter(0, internal.computerSnapshots.advanceComputer, { computerId });
-    }
+    return plan.filter(row => row !== null);
+  },
+});
+
+export const advance = internalAction({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx): Promise<null> => {
+    const plan = await ctx.runQuery(internal.computerSnapshots.maintenanceSchedule, {});
+    const now = Date.now();
+    await Promise.all(plan.filter(row => row.at <= now).map(({ computerId }) =>
+      ctx.scheduler.runAfter(0, internal.computerSnapshots.advanceComputer, { computerId }),
+    ));
     return null;
   },
 });
@@ -248,13 +260,11 @@ export const advanceComputer = internalMutation({
   args: { computerId: v.id("computers") },
   returns: v.null(),
   handler: async (ctx, { computerId }) => {
-    const [computer, rows] = await Promise.all([
-      ctx.db.get(computerId),
-      ctx.db.query("computerSnapshots")
-        .withIndex("by_computer_and_repo", (q) => q.eq("computerId", computerId))
-        .take(MAX_ROWS),
-    ]);
-    if (!computer) return null;
+    const computer = await computerWithReport(ctx.db, computerId);
+    if (computer?.setup?.kind !== "ready" || isComputerOffline(computer, Date.now())) return null;
+    const rows = await ctx.db.query("computerSnapshots")
+      .withIndex("by_computer_and_repo", (q) => q.eq("computerId", computerId))
+      .take(MAX_ROWS);
     const next: Row[] = [];
     let building = false;
     for (const row of rows) {
@@ -274,7 +284,7 @@ type Step = "building" | "ready to build" | "done";
 
 async function settle(ctx: MutationCtx, row: Row): Promise<Step> {
   const { build, ready, leftovers } = row;
-  if (!needsMaintenance(row, Date.now())) return "done";
+  if (maintenanceAt(row) > Date.now()) return "done";
   if (build.kind === "running") {
     if (await isTrackedWorkflowRunning(ctx, build.workflowId)) return "building";
     await endBuild(ctx, row, { error: "the preparation stopped", tryAgain: true });

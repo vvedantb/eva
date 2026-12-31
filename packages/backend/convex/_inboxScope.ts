@@ -1,5 +1,5 @@
 import type { Doc, Id } from "./_generated/dataModel";
-import type { DatabaseWriter, MutationCtx } from "./_generated/server";
+import type { DatabaseReader, DatabaseWriter, MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { gatherAppsAndComputers } from "./_githubRepos/helpers";
 import { compactInboxEmail, inboxEmails } from "./_automations/inbox";
@@ -7,7 +7,7 @@ import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits"
 
 type ScopeWriter = Pick<MutationCtx, "db" | "scheduler">;
 
-export function inboxScopeFor(db: DatabaseWriter, userId: Id<"users">) {
+export function inboxScopeFor(db: DatabaseReader, userId: Id<"users">) {
   return db.query("inboxScopes").withIndex("by_user", q => q.eq("userId", userId)).unique();
 }
 

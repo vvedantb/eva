@@ -1,5 +1,6 @@
 import { invalidateInboxScope } from "./_inboxScope";
 import { v } from "convex/values";
+import { clearProviderVars } from "./_envVars/documentStore";
 import type { GenericDatabaseReader } from "convex/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
@@ -292,6 +293,7 @@ export const remove = authMutation({
       .query("teamEnvVars")
       .withIndex("by_team", (q) => q.eq("teamId", args.id))
       .first();
+    await clearProviderVars(ctx.db, args.id);
     if (teamEnvVars) {
       await ctx.db.delete(teamEnvVars._id);
     }

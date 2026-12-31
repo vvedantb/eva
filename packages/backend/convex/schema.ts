@@ -544,6 +544,10 @@ const schema = defineSchema({
     .index("by_user", ["userId"])
     .index("by_token", ["token"]),
   repoEnvVars: defineTable(repoEnvVarFields).index("by_repo", ["repoId"]),
+  sandboxProviderVars: defineTable({
+    ownerId: v.union(v.id("githubRepos"), v.id("teams")),
+    entries: v.array(v.object({ key: v.string(), value: v.string() })),
+  }).index("by_owner", ["ownerId"]),
   repoSnapshots: defineTable(repoSnapshotFields).index("by_repo", ["repoId"]),
   snapshotBuilds: defineTable(snapshotBuildFields)
     .index("by_repo_snapshot", ["repoSnapshotId"])
@@ -610,12 +614,13 @@ const schema = defineSchema({
     .index("by_expires_at", ["expiresAt"]),
   removedComputers: defineTable(removedComputerFields).index("by_token_hash", ["tokenHash"]),
   computers: defineTable(computerFields)
+    .index("by_report", ["reportId"])
     .index("by_user", ["userId"])
     .index("by_token_hash", ["tokenHash"]),
   computerReports: defineTable({
     lastSeenAt: v.number(),
     usage: computerFields.usage,
-  }),
+  }).index("by_last_seen", ["lastSeenAt"]),
   computerSnapshots: defineTable(computerSnapshotFields)
     .index("by_computer_and_repo", ["computerId", "repoId"])
     .index("by_repo", ["repoId"]),

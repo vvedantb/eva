@@ -96,10 +96,15 @@ describe("repos that a person's computer prepares", () => {
       return { scope, id };
     });
     const jobs = async () => {
-      await t.mutation(internal.computerSnapshots.advance, {});
+      await t.action(internal.computerSnapshots.advance, {});
       return t.run(async ({ db }) => (await db.system.query("_scheduled_functions").collect()).length);
     };
     expect(await jobs()).toBe(0);
+    const ready = await t.run(async ({ db }) => (await db.get(id))?.ready);
+    if (!ready) throw new Error("Expected an available snapshot");
+    expect(await t.query(internal.computerSnapshots.maintenanceSchedule, {})).toEqual([
+      { computerId: place.computerId, at: ready.builtAt + 30 * DAY_MS + 1 },
+    ]);
     await t.run(({ db }) => db.patch(scope, { repoIds: [] }));
     expect(await jobs()).toBe(1);
     await t.run(({ db }) => db.delete(scope));

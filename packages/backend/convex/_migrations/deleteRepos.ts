@@ -1,5 +1,6 @@
 import { invalidateInboxScope } from "../_inboxScope";
 import { deleteRepoRow } from "../repoUtils";
+import { clearProviderVars } from "../_envVars/documentStore";
 import { runBadge } from "../_automations/runStatus";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
@@ -305,6 +306,7 @@ export const deleteRepoStep = internalMutation({
             .withIndex("by_repo", (q) => q.eq("repoId", repoId))
             .paginate({ cursor, numItems: READ_PAGE_SIZE }),
         );
+        await clearProviderVars(ctx.db, repoId);
         for (const row of repoEnvVars) {
           await ctx.db.delete(row._id);
           deleted++;

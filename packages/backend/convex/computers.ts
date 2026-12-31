@@ -2,6 +2,7 @@ import { compareValues, v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
 import {
   NEW_COMPUTER_NAME,
+  COMPUTER_OFFLINE_MS,
   hashComputerToken,
   isComputerOffline,
 } from "@eva/shared/computerProtocol";
@@ -614,9 +615,18 @@ export const closeOfflineChats = internalMutation({
   returns: v.null(),
   handler: async (ctx) => {
     const now = Date.now();
-    const computers = await ctx.db.query("computers").take(MAX_COMPUTERS);
-    const reported = await Promise.all(computers.map(row => withLatestReport(ctx.db, row)));
-    const offline = reported.filter(computer => isComputerOffline(computer, now));
+    const [expired, legacy] = await Promise.all([
+      ctx.db.query("computerReports")
+        .withIndex("by_last_seen", q => q.lt("lastSeenAt", now - COMPUTER_OFFLINE_MS))
+        .take(MAX_COMPUTERS),
+      ctx.db.query("computers")
+        .withIndex("by_report", q => q.eq("reportId", undefined))
+        .take(MAX_COMPUTERS),
+    ]);
+    const reported = await Promise.all(expired.map(report =>
+      ctx.db.query("computers").withIndex("by_report", q => q.eq("reportId", report._id)).unique(),
+    ));
+    const offline = [...reported.filter(row => row !== null), ...legacy.filter(row => isComputerOffline(row, now))];
     const chats = await Promise.all(offline.map(({ _id }) => chatsAwakeOn(ctx, _id)));
     for (const { _id, status } of chats.flat()) {
       if (status === "active" && !(await hasOpenChatTurn(ctx.db, _id))) {

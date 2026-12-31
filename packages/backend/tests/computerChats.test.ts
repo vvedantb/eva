@@ -693,6 +693,23 @@ describe("chats on a person's own computer", () => {
     expect(await status()).toBe("stopping");
   });
 
+  test("the offline sweep checks expired heartbeat reports and leaves fresh ones alone", async () => {
+    const { t, computerId, onComputer } = await fixture();
+    const reportId = await t.run(async ({ db }) => {
+      const reportId = await db.insert("computerReports", { lastSeenAt: Date.now() });
+      await db.patch(computerId, { reportId, lastSeenAt: undefined });
+      await db.patch(onComputer, { status: "active" });
+      return reportId;
+    });
+    const sweep = async () => {
+      await t.mutation(internal.computers.closeOfflineChats, {});
+      return t.run(async ({ db }) => (await db.get(onComputer))?.status);
+    };
+    expect(await sweep()).toBe("active");
+    await t.run(({ db }) => db.patch(reportId, { lastSeenAt: Date.now() - COMPUTER_OFFLINE_MS - 1 }));
+    expect(await sweep()).toBe("stopping");
+  });
+
   test("a message to a computer that is away waits, and runs when the computer is back", async () => {
     const { t, ownerId, repoId, computerId, onComputer, chatId } = await fixture();
     const status = () => t.run(async (ctx) => (await ctx.db.get(onComputer))?.status);

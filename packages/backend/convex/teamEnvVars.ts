@@ -5,6 +5,7 @@ import {
   findTeamEnvVarDoc,
   maskEnvVarEntries,
   removeEnvVarEntry,
+  syncProviderVars,
   sandboxEligibleEnvVars,
   seedOnlyEnvVars,
   toggleEnvVarSandboxExclude,
@@ -80,18 +81,11 @@ export const upsertVarInternal = internalMutation({
         ? { sandboxExclude: true, seedOnly: true }
         : { sandboxExclude: args.sandboxExclude ?? false }),
     };
-    if (doc) {
-      await ctx.db.patch(doc._id, {
-        vars: upsertEnvVarEntry(doc.vars, newEntry),
-        updatedAt: Date.now(),
-      });
-    } else {
-      await ctx.db.insert("teamEnvVars", {
-        teamId: args.teamId,
-        vars: upsertEnvVarEntry([], newEntry),
-        updatedAt: Date.now(),
-      });
-    }
+    const vars = upsertEnvVarEntry(doc?.vars ?? [], newEntry);
+    const update = { vars, updatedAt: Date.now() };
+    if (doc) await ctx.db.patch(doc._id, update);
+    else await ctx.db.insert("teamEnvVars", { teamId: args.teamId, ...update });
+    await syncProviderVars(ctx.db, args.teamId, vars);
     return null;
   },
 });
@@ -114,6 +108,7 @@ export const removeVar = authMutation({
 
     const vars = removeEnvVarEntry(doc.vars, args.key);
     await ctx.db.patch(doc._id, { vars, updatedAt: Date.now() });
+    await syncProviderVars(ctx.db, args.teamId, vars);
     return null;
   },
 });

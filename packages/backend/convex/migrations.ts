@@ -1,4 +1,5 @@
 import { internal } from "./_generated/api";
+import { syncProviderVars } from "./_envVars/documentStore";
 import { pagedReader, WIDE_LIMIT } from "./_shared/readLimits";
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
@@ -34,6 +35,26 @@ export { backfillExperimentalFlags } from "./_migrations/backfillExperimentalFla
 export { moveProjectsOffSeededTeam } from "./_migrations/projectPersonalAccounts";
 export { backfillTaskFailures } from "./_migrations/taskFailures";
 export { backfillInboxEmails, backfillInboxProjects, backfillInboxScopes, refreshInboxScope } from "./_migrations/inbox";
+
+export const backfillSandboxProviderVars = internalMutation({
+  args: {
+    table: v.union(v.literal("repoEnvVars"), v.literal("teamEnvVars")),
+    cursor: v.optional(v.string()),
+  },
+  returns: v.object({ rows: v.number(), done: v.boolean() }),
+  handler: async ({ db, scheduler }, { table, cursor }) => {
+    const page = await db.query(table).paginate({
+      cursor: cursor ?? null, numItems: 25, maximumBytesRead: 2_000_000,
+    });
+    await Promise.all(page.page.map(doc =>
+      syncProviderVars(db, "repoId" in doc ? doc.repoId : doc.teamId, doc.vars),
+    ));
+    if (!page.isDone) {
+      await scheduler.runAfter(100, internal.migrations.backfillSandboxProviderVars, { table, cursor: page.continueCursor });
+    }
+    return { rows: page.page.length, done: page.isDone };
+  },
+});
 
 export const indexQueuedTaskRuns = internalMutation({
   args: { cursor: v.optional(v.string()) },

@@ -19,8 +19,7 @@ import {
   PROVIDER_PRIMARY_AUTH_KEY,
 } from "../validators";
 import { githubRepoFields } from "../_validators/tableFields";
-import { findRepoEnvVarDoc, findTeamEnvVarDoc, isSandboxProviderKey } from "../_envVars/documentStore";
-import { VERCEL_KEYS } from "../_envVars/vercelCredentials";
+import { findRepoEnvVarDoc, findTeamEnvVarDoc, sandboxProviderVars } from "../_envVars/documentStore";
 import { teamForKeys } from "./teamForKeys";
 import { resolveLogoUrl } from "./logo";
 import { activeStandaloneSessions } from "../_sessions/owner";
@@ -209,16 +208,14 @@ const sandboxSettingsValidator = v.object({
 
 function sandboxSettings(
   repo: Doc<"githubRepos"> | null,
-  team: Doc<"teamEnvVars"> | null,
-  local: Doc<"repoEnvVars"> | null,
+  team: Awaited<ReturnType<typeof sandboxProviderVars>>,
+  local: Awaited<ReturnType<typeof sandboxProviderVars>>,
 ) {
   return {
     sandboxSize: repo?.sandboxSize,
     sandboxProvider: repo?.sandboxProvider,
     rootDirectory: repo?.rootDirectory,
-    entries: [...(team?.vars ?? []), ...(local?.vars ?? [])]
-      .filter(({ key }) => VERCEL_KEYS.includes(key) || isSandboxProviderKey(key))
-      .map(({ key, value }) => ({ key, value })),
+    entries: [...team, ...local],
   };
 }
 
@@ -226,9 +223,9 @@ export const getSandboxSettings = internalQuery({
   args: { repoId: v.id("githubRepos") },
   returns: sandboxSettingsValidator,
   handler: async (ctx, { repoId }) => {
-    const [repo, local] = await Promise.all([ctx.db.get(repoId), findRepoEnvVarDoc(ctx.db, repoId)]);
+    const [repo, local] = await Promise.all([ctx.db.get(repoId), sandboxProviderVars(ctx.db, repoId)]);
     const teamId = repo && await teamForKeys(ctx.db, repo);
-    const team = teamId ? await findTeamEnvVarDoc(ctx.db, teamId) : null;
+    const team = teamId ? await sandboxProviderVars(ctx.db, teamId) : [];
     return sandboxSettings(repo, team, local);
   },
 });
@@ -247,15 +244,15 @@ export const visibleSandboxApps = internalQuery({
     const result = await ctx.db.query("githubRepos")
       .withIndex("by_computer_hidden", q => q.eq("computerId", undefined).lt("hidden", true))
       .paginate({ cursor, numItems: SWEEP_APPS_PER_PAGE });
-    const teams = new Map<Id<"teams">, ReturnType<typeof findTeamEnvVarDoc>>();
+    const teams = new Map<Id<"teams">, ReturnType<typeof sandboxProviderVars>>();
     const apps = await Promise.all(result.page.map(async repo => {
       const { _id: repoId, teamId } = repo;
-      if (teamId && !teams.has(teamId)) teams.set(teamId, findTeamEnvVarDoc(ctx.db, teamId));
+      if (teamId && !teams.has(teamId)) teams.set(teamId, sandboxProviderVars(ctx.db, teamId));
       const [local, team] = await Promise.all([
-        findRepoEnvVarDoc(ctx.db, repoId),
-        teamId ? teams.get(teamId) : null,
+        sandboxProviderVars(ctx.db, repoId),
+        teamId ? teams.get(teamId) : undefined,
       ]);
-      return { repoId, settings: sandboxSettings(repo, team ?? null, local) };
+      return { repoId, settings: sandboxSettings(repo, team ?? [], local) };
     }));
     return { apps, next: result.isDone ? null : result.continueCursor };
   },

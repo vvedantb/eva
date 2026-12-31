@@ -3,12 +3,12 @@ import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { invalidateRepoInboxes } from "./_inboxScope";
 import { repoTaskTags } from "./_agentTasks/boardTags";
-import { findRepoEnvVarDoc } from "./_envVars/documentStore";
+import { clearProviderVars, findRepoEnvVarDoc } from "./_envVars/documentStore";
 
 type Ctx = { db: GenericDatabaseReader<DataModel> };
 
 export async function deleteRepoRow(ctx: Pick<MutationCtx, "db" | "scheduler">, repo: Doc<"githubRepos">) {
-  const tags = await repoTaskTags(ctx.db, repo._id);
+  const [tags] = await Promise.all([repoTaskTags(ctx.db, repo._id), clearProviderVars(ctx.db, repo._id)]);
   if (tags) await ctx.db.delete(tags._id);
   await ctx.db.delete(repo._id);
   await invalidateRepoInboxes(ctx, repo);
