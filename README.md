@@ -12,7 +12,7 @@ Work runs remotely and in parallel. Start several changes at once, review when t
 
 1. Connect a GitHub repository
 2. Build a sandbox snapshot for fast startup
-3. Start a session or run a quick task
+3. Start a session
 4. Review the diff and preview, open a PR
 
 ## Features
@@ -25,7 +25,7 @@ Work runs remotely and in parallel. Start several changes at once, review when t
 ### Build
 
 - **Sessions** — live sandbox with preview, terminal, file tree, editor, PR diffs, and agent-controlled browser.
-- **Quick Tasks** — self-contained changes in parallel. Kanban, table, split-list views with filters and bulk actions.
+- **Board** — every session and project in one kanban, with filters and bulk actions.
 - **Designs** — chat-driven UI generation with reusable personas (development-only).
 
 ### Verify

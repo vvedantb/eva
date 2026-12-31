@@ -4,7 +4,7 @@ export const AVE_COPY = {
   title: "Manager Ave",
   placeholder: "Ask Manager Ave to start or check on agents...",
   emptyTitle: "What should your agents work on?",
-  emptyDescription: "Manager Ave starts sessions, quick tasks and projects across your codebases, then reports back here.",
+  emptyDescription: "Manager Ave starts sessions and projects across your codebases, then reports back here.",
   notSetUpTitle: "Manager Ave is not set up yet",
   notSetUpDescription: "An admin must pick the Ave repo in that repo's settings.",
   newChat: "New chat",

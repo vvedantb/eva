@@ -259,11 +259,11 @@ export function useQuickTaskActions({
         onOpenChange={(open) => {
           if (!open) setMoveTarget(null);
         }}
-        title="Move Task"
+        title="Move Session"
         description={
           <>
             Move <Text className={strongClass} style={strong}>{moveTarget?.task.title}</Text> to <Text className={strongClass} style={strong}>{moveTarget?.name}</Text>? The
-            task will appear in the other app's quick tasks.
+            session will appear under the other app.
           </>
         }
         confirmLabel="Move"

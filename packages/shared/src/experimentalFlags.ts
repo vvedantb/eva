@@ -102,7 +102,7 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
       {
         key: "voiceDictation",
         title: "Voice dictation",
-        description: "Use speech-to-text in chat and quick tasks. Requires microphone permission.",
+        description: "Use speech-to-text in chat. Requires microphone permission.",
       },
       {
         key: "composerAutocomplete",
@@ -119,7 +119,7 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
         key: "draftReadiness",
         title: "Draft check",
         description:
-          "Check a new chat's first message or a quick task's description while you type. A banner names what is missing, like where the change goes.",
+          "Check a new session's first message while you type. A banner names what is missing, like where the change goes.",
       },
       {
         key: "skillSuggestions",
@@ -181,7 +181,7 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
         key: "viewVercelDeployment",
         title: "View Vercel Deployment",
         description:
-          "Show the Vercel deployment status in quick task properties, and the View Preview item in the More menu.",
+          "Show the Vercel deployment status in session properties, and the View Preview item in the More menu.",
       },
     ],
   },

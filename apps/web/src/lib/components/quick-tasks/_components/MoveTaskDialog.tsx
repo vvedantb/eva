@@ -54,7 +54,7 @@ export function MoveTaskDialog({
       onOpenChange={(v) => {
         if (!v) onClose();
       }}
-      title="Move Task"
+      title="Move Session"
       description={
         <>
           Move <strong>{taskTitle}</strong> to <strong>{targetAppName}</strong>?
@@ -62,7 +62,7 @@ export function MoveTaskDialog({
       }
       body={
         <p className="text-sm text-muted-foreground">
-          The task will appear in the other app's quick tasks.
+          The session will appear under the other app.
         </p>
       }
       confirmLabel="Move"

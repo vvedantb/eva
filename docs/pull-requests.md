@@ -1,6 +1,6 @@
 # Pull requests (many per chat)
 
-A session, quick task or project can hold several pull requests. Every one is a row in `pullRequests`; the owner holds a small summary of them.
+A session or project can hold several pull requests. Every one is a row in `pullRequests`; the owner holds a small summary of them.
 
 ## Data model
 

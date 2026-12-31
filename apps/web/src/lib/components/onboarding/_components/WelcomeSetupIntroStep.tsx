@@ -7,7 +7,7 @@ export function WelcomeSetupIntroStep() {
       <p className="text-sm leading-relaxed text-muted-foreground">
         {WELCOME_INTRO.lead}
       </p>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {PLATFORM_SECTIONS.map((section) => (
           <div
             key={section.label}

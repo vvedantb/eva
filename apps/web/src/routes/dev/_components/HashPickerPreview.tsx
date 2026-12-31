@@ -8,7 +8,7 @@ const DEMO_ITEMS: MentionItem[] = [
   {
     id: "demo_task_64_0000000000",
     label: "Fix login redirect",
-    badge: "Quick task",
+    badge: "Session",
     kind: "quickTask",
     numId: 64,
   },

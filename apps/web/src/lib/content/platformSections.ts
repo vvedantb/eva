@@ -1,7 +1,6 @@
 import {
   IconLayoutKanban,
   IconTerminal2,
-  IconCode,
   IconFileText,
   type Icon,
 } from "@vvedantb/ui/icons";
@@ -20,7 +19,6 @@ export interface PlatformSection {
 const ICONS: Record<PlatformSectionKey, Icon> = {
   projects: IconLayoutKanban,
   sessions: IconTerminal2,
-  quickTasks: IconCode,
   documents: IconFileText,
 };
 

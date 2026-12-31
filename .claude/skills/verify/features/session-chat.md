@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-- Message list and composer (`ChatBody`, `SandboxChatPreInput`), shared with quick tasks and projects.
+- Message list and composer (`ChatBody`, `SandboxChatPreInput`), shared with projects.
 - Sandbox rail and card: preview, files and terminal.
 
 ## How to get to it (user POV)
@@ -11,7 +11,7 @@ Sign in, choose a repository in the app rail, then open a session.
 
 ## Driving it with agent-browser
 
-Open `/?agent`, snapshot, and follow the repository and session links. Exercise the change. For a chat change, repeat it on a quick task and a project.
+Open `/?agent`, snapshot, and follow the repository and session links. Exercise the change. For a chat change, repeat it on a project.
 
 ## Gotchas
 

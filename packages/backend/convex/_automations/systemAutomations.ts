@@ -134,7 +134,7 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     key: "issue-to-task",
     title: "Issues to tasks",
     blurb:
-      "When a GitHub issue gets the eva label, creates a quick task for it and starts it.",
+      "When a GitHub issue gets the eva label, creates a session for it and starts it.",
     description: ISSUE_TO_TASK_PROMPT,
     defaultCronSchedule: "",
     readOnly: false,
@@ -146,7 +146,7 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     key: "axiom-alert-to-task",
     title: "Axiom alerts to tasks",
     blurb:
-      "When an Axiom monitor alerts, creates a quick task to find and fix the cause. One task per monitor per hour.",
+      "When an Axiom monitor alerts, creates a session to find and fix the cause. One session per monitor per hour.",
     description: ALERT_TO_TASK_PROMPT,
     defaultCronSchedule: "",
     readOnly: false,

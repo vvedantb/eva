@@ -58,7 +58,7 @@ Appearance
 - Simple view: hides developer tools, in eight parts you can switch one by one: sandbox controls, sandbox tabs, model picker, usage, git details, chat activity, background chips and navigation.
 
 Composer
-- Voice dictation: speech-to-text in chat and quick tasks.
+- Voice dictation: speech-to-text in chat.
 - Composer autocomplete: suggests the rest of the line as you type.
 - Composer predictions: suggests your next message after a turn.
 - Draft check: names what a new request is missing.
@@ -75,5 +75,5 @@ Agent
 Git and pull requests
 - Manual side branch pushes: Eva pushes only the chat's own branch by itself.
 - Open pull requests on GitHub: PR clicks go to GitHub, not Eva's review view.
-- View Vercel Deployment: shows the deployment status on quick tasks.`,
+- View Vercel Deployment: shows the deployment status on sessions.`,
 } satisfies FleetCase;

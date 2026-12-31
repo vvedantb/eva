@@ -2,7 +2,7 @@
 
 ## Before
 
-- A session or quick task chat showed every agent step while Eva worked. A finished turn hid the notes that the agent wrote between steps.
+- A session chat showed every agent step while Eva worked. A finished turn hid the notes that the agent wrote between steps.
 - A message sent during a turn waited in the queue until someone steered it.
 
 ## After

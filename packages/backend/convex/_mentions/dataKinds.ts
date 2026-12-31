@@ -11,5 +11,5 @@ export const DATA_MENTION_BADGE: Record<DataMentionKind, string> = {
   document: "Document",
   session: "Session",
   project: "Project",
-  quickTask: "Quick task",
+  quickTask: "Session",
 };

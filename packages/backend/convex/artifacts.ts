@@ -183,7 +183,7 @@ export const listAll = authQuery({
 });
 
 /**
- * Artifacts created from one session, quick task, or project sandbox. A
+ * Artifacts created from one session or project sandbox. A
  * project rolls up its child tasks' artifacts (`listRowsForChatRollUp`).
  */
 export const listForSource = scopedListQuery({

@@ -32,7 +32,7 @@ Sandboxes are Vercel Sandboxes with IPv4 only.
 [`sandbox-snapshot-lifecycle.md`](./sandbox-snapshot-lifecycle.md) sets the lifecycle:
 
 - Snapshots of a persistent sandbox do not expire while its owner is alive.
-- Archived sessions and finished quick tasks have their sandbox and snapshots deleted after a 48-hour grace period.
+- Archived and finished sessions have their sandbox and snapshots deleted after a 48-hour grace period.
 - Idle pause is on by default. A leak sweep stops running sandboxes whose owners are all closed and idle.
 
 ### Network policy

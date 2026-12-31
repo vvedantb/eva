@@ -81,7 +81,7 @@ export function EmptyOnboarding({ connectUrl }: { connectUrl: string }) {
         <p className="mb-3 text-center text-2xs font-medium text-muted-foreground">
           What you&apos;ll get access to
         </p>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {PLATFORM_SECTIONS.map((section, index) => (
             <m.div
               key={section.label}

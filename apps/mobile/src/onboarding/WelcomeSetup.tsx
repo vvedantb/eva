@@ -4,7 +4,6 @@ import { PLATFORM_SECTIONS, type PlatformSectionKey } from "@eva/shared/platform
 import { WELCOME_INTRO, WELCOME_STEPS } from "@eva/shared/welcomeSetup";
 import {
   IconArrowRight,
-  IconCode,
   IconFileText,
   IconLayoutKanban,
   IconMail,
@@ -39,7 +38,6 @@ const STEPS = WELCOME_STEPS.filter((step) => step.key !== "typography");
 const SECTION_ICONS: Record<PlatformSectionKey, ComponentType<IconProps>> = {
   projects: IconLayoutKanban,
   sessions: IconTerminal2,
-  quickTasks: IconCode,
   documents: IconFileText,
 };
 
