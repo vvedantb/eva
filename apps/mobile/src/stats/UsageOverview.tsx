@@ -1,4 +1,4 @@
-import { api, type Id } from "@eva/backend";
+import type { Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   bucketStartsBetween,
@@ -7,12 +7,12 @@ import {
   CHART_SERIES_COLORS,
   formatBucketLabel,
 } from "@eva/shared/statsCharts";
-import { DAY_MS, getPreviousStartTime, getStartTime, HOUR_MS, TIME_RANGE_LABELS, type TimeRange } from "@eva/shared/statsRange";
+import { TIME_RANGE_LABELS, type TimeRange } from "@eva/shared/statsRange";
+import { useUsageOverview } from "@eva/shared/usageOverview";
 import { formatCost, formatCostPerMergedPr, formatTokens, sharePercent, usageOverviewNotes } from "@eva/shared/usageFormat";
 import { IconChartBarOff } from "@vvedantb/native-ui/icons";
 import { SettingsEmptyState, SettingsSection } from "@vvedantb/native-ui/layout";
 import { CenteredSpinner } from "@vvedantb/native-ui/primitives";
-import { useQuery } from "convex/react";
 import { Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 import { StatsChart } from "./StatsChart";
@@ -25,19 +25,10 @@ import { StatsChart } from "./StatsChart";
  */
 export function UsageOverview({ repoIds, range, now }: { repoIds: Id<"githubRepos">[]; range: TimeRange; now: number }) {
   const theme = EVA_THEME[useScheme()];
-  const bucket = range === "24h" ? "hour" : "day";
-  const bucketMs = bucket === "hour" ? HOUR_MS : DAY_MS;
-  const startTime = getStartTime(range, now) ?? 0;
-  const endTime = now + bucketMs;
-  const tzOffsetMinutes = new Date().getTimezoneOffset();
-  const summary = useQuery(api.usage.summary, { repoIds, startTime, endTime, bucket, tzOffsetMinutes });
-  const impact = useQuery(api.analytics.getImpactStats, {
-    repoIds,
-    startTime: getStartTime(range, now),
-    previousStartTime: getPreviousStartTime(range, now),
-  });
+  const { summary, prsMerged, bucket, bucketMs, startTime, endTime, tzOffsetMinutes } =
+    useUsageOverview(repoIds, range, now);
   const title = TIME_RANGE_LABELS[range];
-  if (summary === undefined || impact === undefined) return <CenteredSpinner label="Loading usage" />;
+  if (summary === undefined || prsMerged === undefined) return <CenteredSpinner label="Loading usage" />;
   if (summary.totals.completions === 0) {
     return (
       <SettingsSection title={title} bodyVariant="list">
@@ -48,7 +39,7 @@ export function UsageOverview({ repoIds, range, now }: { repoIds: Id<"githubRepo
   const { totals } = summary;
   const figures = [
     { label: "Spend", value: formatCost(totals.costUsd), note: "API-equivalent cost in USD" },
-    { label: "Cost per merged PR", value: formatCostPerMergedPr(totals.costUsd, impact.prsMerged), note: `${impact.prsMerged} PRs merged` },
+    { label: "Cost per merged PR", value: formatCostPerMergedPr(totals.costUsd, prsMerged), note: `${prsMerged} PRs merged` },
     { label: "Cache savings", value: formatCost(totals.cacheSavingsUsd), note: "Versus paying the input rate on cache reads" },
     { label: "Completions", value: totals.completions.toLocaleString("en-GB") },
     { label: "Input tokens", value: formatTokens(totals.inputTokens) },

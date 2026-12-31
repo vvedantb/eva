@@ -12,7 +12,6 @@ export function useChangelog() {
   const { results, status, loadMore } = usePaginatedQuery(
     api.changelog.listChangelog, {}, { initialNumItems: PAGE_SIZE },
   );
-  // Successful runs without a published summary can leave an entire page empty.
   useEffect(() => {
     if (results.length === 0 && status === "CanLoadMore") loadMore(PAGE_SIZE);
   }, [results.length, status, loadMore]);

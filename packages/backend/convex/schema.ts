@@ -268,6 +268,7 @@ const schema = defineSchema({
     review: sessionFields.review,
   }).index("by_project", ["projectId"]),
   sessions: defineTable(sessionFields)
+    .index("by_repo_pr_state", ["repoId", "prState"])
     .index("by_repo_setup_pending", ["repoId", "sandboxSetupPending"])
     .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])

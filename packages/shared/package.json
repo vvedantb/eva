@@ -91,6 +91,7 @@
     "./connectorStatus": "./src/connectorStatus.ts",
     "./envVars": "./src/envVars.ts",
     "./usageFormat": "./src/usageFormat.ts",
+    "./usageOverview": "./src/usageOverview.ts",
     "./usageLogs": "./src/usageLogs.ts",
     "./runsPage": "./src/runsPage.ts",
     "./changelog": "./src/changelog.ts",
