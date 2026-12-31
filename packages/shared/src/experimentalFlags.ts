@@ -73,6 +73,11 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
         description: "Show a button in the preview toolbar that floats the preview in a mini player.",
       },
       {
+        key: "floatingAgentBrowser",
+        title: "Floating agent browser",
+        description: "On the web, show the agent's browser in a small window while it browses and the Browser tab is out of view.",
+      },
+      {
         key: "hideChatJumpRail",
         title: "Hide message jump rail",
         description: "Remove the message ticks at the side of every chat on the web.",

@@ -7,6 +7,7 @@ const FLAGS = [
   /claudeStyleActivity|Claude-style/i,
   /workspaceTabs|Editor, Computer/i,
   /popOutPreview|pop[- ]?out preview/i,
+  /floatingAgentBrowser|floating agent browser/i,
   /hideChatJumpRail|jump rail/i,
   /simple ?view/i,
   /voiceDictation|voice dictation/i,

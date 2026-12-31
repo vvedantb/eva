@@ -66,6 +66,7 @@ interface SandboxIframeServiceProps {
   autoStartKey?: number;
   externalHref?: string;
   wake?: SandboxWake;
+  viewOnly?: boolean;
 }
 
 export function SandboxIframeService({
@@ -93,6 +94,7 @@ export function SandboxIframeService({
   autoStartKey,
   externalHref,
   wake,
+  viewOnly = false,
 }: SandboxIframeServiceProps) {
   const [cachedUrl, setCachedUrl] = useSessionStorage<string | null>(
     `eva:${cacheNamespace}:${cacheKey}:${sandboxId ?? "no-sandbox"}`,
@@ -126,6 +128,7 @@ export function SandboxIframeService({
     transform: ((url: string) => string) | undefined,
   ) => {
     const finalUrl = transform ? transform(rawUrl) : rawUrl;
+    handledAutoStartKey.current = autoStartKey;
     setUrl(finalUrl);
     setState("running");
     setCachedUrl(stripPreviewGrant(finalUrl));
@@ -220,6 +223,7 @@ export function SandboxIframeService({
 
   const stop = async () => {
     if (!sandboxId) return;
+    handledAutoStartKey.current = autoStartKey;
     generation.current += 1;
     stopPolling();
     setState("idle");
@@ -240,7 +244,6 @@ export function SandboxIframeService({
         autoStartKey !== undefined &&
         handledAutoStartKey.current !== autoStartKey
       ) {
-        handledAutoStartKey.current = autoStartKey;
         void start();
         return;
       }
@@ -323,7 +326,7 @@ export function SandboxIframeService({
 
   return (
     <div className="h-full flex flex-col" ref={containerRef}>
-      {url && state === "running" && (
+      {url && state === "running" && !viewOnly && (
         <div className="flex items-center justify-end gap-1 pb-1 mb-1 px-2 py-1">
           <Button
             size="icon"
@@ -388,6 +391,7 @@ export function SandboxIframeService({
             src={ensureHttps(url)}
             className="absolute inset-0 w-full h-full border-0"
             allow={iframeAllow}
+            inert={viewOnly}
           />
         )}
       </div>

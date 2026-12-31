@@ -177,6 +177,11 @@ export function ProjectSandboxPanel({
     if (isProjectSandboxTab(tab)) onSelectTab(tab);
   };
 
+  const showBrowserTab = (tab: "browser" | "task-browser") => {
+    onSelectTab(tab);
+    if (collapsed) onToggle?.();
+  };
+
   const enabledTabs = withBrowserTab(panes.enabledTabs).filter(
     (tab) => !isCodeOnlyTab(tab),
   );
@@ -251,6 +256,7 @@ export function ProjectSandboxPanel({
               tab={activeTab}
               collapsed={collapsed}
               onSelectTab={onSelectTab}
+              onShowBrowserTab={() => showBrowserTab("task-browser")}
               onOpenFile={onOpenTaskFile}
             />
           ) : null}
@@ -301,6 +307,9 @@ export function ProjectSandboxPanel({
               isSandboxStarting={isSandboxStarting}
               autoWakeEligible={autoWakeEligible}
               presenceEnabled={!collapsed}
+              onShowBrowserTab={
+                taskSelected ? undefined : () => showBrowserTab("browser")
+              }
               miniPlayer={undefined}
             />
           </ReviewChatTargetProvider>

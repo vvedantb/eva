@@ -294,6 +294,14 @@ export function SandboxPanel({
             isSandboxStarting={isSandboxStarting}
             presenceEnabled={isRouteActive && !collapsed}
             autoWakeEligible={autoWakeEligible}
+            onShowBrowserTab={
+              hasCode && isRouteActive
+                ? () => {
+                    onTabChange("browser");
+                    if (collapsed) onToggle?.();
+                  }
+                : undefined
+            }
             previewPortOptions={previewPortOptions(
               sessionRepos,
               devPort ?? DEFAULT_PREVIEW_PORT,
