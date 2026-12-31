@@ -2,7 +2,7 @@ import { normalizeAIModel, storedTraitsFromRepoDefaults, type api, type Doc } fr
 import { FALLBACK_GIT_BASE_BRANCH, appLeafName, repoDisplayLabel, DEFAULT_SANDBOX_SIZE, SANDBOX_SIZE_OPTIONS } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { useDraftField } from "@eva/shared/draftField";
-import { isAppRepo, withAddedDomain } from "@eva/shared/repoSettings";
+import { isAppRepo, PR_REVIEW_SWITCH, withAddedDomain } from "@eva/shared/repoSettings";
 import { IconSettings, IconX } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
@@ -120,6 +120,14 @@ function RepositorySettings({ repo }: { repo: Repo }) {
           onCheckedChange={(on) => commit({ agentMemoryEnabled: on })}
         />
         <AveRepoSwitchRow repoId={repo._id} />
+      </SettingsSection>
+      <SettingsSection title="Pull requests" bodyVariant="list">
+        <SwitchRow
+          title={PR_REVIEW_SWITCH.title}
+          description={PR_REVIEW_SWITCH.description}
+          checked={repo.prReviewEnabled === true}
+          onCheckedChange={(on) => commit({ prReviewEnabled: on })}
+        />
       </SettingsSection>
       <SettingsSection title="This app">
         <View className="gap-5">

@@ -207,6 +207,7 @@ export const updateConfig = authMutation({
     sessionsVncEnabled: v.optional(v.boolean()),
     sessionsVscodeEnabled: v.optional(v.boolean()),
     agentMemoryEnabled: v.optional(v.boolean()),
+    prReviewEnabled: v.optional(v.boolean()),
     sandboxSize: v.optional(sandboxSizeValidator),
     deploymentProjectName: v.optional(v.string()),
     domains: v.optional(v.array(v.string())),
@@ -236,6 +237,8 @@ export const updateConfig = authMutation({
       sharedPatch.sessionsVscodeEnabled = args.sessionsVscodeEnabled;
     if (args.agentMemoryEnabled !== undefined)
       sharedPatch.agentMemoryEnabled = args.agentMemoryEnabled;
+    if (args.prReviewEnabled !== undefined)
+      sharedPatch.prReviewEnabled = args.prReviewEnabled;
 
     const siblingIds = await findAllSiblingRepoIds(ctx.db, args.repoId);
     for (const siblingId of siblingIds) {

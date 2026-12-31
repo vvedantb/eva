@@ -1,3 +1,8 @@
+export const PR_REVIEW_SWITCH = {
+  title: "Review PRs automatically",
+  description: "A second model reviews each PR once. This uses your Cursor or Claude plan.",
+};
+
 export function isAppRepo(repo: { rootDirectory?: string }): boolean {
   return repo.rootDirectory !== undefined;
 }
