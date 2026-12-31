@@ -17,7 +17,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Input,
   Spinner,
   Tabs,
   TabsList,
@@ -33,7 +32,6 @@ export type ComputerDialogState =
   | { kind: "closed" }
   | { kind: "adding" }
   | { kind: "install"; id: Id<"computers">; commands: Record<SetupSystem, string> }
-  | { kind: "rename"; id: Id<"computers">; name: string }
   | { kind: "freeSpace"; computer: ComputerFacts & { _id: Id<"computers"> } }
   | { kind: "remove"; id: Id<"computers">; name: string; platform: string | undefined };
 
@@ -45,7 +43,6 @@ interface ComputerDialogProps {
 }
 
 export function ComputerDialog({ state, onStateChange, computers, now }: ComputerDialogProps) {
-  const rename = useMutation(api.computers.rename);
   const remove = useMutation(api.computers.remove);
   const close = () => onStateChange({ kind: "closed" });
 
@@ -61,22 +58,6 @@ export function ComputerDialog({ state, onStateChange, computers, now }: Compute
               <Spinner size="lg" />
             </div>
           </>
-        ) : null}
-        {state.kind === "rename" ? (
-          <NameForm
-            title="Rename computer"
-            submitLabel="Save"
-            initialName={state.name}
-            onCancel={close}
-            onSubmit={async (name) => {
-              await catchMutationError(
-                rename({ computerId: state.id, name }),
-                "Couldn't rename the computer",
-                "computer-rename",
-              );
-              close();
-            }}
-          />
         ) : null}
         {state.kind === "install" ? (
           <InstallSteps
@@ -303,55 +284,5 @@ function UninstallCommand({ command }: { command: string }) {
         <IconCopy size={14} />
       </Button>
     </div>
-  );
-}
-
-function NameForm({
-  title,
-  submitLabel,
-  initialName,
-  onCancel,
-  onSubmit,
-}: {
-  title: string;
-  submitLabel: string;
-  initialName: string;
-  onCancel: () => void;
-  onSubmit: (name: string) => Promise<void>;
-}) {
-  const [name, setName] = useState(initialName);
-  const [busy, setBusy] = useState(false);
-  const canSubmit = name.trim() !== "" && !busy;
-  return (
-    <form
-      className="contents"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!canSubmit) return;
-        setBusy(true);
-        void onSubmit(name.trim()).catch(() => setBusy(false));
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
-      </DialogHeader>
-      <Input
-        autoFocus
-        aria-label="Name"
-        placeholder="Old MacBook"
-        maxLength={60}
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-      />
-      <DialogFooter>
-        <Button type="button" size="sm" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" size="sm" disabled={!canSubmit}>
-          {busy ? <Spinner size="sm" /> : null}
-          {submitLabel}
-        </Button>
-      </DialogFooter>
-    </form>
   );
 }

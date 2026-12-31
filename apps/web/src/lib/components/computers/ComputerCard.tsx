@@ -40,6 +40,10 @@ import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { SleepControlTooltip } from "@/lib/components/sandbox/SleepControlTooltip";
 import { catchMutationError } from "@/lib/utils/mutationToast";
+import {
+  RenamePopover,
+  useRenamePopover,
+} from "@/lib/components/rename/RenamePopover";
 
 type Computer = FunctionReturnType<typeof api.computers.list>[number];
 type AwakeChat = FunctionReturnType<typeof api.computers.awakeChats>[number];
@@ -50,7 +54,6 @@ export function ComputerCard({
   chats,
   now,
   index,
-  onRename,
   onFreeSpace,
   onRemove,
 }: {
@@ -59,11 +62,12 @@ export function ComputerCard({
   chats: AwakeChat[];
   now: number;
   index: number;
-  onRename: () => void;
   onFreeSpace: () => void;
   onRemove: () => void;
 }) {
   const setDefault = useMutation(api.computers.setDefault);
+  const renameComputer = useMutation(api.computers.rename);
+  const rename = useRenamePopover();
   const status = computerStatus(computer, now);
   const stats = computerStats(computer, now);
   const apps = preparedApps(computer);
@@ -71,64 +75,75 @@ export function ComputerCard({
   return (
     <ListEnter index={index} className="px-4 py-3">
       <Collapsible>
-        <div className="flex items-start gap-3">
-          <IconDeviceLaptop size={24} className="mt-1 shrink-0 text-muted-foreground" />
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <div className="flex items-center gap-2">
-              <p className="truncate text-sm font-medium">{computer.name}</p>
-              {isDefault ? <Badge variant="secondary" className="h-4 shrink-0 px-1.5 text-3xs">
-                  Default
-                </Badge> : null}
+        <RenamePopover
+          noun="computer"
+          title={computer.name}
+          onSave={(name) => renameComputer({ computerId: computer._id, name })}
+          rename={rename}
+          align="end"
+        >
+          <div className="flex items-start gap-3">
+            <IconDeviceLaptop size={24} className="mt-1 shrink-0 text-muted-foreground" />
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex items-center gap-2">
+                <p className="truncate text-sm font-medium">{computer.name}</p>
+                {isDefault ? <Badge variant="secondary" className="h-4 shrink-0 px-1.5 text-3xs">
+                    Default
+                  </Badge> : null}
+              </div>
+              <div
+                className={cn(
+                  "flex items-baseline gap-1.5 text-xs text-muted-foreground",
+                  status.kind === "failed" && "text-destructive",
+                )}
+              >
+                <StatusDot tone={COMPUTER_DOT_TONE[status.kind]} />
+                <span className="min-w-0">{computerSummary(computer, now)}</span>
+              </div>
             </div>
-            <div
-              className={cn(
-                "flex items-baseline gap-1.5 text-xs text-muted-foreground",
-                status.kind === "failed" && "text-destructive",
-              )}
-            >
-              <StatusDot tone={COMPUTER_DOT_TONE[status.kind]} />
-              <span className="min-w-0">{computerSummary(computer, now)}</span>
-            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  className="max-sm:size-10"
+                  aria-label={`Actions for ${computer.name}`}
+                >
+                  <IconDots size={16} />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                onCloseAutoFocus={rename.onMenuCloseAutoFocus}
+              >
+                <DropdownMenuItem onSelect={rename.request}>
+                  <IconPencil size={14} />
+                  Rename
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() =>
+                    void catchMutationError(
+                      setDefault({ computerId: isDefault ? null : computer._id }),
+                      "Couldn't change the default computer",
+                      "computer-default",
+                    )
+                  }
+                >
+                  <DefaultIcon size={14} />
+                  {isDefault ? COMPUTER_COPY.clearDefault : COMPUTER_COPY.makeDefault}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={onFreeSpace}>
+                  <IconEraser size={14} />
+                  {COMPUTER_COPY.freeSpace}
+                </DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onSelect={onRemove}>
+                  <IconTrash size={14} />
+                  Remove
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                className="max-sm:size-10"
-                aria-label={`Actions for ${computer.name}`}
-              >
-                <IconDots size={16} />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={onRename}>
-                <IconPencil size={14} />
-                Rename
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={() =>
-                  void catchMutationError(
-                    setDefault({ computerId: isDefault ? null : computer._id }),
-                    "Couldn't change the default computer",
-                    "computer-default",
-                  )
-                }
-              >
-                <DefaultIcon size={14} />
-                {isDefault ? COMPUTER_COPY.clearDefault : COMPUTER_COPY.makeDefault}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={onFreeSpace}>
-                <IconEraser size={14} />
-                {COMPUTER_COPY.freeSpace}
-              </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" onSelect={onRemove}>
-                <IconTrash size={14} />
-                Remove
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+        </RenamePopover>
         {stats.length > 0 ? (
           <dl className="mt-3 grid grid-cols-3 gap-4">
             {stats.map(({ label, value, percent }) => (
