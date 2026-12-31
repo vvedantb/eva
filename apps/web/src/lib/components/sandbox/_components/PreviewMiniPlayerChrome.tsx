@@ -14,12 +14,14 @@ export function PreviewMiniPlayerChrome({
   title,
   moveHandlers,
   isMoving,
+  expandLabel,
   onExpand,
   onClose,
 }: {
   title: string;
   moveHandlers: PointerGestureHandlers;
   isMoving: boolean;
+  expandLabel: string;
   onExpand: () => void;
   onClose: () => void;
 }) {
@@ -44,13 +46,13 @@ export function PreviewMiniPlayerChrome({
             type="button"
             onClick={onExpand}
             onPointerDown={(event) => event.stopPropagation()}
-            aria-label="Expand preview"
+            aria-label={expandLabel}
             className={BUTTON_CLASS}
           >
             <IconArrowsDiagonal size={14} />
           </button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">Back to session</TooltipContent>
+        <TooltipContent side="bottom">{expandLabel}</TooltipContent>
       </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>
@@ -58,7 +60,7 @@ export function PreviewMiniPlayerChrome({
             type="button"
             onClick={onClose}
             onPointerDown={(event) => event.stopPropagation()}
-            aria-label="Close preview"
+            aria-label="Close"
             className={BUTTON_CLASS}
           >
             <IconX size={14} />

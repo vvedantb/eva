@@ -157,7 +157,7 @@ A chat can run on the user's own computer instead of in the cloud.
 Tabs beside the chat:
 - Properties: the session's status, priority, base branch, labels and project. On the phone it is a tab above the chat.
 - Preview: the running app, with device sizes, Select element and comments. The link needs an Eva login and works only for this sandbox. In a new tab, the toolbar shows who else has this chat's preview open, and you see their cursors on the same page. People in Eva's own Preview tab do not show there.
-- Browser: the browser the agent drives, live.
+- Browser: the browser the agent drives, live. With the Floating agent browser [experimental feature](/settings/experimental) on (web only), it also shows in a small view-only window while the agent browses and the Browser tab is out of view.
 - Review: the PRs, with summary, timeline, checks, commits and diff.
 - Documents, Artifacts, Replies and Routines for this chat. Plan and Designs belong to \`/eva-plan\` and \`/eva-design\`.
 - Terminal: a panel below the workspace.

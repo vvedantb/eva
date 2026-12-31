@@ -12,8 +12,6 @@ const DRAG_THRESHOLD_PX = 4;
 const MIN_WIDTH_PX = 240;
 const MIN_HEIGHT_PX = 150;
 
-const STORAGE_KEY = "eva:preview-mini-player:frame";
-
 const frameSchema = z.object({
   right: z.number().finite(),
   bottom: z.number().finite(),
@@ -23,20 +21,30 @@ const frameSchema = z.object({
 
 export type PreviewMiniPlayerFrame = z.infer<typeof frameSchema>;
 
-const DEFAULT_FRAME: PreviewMiniPlayerFrame = {
-  right: 16,
-  bottom: 16,
-  width: 400,
-  height: 260,
+export interface MiniPlayerSlot {
+  storageKey: string;
+  defaultFrame: PreviewMiniPlayerFrame;
+}
+
+export const PREVIEW_SLOT: MiniPlayerSlot = {
+  storageKey: "eva:preview-mini-player:frame",
+  defaultFrame: { right: 16, bottom: 16, width: 400, height: 260 },
 };
 
-function deserializeFrame(raw: string): PreviewMiniPlayerFrame {
-  try {
-    const parsed = frameSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : DEFAULT_FRAME;
-  } catch {
-    return DEFAULT_FRAME;
-  }
+export const AGENT_BROWSER_SLOT: MiniPlayerSlot = {
+  storageKey: "eva:agent-browser-window:frame",
+  defaultFrame: { right: 72, bottom: 140, width: 400, height: 260 },
+};
+
+function frameDeserializer(fallback: PreviewMiniPlayerFrame) {
+  return (raw: string): PreviewMiniPlayerFrame => {
+    try {
+      const parsed = frameSchema.safeParse(JSON.parse(raw));
+      return parsed.success ? parsed.data : fallback;
+    } catch {
+      return fallback;
+    }
+  };
 }
 
 interface Viewport {
@@ -125,11 +133,12 @@ export interface PreviewMiniPlayerFrameApi {
 
 export function usePreviewMiniPlayerFrame(
   entryKey: string,
+  slot: MiniPlayerSlot,
 ): PreviewMiniPlayerFrameApi {
   const [savedFrame, setSavedFrame] = useLocalStorage<PreviewMiniPlayerFrame>(
-    STORAGE_KEY,
-    DEFAULT_FRAME,
-    { deserializer: deserializeFrame },
+    slot.storageKey,
+    slot.defaultFrame,
+    { deserializer: frameDeserializer(slot.defaultFrame) },
   );
   const [live, setLive] = useState<{
     kind: Gesture;

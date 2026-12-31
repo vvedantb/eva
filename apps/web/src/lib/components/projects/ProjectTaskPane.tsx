@@ -33,12 +33,14 @@ export function ProjectTaskPane({
   tab,
   collapsed,
   onSelectTab,
+  onShowBrowserTab,
   onOpenFile,
 }: {
   row: ProjectTaskListRow;
   tab: PaneTaskTab;
   collapsed: boolean;
   onSelectTab: (tab: ProjectTaskTab) => void;
+  onShowBrowserTab: () => void;
   onOpenFile: (path: string) => void;
 }) {
   const { _id: taskId, prUrl } = row;
@@ -102,6 +104,7 @@ export function ProjectTaskPane({
                   isBusy: hasActiveRun,
                 })}
                 onScreen={!collapsed}
+                onShowBrowserTab={onShowBrowserTab}
               />
             ) : null}
           </div>
@@ -123,6 +126,7 @@ function ProjectTaskSandboxPanes({
   isSandboxStarting,
   autoWakeEligible,
   onScreen,
+  onShowBrowserTab,
 }: {
   taskId: Id<"sessions">;
   owner: SandboxOwner;
@@ -135,6 +139,7 @@ function ProjectTaskSandboxPanes({
   isSandboxStarting: boolean;
   autoWakeEligible: boolean;
   onScreen: boolean;
+  onShowBrowserTab: () => void;
 }) {
   const panes = useSandboxPanes({
     owner,
@@ -188,6 +193,7 @@ function ProjectTaskSandboxPanes({
           autoWakeEligible={autoWakeEligible}
           presenceEnabled={onScreen}
           onScreen={onScreen}
+          onShowBrowserTab={onShowBrowserTab}
           miniPlayer={undefined}
         />
       </ReviewChatTargetProvider>

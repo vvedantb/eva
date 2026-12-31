@@ -26,6 +26,7 @@ interface DesktopPanelProps {
   onReleaseLock?: () => void;
   externalHref?: string;
   wake?: SandboxWake;
+  viewOnly?: boolean;
 }
 
 const SURFACE_COPY = {
@@ -82,6 +83,7 @@ export function DesktopPanel({
   onReleaseLock,
   externalHref,
   wake,
+  viewOnly,
 }: DesktopPanelProps) {
   const copy = SURFACE_COPY[surface];
   const toggleDesktopServer = useAction(api.sandbox.toggleDesktopServer);
@@ -147,6 +149,7 @@ export function DesktopPanel({
         autoStartKey={autoStartKey}
         externalHref={externalHref}
         wake={wake}
+        viewOnly={viewOnly}
       />
       {showLockOverlay ? (
         <>
