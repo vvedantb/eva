@@ -31,25 +31,28 @@ export interface FieldFormProps {
 /**
  * A one-field form in a popover, in place of a dialog. `opensFrom: "trigger"`
  * makes the child toggle it; "anchor" only places it under the child, for a
- * menu item or another control that sets `open`.
+ * menu item or another control that sets `open`. `modal` keeps focus inside, for
+ * a menu that cannot be told to leave it there.
  */
 export function FieldPopover({
   open,
   onOpenChange,
   opensFrom,
   align = "start",
+  modal = false,
   children,
   ...form
 }: FieldFormProps & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   opensFrom: "trigger" | "anchor";
-  align?: "start" | "end";
+  align?: "start" | "center" | "end";
+  modal?: boolean;
   children: ReactElement;
 }) {
   const Target = opensFrom === "trigger" ? PopoverTrigger : PopoverAnchor;
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    <Popover open={open} onOpenChange={onOpenChange} modal={modal}>
       <Target asChild>{children}</Target>
       {open ? (
         <PopoverContent
