@@ -18,7 +18,7 @@ export { canResendRunEmail, canRunByHand, type RunEmail } from "@eva/backend";
 export const CRON_TRIGGER: AutomationTrigger = { kind: "cron" };
 
 export const AUTO_MERGE_DESCRIPTION =
-  "Merges without a person's approval once every check passes. You merge fixes that touch the schema, migrations, CI, tests that were removed or skipped, or a check and its limits.";
+  "Merges without a person's approval once every check and Eva's PR review pass. While PR reviews are off, you merge every fix. You always merge fixes that touch the schema, migrations, CI, tests that were removed or skipped, or a check and its limits.";
 
 export function automationTriggerOf(automation: { trigger?: AutomationTrigger }): AutomationTrigger {
   return automation.trigger ?? CRON_TRIGGER;

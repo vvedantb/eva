@@ -6,6 +6,7 @@ import {
   type StoredModelTraits,
 } from "@eva/backend";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
+import { PR_REVIEW_SWITCH } from "@eva/shared/repoSettings";
 import {
   Switch,
   SettingsField,
@@ -25,6 +26,7 @@ type RepoConfigFields = {
   defaultUse1mContext?: boolean;
   defaultFastMode?: boolean;
   agentMemoryEnabled?: boolean;
+  prReviewEnabled?: boolean;
 };
 
 type UpdateRepoConfig = (args: {
@@ -36,6 +38,7 @@ type UpdateRepoConfig = (args: {
   defaultUse1mContext?: boolean;
   defaultFastMode?: boolean;
   agentMemoryEnabled?: boolean;
+  prReviewEnabled?: boolean;
 }) => void;
 
 export function RepositorySettingsSection({
@@ -114,6 +117,22 @@ export function RepositorySettingsSection({
           }
         />
         <AveRepoToggleRow repoId={repoId} />
+      </SettingsSection>
+
+      <SettingsSection title="Pull requests" bodyVariant="list">
+        <SettingsToggleRow
+          title={PR_REVIEW_SWITCH.title}
+          description={PR_REVIEW_SWITCH.description}
+          action={
+            <Switch
+              checked={repo.prReviewEnabled === true}
+              onCheckedChange={(nextOn) =>
+                updateConfig({ repoId, prReviewEnabled: nextOn })
+              }
+              aria-label={PR_REVIEW_SWITCH.title}
+            />
+          }
+        />
       </SettingsSection>
     </>
   );

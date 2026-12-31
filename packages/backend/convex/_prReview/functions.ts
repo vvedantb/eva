@@ -71,17 +71,23 @@ async function chatRequests(
   return requests;
 }
 
-/** Starts Eva's one review of a PR. A PR that has a review, in any state, gets no other. */
+/**
+ * Starts Eva's one review of a PR, when its repo has reviews on. A PR that has a
+ * review, in any state, gets no other.
+ */
 export async function startPrReview(
   ctx: MutationCtx,
   pr: Doc<"pullRequests">,
   headSha: string,
 ): Promise<void> {
-  const existing = await ctx.db
-    .query("prReviews")
-    .withIndex("by_pr_url", (q) => q.eq("prUrl", pr.prUrl))
-    .first();
-  if (existing !== null) return;
+  const [repo, existing] = await Promise.all([
+    ctx.db.get(pr.repoId),
+    ctx.db
+      .query("prReviews")
+      .withIndex("by_pr_url", (q) => q.eq("prUrl", pr.prUrl))
+      .first(),
+  ]);
+  if (repo?.prReviewEnabled !== true || existing !== null) return;
   const reviewId = await ctx.db.insert("prReviews", {
     repoId: pr.repoId,
     pullRequestId: pr._id,
