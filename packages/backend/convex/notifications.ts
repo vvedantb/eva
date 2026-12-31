@@ -381,12 +381,20 @@ export async function ownedNotifications(
   return owned;
 }
 
-/** Start at server time and include ties when the listener advances past a burst. */
+/** Seed the listener with the latest eligible timestamp, including every alert tied there. */
 export const toastFeed = scopedListQuery({
   args: { since: v.union(v.number(), v.null()) },
   returns: v.object({ since: v.number(), notifications: v.array(notificationValidator) }),
   handler: async (ctx, args) => {
-    const since = args.since ?? Date.now();
+    let since = args.since;
+    if (since === null) {
+      const latest = await ctx.db.query("notifications")
+        .withIndex("by_user_toast", q => q.eq("userId", ctx.userId).gt("toastAt", undefined))
+        .order("desc")
+        .first();
+      if (latest?.toastAt === undefined) return { since: 0, notifications: [] };
+      since = latest.toastAt;
+    }
     const rows = await ctx.db.query("notifications")
       .withIndex("by_user_toast", q => q.eq("userId", ctx.userId).gte("toastAt", since))
       .order("desc")

@@ -59,11 +59,15 @@ describe("notification urgency", () => {
     const f = await fixture();
     const viewer = f.t.withIdentity({ subject: CLERK_ID });
     const feed = (since: number | null) => viewer.query(api.notifications.toastFeed, { since });
+    expect(await feed(null)).toEqual({ since: 0, notifications: [] });
     await f.t.run(async ({ db }) => {
       await db.patch(f.assigned, { toastAt: 1 });
+      await db.patch(f.high, { toastAt: 2 });
+      await db.patch(f.normal, { toastAt: 2 });
     });
     const opened = await feed(null);
-    expect(opened.notifications).toEqual([]);
+    expect(opened.since).toBe(2);
+    expect(opened.notifications.map(n => n._id)).toEqual([f.normal, f.high]);
     const burst = await f.t.run(async ctx => {
       const other = await ctx.db.insert("users", { clerkId: "other" });
       await createNotification(ctx, { userId: other, title: "Other user" });
@@ -73,18 +77,18 @@ describe("notification urgency", () => {
       return [second, first];
     });
     const arrived = await feed(opened.since);
-    expect(arrived.notifications.map(n => n._id)).toEqual(burst);
+    expect(arrived.notifications.map(n => n._id)).toEqual([...burst, f.normal, f.high]);
     await f.t.mutation(internal.notifications.setUrgency, {
       notificationId: f.unrouted, urgency: "high",
     });
     const routed = await feed(arrived.since);
     expect(routed.notifications.map(n => n._id)).toContain(f.unrouted);
     await viewer.mutation(api.notifications.archiveMany, { ids: burst });
-    expect((await feed(opened.since)).notifications.map(n => n._id)).toEqual([f.unrouted]);
+    expect((await feed(arrived.since)).notifications.map(n => n._id)).toEqual([f.unrouted]);
     await f.t.mutation(internal.notifications.setUrgency, {
       notificationId: f.unrouted, urgency: "low",
     });
-    expect((await feed(opened.since)).notifications).toEqual([]);
+    expect((await feed(arrived.since)).notifications).toEqual([]);
   }, TIMEOUT_MS);
 
   test(

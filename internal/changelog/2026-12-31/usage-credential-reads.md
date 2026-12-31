@@ -7,7 +7,7 @@
 ## After
 - The compact provider record tracks token presence. The indicator and manual refresh use the same lookup, with team credentials taking precedence.
 - Account pickers reuse the viewer's repository access scope and still check session privacy. Provider-specific reads use a separate index to keep the unfiltered account order.
-- Web alerts start at server time. A mention can arrive later when routing finishes. Inbox history, email and mobile push keep their existing behavior.
+- Web alerts start at the latest delivery timestamp. A mention can arrive later when routing finishes. Inbox history, email and mobile push keep their existing behavior.
 
 ## Research
 - The usage query read 231,294 bytes across twelve calls in a short production sample. Eight calls missed the cache.
