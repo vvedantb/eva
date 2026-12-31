@@ -218,13 +218,18 @@ export function automationTools(
     );
   }
 
-  function listRuns(automationId: string): Promise<Run[]> {
-    return mcpCallAsUser(
+  async function listRuns(automationId: string, numItems: number): Promise<Run[]> {
+    const result = await mcpCallAsUser(
       ctx,
       clerkUserId,
-      { type: "query", path: "automations:listRuns", args: { automationId } },
-      z.array(runSchema),
+      {
+        type: "query",
+        path: "automations:listRuns",
+        args: { automationId, paginationOpts: { cursor: null, numItems } },
+      },
+      z.object({ page: z.array(runSchema) }),
     );
+    return result.page;
   }
 
   const notFound = () =>
@@ -289,7 +294,7 @@ A shared monorepo automation appears once, under the first app that surfaces it.
 
           const automations = await Promise.all(
             rows.map(async ({ repo, automation }) => {
-              const [lastRun] = await listRuns(automation._id);
+              const [lastRun] = await listRuns(automation._id, 1);
               return {
                 id: automation._id,
                 numId: automation.numId ?? null,
@@ -338,6 +343,7 @@ Each finding has an "id" for create_sessions_from_automation_findings, a severit
         automationId: automationIdArg,
         limit: z
           .number()
+          .int()
           .min(1)
           .max(50)
           .default(10)
@@ -347,7 +353,7 @@ Each finding has an "id" for create_sessions_from_automation_findings, a severit
         guarded(async () => {
           const automation = await getAutomation(automationId);
           if (!automation) return notFound();
-          const runs = (await listRuns(automationId)).slice(0, limit);
+          const runs = await listRuns(automationId, limit);
           return toolJsonResult({
             automation: {
               id: automation._id,
@@ -504,7 +510,7 @@ Rejected when the automation has no prompt or already has a run queued or runnin
             },
             z.null(),
           );
-          const [run] = await listRuns(automationId);
+          const [run] = await listRuns(automationId, 1);
           return toolJsonResult({
             started: true,
             runId: run?._id ?? null,
@@ -531,7 +537,7 @@ Rejected when the automation has no prompt or already has a run queued or runnin
         guarded(async () => {
           const automation = await getAutomation(automationId);
           if (!automation) return notFound();
-          const run = (await listRuns(automationId)).find(
+          const run = (await listRuns(automationId, 50)).find(
             (candidate) => candidate._id === runId,
           );
           if (!run) {

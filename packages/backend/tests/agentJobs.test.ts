@@ -187,6 +187,32 @@ describe("startAgentJob", () => {
   );
 });
 
+test("automation history pages newest first and detects active runs outside the page", async () => {
+  const { t, repoId, automationId, owner, stranger, runId } = await createFixture();
+  await t.run(async (ctx) => {
+    for (let startedAt = 1; startedAt <= 6; startedAt++) {
+      await ctx.db.insert("automationRuns", {
+        repoId, automationId, startedAt, status: "success", acknowledged: true,
+      });
+    }
+  });
+  const args = { automationId, paginationOpts: { cursor: null, numItems: 1 } };
+  const latest = await owner.query(api.automations.listRuns, args);
+  expect(latest.page.map(r => r.startedAt)).toEqual([6]);
+  const older = await owner.query(api.automations.listRuns, {
+    automationId, paginationOpts: { cursor: latest.continueCursor, numItems: 5 },
+  });
+  expect(older.page.map(r => r.startedAt)).toEqual([5, 4, 3, 2, 1]);
+  const active = () => owner.query(api.automations.hasActiveRun, { automationId });
+  expect(await active()).toBe(true);
+  await t.run(ctx => ctx.db.patch(runId, { status: "queued" }));
+  expect(await active()).toBe(true);
+  await t.run(ctx => ctx.db.patch(runId, { status: "cancelled" }));
+  expect(await active()).toBe(false);
+  await expect(stranger.query(api.automations.hasActiveRun, { automationId })).rejects.toThrow("Not authorized");
+  await expect(stranger.query(api.automations.listRuns, args)).rejects.toThrow("Not authorized");
+}, TIMEOUT_MS);
+
 describe("agentJobs:handleCompletion", () => {
   test("automation steps stay out of replays and history, and only members can open them", async () => {
     const f = await createFixture();
@@ -196,7 +222,9 @@ describe("agentJobs:handleCompletion", () => {
     const log = JSON.stringify([{ type: "bash", output: { text: "x".repeat(50_000) } }]);
     await f.owner.mutation(api.agentJobs.handleCompletion, { entityId: f.runId, ...lease, ...reply, activityLog: log });
     expect(send.mock.calls[0]?.[1]).toMatchObject({ value: { activityLog: null } });
-    const [run] = await f.owner.query(api.automations.listRuns, { automationId: f.automationId });
+    const { page: [run] } = await f.owner.query(api.automations.listRuns, {
+      automationId: f.automationId, paginationOpts: { cursor: null, numItems: 1 },
+    });
     expect(run.activityLog).toBeUndefined();
     expect(run.activityLogId).toBeDefined();
     expect(await f.owner.query(api.automations.runActivity, { runId: f.runId })).toBe(log);

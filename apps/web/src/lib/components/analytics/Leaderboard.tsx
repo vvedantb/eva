@@ -9,8 +9,8 @@ import { ScoreBar } from "./ScoreBar";
 import { StatusChip } from "./StatusChip";
 
 type LeaderboardEntry = FunctionReturnType<
-  typeof api.analytics.getLeaderboard
->[number];
+  typeof api.analytics.getImpactStats
+>["leaderboard"][number];
 
 interface LeaderboardProps {
   entries: LeaderboardEntry[];

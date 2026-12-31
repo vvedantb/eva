@@ -120,7 +120,7 @@ export function isAutomationRunActive(status: string): boolean {
   return status === "running" || status === "queued";
 }
 
-export type AutomationRun = FunctionReturnType<typeof api.automations.listRuns>[number];
+export type AutomationRun = FunctionReturnType<typeof api.automations.listRuns>["page"][number];
 
 export const MAKE_VIDEO_DESCRIPTION =
   "After each successful run, an agent records the app and makes a video of the report, with titles and music.";

@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { getStartTime, getPreviousStartTime, impactTimeline, TIME_RANGES } from "@eva/shared/statsRange";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalQuery, type DatabaseReader } from "./_generated/server";
 import { accessibleRepoIds, authQuery, hasRepoAccess } from "./functions";
@@ -222,23 +223,100 @@ export const getShipRateStats = authQuery({
   },
 });
 
+const impactArgs = {
+  repoIds: repoIdsArg,
+  range: v.union(...TIME_RANGES.map(range => v.literal(range))),
+  now: v.number(),
+};
+
+async function impactLeaderboard(
+  db: DatabaseReader,
+  filteredTasks: WorkStat[],
+  filteredSessions: Doc<"sessions">[],
+  prs: TaskPr[],
+) {
+  const prsByTaskId = groupByTask(prs);
+  const userStats = new Map<
+    Id<"users">,
+    { tasksCompleted: number; prsCreated: number; sessionsWithPr: number }
+  >();
+  for (const task of filteredTasks) {
+    if (!task.createdBy) continue;
+    const cur = userStats.get(task.createdBy) ?? {
+      tasksCompleted: 0,
+      prsCreated: 0,
+      sessionsWithPr: 0,
+    };
+    if (task.status === "done") cur.tasksCompleted++;
+    cur.prsCreated += prsByTaskId.get(task._id)?.length ?? 0;
+    userStats.set(task.createdBy, cur);
+  }
+  for (const session of filteredSessions) {
+    if (session.prUrl) {
+      const cur = userStats.get(session.userId) ?? {
+        tasksCompleted: 0,
+        prsCreated: 0,
+        sessionsWithPr: 0,
+      };
+      cur.sessionsWithPr++;
+      userStats.set(session.userId, cur);
+    }
+  }
+  const userStatEntries = [...userStats.entries()];
+  const leaderboardUsers = await Promise.all(
+    userStatEntries.map(([userId]) => db.get(userId)),
+  );
+  const leaderboard = userStatEntries
+    .map(([userId, stats], i) => {
+      const user = leaderboardUsers[i];
+      if (!user?.clerkId) return null;
+      return {
+        userId,
+        fullName: user.fullName,
+        ...stats,
+      };
+    })
+    .filter((entry): entry is Exclude<typeof entry, null> => entry !== null);
+  return leaderboard
+    .sort(
+      (a, b) =>
+        b.prsCreated - a.prsCreated || b.tasksCompleted - a.tasksCompleted,
+    )
+    .slice(0, 5);
+
+}
+
+/** Keep chart counts per occurrence, even when the headline deduplicates PR URLs. */
+function prTimeline(
+  sessions: Doc<"sessions">[],
+  prs: TaskPr[],
+  window: ReturnType<typeof impactTimeline>,
+) {
+  const counts = Array<number>(window.length).fill(0);
+  function add(timestamp: number) {
+    const index = Math.floor((timestamp - window.timelineStart) / window.bucketSizeMs);
+    if (index >= 0 && index < counts.length) counts[index]++;
+  }
+  for (const pr of prs) add(pr.createdAt);
+  for (const session of sessions) if (session.prUrl) add(session._creationTime);
+  return counts;
+}
+
 /**
- * Returns aggregate impact metrics across the given apps, with optional
- * period comparison. Each task, session and project belongs to one app, and
- * PRs count once by URL, so joining apps never double counts.
- *
- * The comparison window is the caller's to supply. Deriving it here from
- * `Date.now()` looked simpler and was wrong: Convex invalidates a query on its
- * data, never on the clock, so the "previous period" stayed pinned to whenever
- * the result was first computed.
+ * The leaderboard and PR chart share the current and previous periods' reads.
+ * The client supplies a quantised clock so historical windows stay cacheable.
  */
 export const getImpactStats = authQuery({
-  args: {
-    repoIds: repoIdsArg,
-    startTime: v.optional(v.number()),
-    previousStartTime: v.optional(v.number()),
-  },
+  args: impactArgs,
   returns: v.object({
+    leaderboard: v.array(v.object({
+      userId: v.id("users"),
+      fullName: v.optional(v.string()),
+      tasksCompleted: v.number(),
+      prsCreated: v.number(),
+      sessionsWithPr: v.number(),
+    })),
+    prsByBucket: v.array(v.number()),
     prsShipped: v.number(),
     tasksRan: v.number(),
     totalSessions: v.number(),
@@ -259,8 +337,11 @@ export const getImpactStats = authQuery({
   }),
   handler: async (ctx, args) => {
     const repoIds = await accessibleRepoIds(ctx.db, args.repoIds, ctx.userId);
+    const window = impactTimeline(args.range, args.now);
     if (repoIds.length === 0) {
       return {
+        leaderboard: [],
+        prsByBucket: prTimeline([], [], window),
         prsShipped: 0,
         tasksRan: 0,
         totalSessions: 0,
@@ -274,11 +355,8 @@ export const getImpactStats = authQuery({
         agentWorkMs: 0,
       };
     }
-    const startTime = args.startTime;
-    const rangeStart =
-      args.previousStartTime !== undefined
-        ? args.previousStartTime
-        : args.startTime;
+    const startTime = getStartTime(args.range, args.now);
+    const rangeStart = getPreviousStartTime(args.range, args.now);
 
     const [{ sessions, tasks: allTasks }, projects, runs, prs] = await Promise.all([
       readImpactWork(ctx.db, repoIds, rangeStart),
@@ -292,18 +370,25 @@ export const getImpactStats = authQuery({
         readRepoTaskPrs(ctx.db, repoId, rangeStart),
       ),
     ]);
-    const doneTasks = allTasks.filter((task) => task.status === "done");
-    const doneRunCounts = rangeStart === undefined
-      ? undefined
-      : await Promise.all(doneTasks.map((task) => countTaskRuns(ctx.db, task._id, 2)));
     const runsByTaskId = groupByTask(runs);
     const prsByTaskId = groupByTask(prs);
-    const runCountByTaskId = new Map<Id<"sessions">, number>(
-      doneTasks.map((task, i) => [
-        task._id,
-        doneRunCounts?.[i] ?? runsByTaskId.get(task._id)?.length ?? 0,
-      ]),
-    );
+    const doneTasks = allTasks.filter(task => task.status === "done");
+    // First-try rate only distinguishes zero, one and multiple lifetime runs.
+    const [leaderboard, counts] = await Promise.all([
+      impactLeaderboard(
+        ctx.db,
+        allTasks.filter(task => startTime === undefined || task.updatedAt >= startTime),
+        sessions.filter(session => startTime === undefined || session._creationTime >= startTime),
+        prs.filter(pr => startTime === undefined || pr.createdAt >= startTime),
+      ),
+      Promise.all(doneTasks.map(task => {
+        const seen = runsByTaskId.get(task._id)?.length ?? 0;
+        if (rangeStart === undefined || seen >= 2) return seen;
+        return countTaskRuns(ctx.db, task._id, 2);
+      })),
+    ]);
+    const runCountByTaskId = new Map(doneTasks.map((task, i) => [task._id, counts[i]]));
+    const prsByBucket = prTimeline(sessions, prs, window);
 
     function median(values: number[]): number | undefined {
       if (values.length === 0) return undefined;
@@ -396,8 +481,8 @@ export const getImpactStats = authQuery({
 
     const { internal: currentInternal, ...current } = computeStats(startTime);
 
-    if (startTime !== undefined && args.previousStartTime !== undefined) {
-      const prev = computeStats(args.previousStartTime);
+    if (rangeStart !== undefined) {
+      const prev = computeStats(rangeStart);
       const prevTasksCompleted = prev.tasksCompleted - current.tasksCompleted;
       const prevTasksRan = prev.tasksRan - current.tasksRan;
       const prevDoneWithRuns =
@@ -406,6 +491,8 @@ export const getImpactStats = authQuery({
         prev.internal.firstTryTasks - currentInternal.firstTryTasks;
       return {
         ...current,
+        leaderboard,
+        prsByBucket,
         prevPrsShipped: prev.prsShipped - current.prsShipped,
         prevTasksRan,
         prevTasksCompleted,
@@ -419,7 +506,7 @@ export const getImpactStats = authQuery({
       };
     }
 
-    return current;
+    return { ...current, leaderboard, prsByBucket };
   },
 });
 
@@ -463,90 +550,35 @@ export const getActiveUsers = authQuery({
   },
 });
 
-/**
- * Per bucket from `startTime` to `endTime`: PRs shipped (task PRs plus
- * standalone sessions with a PR) and completed runs by type (`logs.entityType`).
- *
- * `endTime` is the caller's rather than `Date.now()`: the bucket list is part of
- * the cached result, so a clock read here would keep returning the buckets that
- * existed when the chart was first drawn.
- */
-export const getActivityTimeline = authQuery({
-  args: {
-    repoIds: repoIdsArg,
-    startTime: v.number(),
-    endTime: v.number(),
-    bucketSizeMs: v.number(),
-  },
-  returns: v.array(
-    v.object({
-      date: v.number(),
-      prsShipped: v.number(),
-      runsByType: v.array(
-        v.object({ entityType: v.string(), count: v.number() }),
-      ),
-    }),
-  ),
+/** New completions only invalidate the run series, independently of the PR chart. */
+export const getRunTimeline = authQuery({
+  args: impactArgs,
+  returns: v.array(v.object({
+    date: v.number(),
+    runsByType: v.array(v.object({ entityType: v.string(), count: v.number() })),
+  })),
   handler: async (ctx, args) => {
     const repoIds = await accessibleRepoIds(ctx.db, args.repoIds, ctx.userId);
     if (repoIds.length === 0) return [];
-    const buckets = new Map<
-      number,
-      { prsShipped: number; runsByType: Map<string, number> }
-    >();
-    for (let t = args.startTime; t <= args.endTime; t += args.bucketSizeMs) {
-      buckets.set(t, { prsShipped: 0, runsByType: new Map() });
-    }
-    const bucketAt = (timestamp: number) =>
-      buckets.get(
-        Math.floor((timestamp - args.startTime) / args.bucketSizeMs) *
-          args.bucketSizeMs +
-          args.startTime,
-      );
-    const [prs, sessions, logs] = await Promise.all([
-      readEachApp(repoIds, (repoId) =>
-        readRepoTaskPrs(ctx.db, repoId, args.startTime),
+    const { timelineStart, bucketSizeMs, length } = impactTimeline(args.range, args.now);
+    const buckets = Array.from({ length }, () => new Map<string, number>());
+    const logs = await readEachApp(repoIds, repoId =>
+      readAllPages(cursor =>
+        pagedReader(ctx.db)
+          .query("logs")
+          .withIndex("by_repo_and_created", q =>
+            q.eq("repoId", repoId).gte("createdAt", timelineStart).lte("createdAt", args.now),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
       ),
-      readEachApp(repoIds, (repoId) =>
-        readStandaloneSessionsByRepo(ctx.db, repoId, args.startTime),
-      ),
-      readEachApp(repoIds, (repoId) =>
-        readAllPages((cursor) =>
-          pagedReader(ctx.db)
-            .query("logs")
-            .withIndex("by_repo_and_created", (q) =>
-              q
-                .eq("repoId", repoId)
-                .gte("createdAt", args.startTime)
-                .lte("createdAt", args.endTime),
-            )
-            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-        ),
-      ),
-    ]);
-    for (const pr of prs) {
-      const bucket = bucketAt(pr.createdAt);
-      if (bucket) bucket.prsShipped++;
-    }
-    for (const session of sessions) {
-      const bucket = session.prUrl ? bucketAt(session._creationTime) : undefined;
-      if (bucket) bucket.prsShipped++;
-    }
+    );
     for (const entry of logs) {
-      const bucket = bucketAt(entry.createdAt);
-      if (!bucket) continue;
-      bucket.runsByType.set(
-        entry.entityType,
-        (bucket.runsByType.get(entry.entityType) ?? 0) + 1,
-      );
+      const bucket = buckets[Math.floor((entry.createdAt - timelineStart) / bucketSizeMs)];
+      bucket.set(entry.entityType, (bucket.get(entry.entityType) ?? 0) + 1);
     }
-    return Array.from(buckets, ([date, bucket]) => ({
-      date,
-      prsShipped: bucket.prsShipped,
-      runsByType: Array.from(bucket.runsByType, ([entityType, count]) => ({
-        entityType,
-        count,
-      })),
+    return buckets.map((bucket, index) => ({
+      date: timelineStart + index * bucketSizeMs,
+      runsByType: Array.from(bucket, ([entityType, count]) => ({ entityType, count })),
     }));
   },
 });
@@ -623,80 +655,5 @@ export const getActivityHeatmap = authQuery({
     return [...dailyCounts.entries()]
       .map(([date, count]) => ({ date, count }))
       .sort((a, b) => a.date.localeCompare(b.date));
-  },
-});
-
-export const getLeaderboard = authQuery({
-  args: {
-    repoIds: repoIdsArg,
-    startTime: v.optional(v.number()),
-  },
-  returns: v.array(
-    v.object({
-      userId: v.id("users"),
-      fullName: v.optional(v.string()),
-      tasksCompleted: v.number(),
-      prsCreated: v.number(),
-      sessionsWithPr: v.number(),
-    }),
-  ),
-  handler: async (ctx, args) => {
-    const repoIds = await accessibleRepoIds(ctx.db, args.repoIds, ctx.userId);
-    if (repoIds.length === 0) return [];
-    const startTime = args.startTime;
-    const [{ sessions: filteredSessions, tasks: filteredTasks }, prs] = await Promise.all([
-      readImpactWork(ctx.db, repoIds, startTime),
-      readEachApp(repoIds, (repoId) =>
-        readRepoTaskPrs(ctx.db, repoId, startTime),
-      ),
-    ]);
-    const prsByTaskId = groupByTask(prs);
-    const userStats = new Map<
-      Id<"users">,
-      { tasksCompleted: number; prsCreated: number; sessionsWithPr: number }
-    >();
-    for (const task of filteredTasks) {
-      if (!task.createdBy) continue;
-      const cur = userStats.get(task.createdBy) ?? {
-        tasksCompleted: 0,
-        prsCreated: 0,
-        sessionsWithPr: 0,
-      };
-      if (task.status === "done") cur.tasksCompleted++;
-      cur.prsCreated += prsByTaskId.get(task._id)?.length ?? 0;
-      userStats.set(task.createdBy, cur);
-    }
-    for (const session of filteredSessions) {
-      if (session.prUrl) {
-        const cur = userStats.get(session.userId) ?? {
-          tasksCompleted: 0,
-          prsCreated: 0,
-          sessionsWithPr: 0,
-        };
-        cur.sessionsWithPr++;
-        userStats.set(session.userId, cur);
-      }
-    }
-    const userStatEntries = [...userStats.entries()];
-    const leaderboardUsers = await Promise.all(
-      userStatEntries.map(([userId]) => ctx.db.get(userId)),
-    );
-    const leaderboard = userStatEntries
-      .map(([userId, stats], i) => {
-        const user = leaderboardUsers[i];
-        if (!user?.clerkId) return null;
-        return {
-          userId,
-          fullName: user.fullName,
-          ...stats,
-        };
-      })
-      .filter((entry): entry is Exclude<typeof entry, null> => entry !== null);
-    return leaderboard
-      .sort(
-        (a, b) =>
-          b.prsCreated - a.prsCreated || b.tasksCompleted - a.tasksCompleted,
-      )
-      .slice(0, 5);
   },
 });

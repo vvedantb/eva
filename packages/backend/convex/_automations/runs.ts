@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import type { GenericDatabaseReader } from "convex/server";
+import { paginationOptsValidator, paginationResultValidator, type GenericDatabaseReader } from "convex/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { internal } from "../_generated/api";
 import {
@@ -8,7 +8,7 @@ import {
   findingTriageValidator,
   runStatusValidator,
 } from "../validators";
-import { authMutation, scopedListQuery } from "../functions";
+import { authMutation, scopedListQuery, type ScopedListCtx } from "../functions";
 import { isTerminalRunStatus, latestAutomationRun, runBadge, unreadRun, updateRunBadge } from "./runStatus";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
@@ -24,9 +24,30 @@ import { syncCheckRunLater } from "./checkRun";
 import { postRunCommentLater } from "./prComment";
 import { runVideoUrl } from "./video";
 
-export const listRuns = scopedListQuery({
+async function canReadRuns(ctx: ScopedListCtx, automationId: Id<"automations">) {
+  const automation = await ctx.db.get(automationId);
+  if (!automation) return false;
+  if (!(await ctx.canAccessRepo(automation.repoId))) throw new Error("Not authorized");
+  return true;
+}
+
+export const hasActiveRun = scopedListQuery({
   args: { automationId: v.id("automations") },
-  returns: v.array(
+  returns: v.boolean(),
+  handler: async (ctx, { automationId }) => {
+    if (!(await canReadRuns(ctx, automationId))) return false;
+    const matches = await Promise.all((["queued", "running"] as const).map(status =>
+      ctx.db.query("automationRuns")
+        .withIndex("by_automation_and_status", q => q.eq("automationId", automationId).eq("status", status))
+        .first(),
+    ));
+    return matches.some(Boolean);
+  },
+});
+
+export const listRuns = scopedListQuery({
+  args: { automationId: v.id("automations"), paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(
     v.object({
       _id: v.id("automationRuns"),
       _creationTime: v.number(),
@@ -35,10 +56,8 @@ export const listRuns = scopedListQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    const automation = await ctx.db.get(args.automationId);
-    if (!automation) return [];
-    if (!(await ctx.canAccessRepo(automation.repoId))) {
-      throw new Error("Not authorized");
+    if (!(await canReadRuns(ctx, args.automationId))) {
+      return { page: [], isDone: true, continueCursor: "" };
     }
     const runs = await ctx.db
       .query("automationRuns")
@@ -46,13 +65,14 @@ export const listRuns = scopedListQuery({
         q.eq("automationId", args.automationId),
       )
       .order("desc")
-      .take(50);
-    return await Promise.all(
-      runs.map(async (run) => ({
+      .paginate({ ...args.paginationOpts, numItems: Math.min(50, args.paginationOpts.numItems) });
+    const page = await Promise.all(
+      runs.page.map(async (run) => ({
         ...run,
         videoUrl: await runVideoUrl(ctx.storage, run),
       })),
     );
+    return { ...runs, page };
   },
 });
 

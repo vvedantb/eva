@@ -46,6 +46,12 @@ export function getBucketSize(range: TimeRange): number {
   return range === "7d" || range === "30d" ? DAY_MS : 7 * DAY_MS;
 }
 
+export function impactTimeline(range: TimeRange, now: number) {
+  const timelineStart = getStartTime(range, now) ?? now - 90 * DAY_MS;
+  const bucketSizeMs = getBucketSize(range);
+  return { timelineStart, bucketSizeMs, length: Math.floor((now - timelineStart) / bucketSizeMs) + 1 };
+}
+
 export function trendPercent(current: number, previous: number): number | null {
   if (previous === 0 && current === 0) return null;
   if (previous > 0) return Math.round(((current - previous) / previous) * 100);

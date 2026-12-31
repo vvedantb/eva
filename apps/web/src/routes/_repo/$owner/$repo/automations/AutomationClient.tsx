@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { Activity, useId, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { patchLoadedQuery } from "@vvedantb/server";
@@ -15,7 +15,6 @@ import {
   TabsTrigger,
   Textarea,
   toast,
-  tokenTransition,
   ConfirmSkipHint,
   skipConfirmTitle,
   useRequestConfirm,
@@ -25,7 +24,6 @@ import {
   SettingsSection,
 } from "@vvedantb/ui";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
-import { m } from "motion/react";
 import { IconPlayerPlay, IconTrash } from "@vvedantb/ui/icons";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { AutomationDeleteDialog } from "./_components/AutomationDeleteDialog";
@@ -36,6 +34,7 @@ import { VideoSettingsRow } from "./_components/VideoSettingsRow";
 import { TriggerSection } from "./_components/TriggerSection";
 import { useDraftField } from "@eva/shared/draftField";
 import { canRunByHand } from "@eva/shared/automations";
+import { useHasActiveRun } from "@eva/shared/automationRuns";
 import { automationTriggerOf } from "./_components/trigger";
 import { LatestRun, RunHistory } from "./_components/RunAccordion";
 import { useRepo } from "@/lib/contexts/RepoContext";
@@ -64,12 +63,7 @@ export function AutomationClient({
   const { basePath } = useRepo();
   const updateAutomation = useMutation(api.automations.update);
   const runNow = useMutation(api.automations.runNow);
-  const runs = useQuery(api.automations.listRuns, {
-    automationId: automation._id,
-  });
-  const hasActiveRun = runs?.some(
-    (r) => r.status === "queued" || r.status === "running",
-  );
+  const hasActiveRun = useHasActiveRun(automation);
   useEntityDocumentTitle(automation.title);
 
   return (
@@ -99,7 +93,7 @@ export function AutomationClient({
           <Button
             size="sm"
             variant="outline"
-            disabled={hasActiveRun === true || !automation.description}
+            disabled={hasActiveRun !== false || !automation.description}
             onClick={() =>
               catchMutationError(
                 runNow({ automationId: automation._id }),
@@ -137,41 +131,23 @@ export function AutomationClient({
       }
     >
       <div className="flex flex-col gap-4">
-        <m.div
-          initial={false}
-          animate={{ opacity: activeTab === "latest" ? 1 : 0 }}
-          transition={tokenTransition.fast}
-          className={activeTab !== "latest" ? "hidden" : undefined}
-        >
+        <Activity mode={activeTab === "latest" ? "visible" : "hidden"}>
           <LatestRun
-            run={runs?.[0]}
-            loading={runs === undefined}
             automation={automation}
             repoOwner={repoOwner}
             repoName={repoName}
           />
-        </m.div>
+        </Activity>
 
-        <m.div
-          initial={false}
-          animate={{ opacity: activeTab === "run-history" ? 1 : 0 }}
-          transition={tokenTransition.fast}
-          className={activeTab !== "run-history" ? "hidden" : undefined}
-        >
+        <Activity mode={activeTab === "run-history" ? "visible" : "hidden"}>
           <RunHistory
-            runs={runs?.slice(1)}
             automation={automation}
             repoOwner={repoOwner}
             repoName={repoName}
           />
-        </m.div>
+        </Activity>
 
-        <m.div
-          initial={false}
-          animate={{ opacity: activeTab === "settings" ? 1 : 0 }}
-          transition={tokenTransition.fast}
-          className={activeTab !== "settings" ? "hidden" : undefined}
-        >
+        <Activity mode={activeTab === "settings" ? "visible" : "hidden"}>
           {automation.systemKey === undefined ? (
             <SettingsForm
               key={automation._id}
@@ -187,7 +163,7 @@ export function AutomationClient({
               repoName={repoName}
             />
           )}
-        </m.div>
+        </Activity>
       </div>
     </PageWrapper>
   );

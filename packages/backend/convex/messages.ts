@@ -6,6 +6,7 @@ import {
   assertMessageParentAccess,
   assertMessageReadAccess,
   scopedListQuery,
+  type ScopedListCtx,
   authMutation,
 } from "./functions";
 import { messageFields, variationValidator } from "./validators";
@@ -244,6 +245,18 @@ async function resolveMessageUrls(
   return Promise.all(messages.map((m) => withMessageUrls(ctx, m)));
 }
 
+/** A folded transcript can skip the user document and unrelated preference changes. */
+async function showsTranscriptSteps(ctx: ScopedListCtx) {
+  const clerkId = ctx.scope?.clerkId;
+  if (!clerkId) return resolveExperimentalFlags(await ctx.db.get(ctx.userId)).claudeStyleActivity;
+  const optedIn = await ctx.db.query("users")
+    .withIndex("by_clerk_and_expanded_steps", q =>
+      q.eq("clerkId", clerkId).eq("experimentalFlags.claudeStyleActivity", true),
+    )
+    .first();
+  return optedIn?._id === ctx.userId;
+}
+
 /**
  * Lists all messages for a parent entity (session, doc, etc.) with resolved
  * media URLs.
@@ -281,8 +294,8 @@ export const listByParent = scopedListQuery({
   handler: async (ctx, args) => {
     await assertMessageReadAccess(ctx, args.parentId);
     const messages = await resolveMessageUrls(ctx, args.parentId, messageRange(args));
-    const showsSteps = messages.some(message => message.activityLog || message.foldedActivity)
-      && resolveExperimentalFlags(await ctx.db.get(ctx.userId)).claudeStyleActivity;
+    const showsSteps = messages.some(message => message.foldedActivity || (message.finishedAt && message.activityLog))
+      && await showsTranscriptSteps(ctx);
     return Promise.all(messages.map(async ({ foldedActivity, ...message }) => ({
       ...message,
       ...await transcriptActivity(ctx.db, { ...message, foldedActivity }, showsSteps),

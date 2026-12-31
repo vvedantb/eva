@@ -27,6 +27,7 @@ import {
 import dayjs from "@eva/shared/dates";
 import { formatDuration } from "@eva/shared/duration";
 import type { AutomationRun } from "@eva/shared/automations";
+import { useAutomationHistory } from "@eva/shared/automationRuns";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { FindingsList } from "./FindingsList";
@@ -34,21 +35,21 @@ import { RunEmailPanel } from "./RunEmailPanel";
 import { RunVideoPanel } from "./RunVideoPanel";
 
 export function LatestRun({
-  run,
-  loading,
   automation,
   repoOwner,
   repoName,
 }: {
-  run: AutomationRun | undefined;
-  loading: boolean;
   automation: Doc<"automations">;
   repoOwner: string;
   repoName: string;
 }) {
   const acknowledgeRun = useMutation(api.automations.acknowledgeRun);
 
-  if (loading) {
+  const latest = useQuery(api.automations.listRuns, {
+    automationId: automation._id,
+    paginationOpts: { numItems: 1, cursor: null },
+  });
+  if (latest === undefined) {
     return (
       <div className="flex items-center justify-center py-12">
         <UISpinner size="lg" />
@@ -56,6 +57,7 @@ export function LatestRun({
     );
   }
 
+  const [run] = latest.page;
   if (!run) {
     return (
       <Surface density="comfortable" className="text-center">
@@ -82,18 +84,17 @@ export function LatestRun({
 }
 
 export function RunHistory({
-  runs,
   automation,
   repoOwner,
   repoName,
 }: {
-  runs: AutomationRun[] | undefined;
   automation: Doc<"automations">;
   repoOwner: string;
   repoName: string;
 }) {
   const acknowledgeRun = useMutation(api.automations.acknowledgeRun);
 
+  const { runs, loadingMore, showOlder } = useAutomationHistory(automation._id);
   if (runs === undefined) {
     return (
       <div className="flex items-center justify-center py-12">
@@ -102,12 +103,11 @@ export function RunHistory({
     );
   }
 
-  if (runs.length === 0) {
+  if (runs.length <= 1 && !showOlder) {
     return (
       <Surface density="comfortable" className="text-center">
         <p className="text-sm text-muted-foreground">
-          No runs yet. Enable the automation and wait for the cron schedule to
-          trigger, or click &quot;Run Now&quot;.
+          No earlier runs.
         </p>
       </Surface>
     );
@@ -118,7 +118,7 @@ export function RunHistory({
       density="none"
       className="overflow-hidden divide-y divide-border/50"
     >
-      {runs.map((run, index) => (
+      {runs.slice(1).map((run, index) => (
         <ListEnter key={run._id} index={index}>
           <RunAccordion
             run={run}
@@ -129,6 +129,13 @@ export function RunHistory({
           />
         </ListEnter>
       ))}
+      {showOlder && (
+        <div className="flex justify-center p-2">
+          <Button variant="ghost" size="sm" disabled={loadingMore} onClick={showOlder}>
+            Show older runs
+          </Button>
+        </div>
+      )}
     </Surface>
   );
 }
