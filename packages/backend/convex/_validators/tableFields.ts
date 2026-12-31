@@ -883,6 +883,7 @@ export const githubRepoFields = {
   sessionsVncEnabled: v.optional(v.boolean()),
   sessionsVscodeEnabled: v.optional(v.boolean()),
   agentMemoryEnabled: v.optional(v.boolean()),
+  prReviewEnabled: v.optional(v.boolean()),
   sandboxSize: v.optional(sandboxSizeValidator),
   sandboxProvider: v.optional(sandboxProviderValidator),
   hidden: v.optional(v.boolean()),

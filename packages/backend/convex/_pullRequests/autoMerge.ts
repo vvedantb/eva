@@ -34,30 +34,56 @@ export async function autoMergeAutomation(
     : null;
 }
 
-async function reviewAllows(
+type ReviewVerdict = "allows" | "waits" | "missing";
+
+async function reviewVerdict(
   ctx: MutationCtx,
   pr: Doc<"pullRequests">,
   headSha: string,
-): Promise<boolean> {
+): Promise<ReviewVerdict> {
   const review = await ctx.db
     .query("prReviews")
     .withIndex("by_pr_url", (q) => q.eq("prUrl", pr.prUrl))
     .first();
   switch (review?.state.kind) {
     case undefined:
+      return "missing";
     case "running":
     case "reported":
-      return false;
+      return "waits";
     case "settled":
-      return review.state.confirmed === 0 || review.headSha !== headSha;
+      return review.state.confirmed === 0 || review.headSha !== headSha
+        ? "allows"
+        : "waits";
     default:
-      return true;
+      return "allows";
   }
 }
 
+async function holdForPerson(
+  ctx: MutationCtx,
+  pr: Doc<"pullRequests">,
+  automation: Doc<"automations">,
+  headSha: string,
+  reason: string,
+): Promise<void> {
+  await ctx.db.patch(pr._id, { autoMerge: { kind: "held", headSha, reason } });
+  if (pr.owner.kind !== "session") return;
+  await createNotification(ctx, {
+    userId: automation.createdBy,
+    title: `Fix for the default branch needs your merge: #${pr.prNumber}`,
+    message: reason,
+    repoId: pr.repoId,
+    sessionId: pr.owner.sessionId,
+    urgency: "high",
+  });
+}
+
 /**
- * Starts the merge of a green automation PR. Called when its checks pass and
- * when Eva's review of it ends, because either can be the last to finish.
+ * Starts the merge of a green automation PR. In a repo with reviews off, a
+ * person merges it instead, because no second model read the change. Called
+ * when its checks pass and when Eva's review of it ends, because either can be
+ * the last to finish.
  */
 export async function requestAutoMerge(
   ctx: MutationCtx,
@@ -75,10 +101,18 @@ export async function requestAutoMerge(
   const last = pr.autoMerge;
   if (last?.kind === "held" && last.headSha === headSha) return;
   if (last?.kind === "merging" && now - last.startedAt < PR_WATCH_CLAIM_MS) return;
-  if ((await autoMergeAutomation(ctx, pr)) === null) return;
-  if (!(await reviewAllows(ctx, pr, headSha))) return;
-  const repo = await ctx.db.get(pr.repoId);
-  if (repo === null) return;
+  const automation = await autoMergeAutomation(ctx, pr);
+  if (automation === null) return;
+  const [verdict, repo] = await Promise.all([
+    reviewVerdict(ctx, pr, headSha),
+    ctx.db.get(pr.repoId),
+  ]);
+  if (repo === null || verdict === "waits") return;
+  if (verdict === "missing") {
+    if (repo.prReviewEnabled === true) return;
+    await holdForPerson(ctx, pr, automation, headSha, "PR reviews are off for this repo");
+    return;
+  }
   await ctx.db.patch(pr._id, {
     autoMerge: { kind: "merging", headSha, startedAt: now },
   });
@@ -127,19 +161,12 @@ export const hold = internalMutation({
     if (pr?.autoMerge?.kind !== "merging" || pr.autoMerge.headSha !== headSha) {
       return null;
     }
-    await ctx.db.patch(pullRequestId, {
-      autoMerge: { kind: "held", headSha, reason },
-    });
     const automation = await autoMergeAutomation(ctx, pr);
-    if (automation === null || pr.owner.kind !== "session") return null;
-    await createNotification(ctx, {
-      userId: automation.createdBy,
-      title: `Fix for the default branch needs your merge: #${pr.prNumber}`,
-      message: reason,
-      repoId: pr.repoId,
-      sessionId: pr.owner.sessionId,
-      urgency: "high",
-    });
+    if (automation === null) {
+      await ctx.db.patch(pullRequestId, { autoMerge: { kind: "held", headSha, reason } });
+      return null;
+    }
+    await holdForPerson(ctx, pr, automation, headSha, reason);
     return null;
   },
 });

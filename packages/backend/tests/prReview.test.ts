@@ -74,7 +74,10 @@ afterEach(() => {
   else process.env.GITHUB_APP_SLUG = slug;
 });
 
-async function openPr(watch: Partial<NonNullable<Doc<"pullRequests">["watch"]>> = {}) {
+async function openPr(
+  watch: Partial<NonNullable<Doc<"pullRequests">["watch"]>> = {},
+  prReviewEnabled: boolean | undefined = true,
+) {
   const wakes: string[] = [];
   const launches: Array<Record<string, string | boolean>> = [];
   const deleted: string[] = [];
@@ -128,6 +131,7 @@ async function openPr(watch: Partial<NonNullable<Doc<"pullRequests">["watch"]>> 
       name: "eva",
       installationId: 1,
       connectedBy: userId,
+      prReviewEnabled,
     });
     const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
@@ -191,6 +195,24 @@ test(
 
     await pr.runDueCheck([passed, pending]);
     await pr.runDueCheck([passed, passed]);
+    expect(await pr.reviews()).toHaveLength(1);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  "a repo reviews no PR until a person turns reviews on",
+  async () => {
+    const pr = await openPr({}, false);
+    await pr.t.run((ctx) => ctx.db.patch(pr.repoId, { prReviewEnabled: undefined }));
+    await pr.runDueCheck([passed]);
+    expect(await pr.reviews()).toEqual([]);
+
+    await pr.t
+      .withIdentity({ subject: "clerk|ada" })
+      .mutation(api.githubRepos.updateConfig, { repoId: pr.repoId, prReviewEnabled: true });
+    await pr.runDueCheck([pending]);
+    await pr.runDueCheck([passed]);
     expect(await pr.reviews()).toHaveLength(1);
   },
   TIMEOUT_MS,

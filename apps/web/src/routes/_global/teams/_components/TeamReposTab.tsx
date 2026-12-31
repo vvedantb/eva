@@ -92,7 +92,7 @@ export function TeamReposTab({
                 Add Repository
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="max-h-80 overflow-y-auto [scrollbar-gutter:stable]">
+            <DropdownMenuContent align="end" className="max-h-80 overflow-y-auto [scrollbar-gutter:auto]">
               {availableRepos.length === 0 ? (
                 <DropdownMenuItem disabled>
                   No unassigned codebases

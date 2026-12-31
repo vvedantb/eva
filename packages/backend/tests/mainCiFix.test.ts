@@ -454,6 +454,23 @@ describe("the merge of a green fix", () => {
   );
 
   test(
+    "with reviews off, a fix that has no review waits for the owner, who hears about it once",
+    async () => {
+      const { t, repoId, reviewId, checked, pr, notifications } = await greenFixPr({ review: clean });
+      await t.run(async (ctx) => {
+        await ctx.db.delete(reviewId);
+        await ctx.db.patch(repoId, { prReviewEnabled: undefined });
+      });
+      await checked();
+      await checked();
+      expect(github.merges).toEqual([]);
+      expect((await pr())?.autoMerge?.kind).toBe("held");
+      expect(await notifications()).toHaveLength(1);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "it waits for the review, and for a new commit when a finding was real",
     async () => {
       const { t, reviewId, checked } = await greenFixPr({ review: { kind: "running" } });
