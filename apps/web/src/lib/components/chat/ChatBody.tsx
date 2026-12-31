@@ -166,6 +166,7 @@ export interface ChatBodyProps {
   messages: ChatBodyMessage[];
   isLoadingMessages?: boolean;
   hasOlderHistory: boolean | undefined;
+  historyBefore?: number;
   onLoadOlderHistory?: () => void;
   onReachHistory?: (target: TranscriptReach) => void;
   isReachingHistory?: boolean;
@@ -249,6 +250,7 @@ function ChatBodyInner({
   messages,
   isLoadingMessages = false,
   hasOlderHistory,
+  historyBefore,
   onLoadOlderHistory,
   onReachHistory,
   isReachingHistory = false,
@@ -352,8 +354,8 @@ function ChatBodyInner({
 
   const userMessages = useHeldQuery(
     api.messages.listUserMessagesByParent,
-    chatParentId && isRouteActive && showJumpRail
-      ? { parentId: chatParentId }
+    chatParentId && isRouteActive && showJumpRail && hasOlderHistory && historyBefore !== undefined
+      ? { parentId: chatParentId, before: historyBefore }
       : "skip",
   );
   const firstLoadedAt = messages[0]?._creationTime;

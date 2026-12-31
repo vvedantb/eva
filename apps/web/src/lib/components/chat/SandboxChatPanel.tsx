@@ -267,6 +267,7 @@ export function SandboxChatPanel({
           (parentId !== undefined && messages === undefined)
         }
         hasOlderHistory={history.hasOlder}
+        historyBefore={messages?.[0]?._creationTime}
         onLoadOlderHistory={history.loadOlder}
         onReachHistory={history.reach}
         isReachingHistory={history.isReaching}

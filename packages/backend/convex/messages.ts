@@ -665,12 +665,11 @@ export const forkPrefixByParent = scopedListQuery({
 });
 
 /**
- * Every user message of a chat, oldest first: the jump rail's ticks and the
- * composer's up-arrow recall. Reads through `by_parent_and_role`, so it never
- * touches the assistant rows that carry the heavy activity logs.
+ * User messages before the live transcript, oldest first. The jump rail and
+ * composer reuse this range as older pages load and new turns arrive.
  */
 export const listUserMessagesByParent = scopedListQuery({
-  args: { parentId: parentIdValidator },
+  args: { parentId: parentIdValidator, before: v.number() },
   returns: v.array(
     v.object({
       _id: v.id("messages"),
@@ -685,7 +684,7 @@ export const listUserMessagesByParent = scopedListQuery({
       pagedReader(ctx.db)
         .query("messages")
         .withIndex("by_parent_and_role", (q) =>
-          q.eq("parentId", args.parentId).eq("role", "user"),
+            q.eq("parentId", args.parentId).eq("role", "user").lt("_creationTime", args.before),
         )
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );

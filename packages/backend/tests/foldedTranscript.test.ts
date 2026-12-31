@@ -108,6 +108,24 @@ test("transcript reads skip the session plan and task event bodies", async () =>
   }
 });
 
+test("jump history reads only prompts strictly before the live transcript", async () => {
+  const { t, parentId, add, user } = await chatWithMessages(4);
+  const before = await t.run(async ({ db }) => {
+    const boundary = await db.insert("messages", {
+      parentId, role: "user", content: "x".repeat(80_000), timestamp: 5,
+    });
+    const row = await db.get(boundary);
+    if (!row) throw new Error("Missing transcript boundary");
+    return row._creationTime;
+  });
+  await add(6, 30);
+  await user.run(async ctx => {
+    const rows = await ctx.runQuery(api.messages.listUserMessagesByParent, { parentId, before });
+    expect(rows.map(row => row.content)).toEqual(["m0", "m1", "m2", "m3"]);
+    expect((await ctx.meta.getTransactionMetrics()).bytesRead.used).toBeLessThan(3_000);
+  });
+});
+
 test("an open chat keeps its first rows and gains every later one", async () => {
   const { t, parentId, add, user } = await chatWithMessages(25);
   const newest = await t.run(({ db }) => db.query("messages").order("desc").first());
