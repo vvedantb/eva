@@ -1316,6 +1316,7 @@ export const aveThreadFields = {
 
 export const queuedMessageFields = {
   parentId: chatParentIdValidator,
+  taskSessionId: v.optional(v.id("sessions")),
   content: v.string(),
   displayContent: v.optional(v.string()),
   annotation: v.optional(previewAnnotationValidator),

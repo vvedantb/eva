@@ -106,6 +106,7 @@ export async function queueAutomaticContinue(
   await ctx.db.patch(reply._id, { continueQueued: true });
   await ctx.db.insert("queuedMessages", {
     parentId,
+    taskSessionId: resume.kind === "usage_limit" && resume.taskRun ? turn?.sessionId : undefined,
     ...(resume.kind === "runtime"
       ? { content: TURN_CONTINUE_PROMPT, displayContent: TURN_CONTINUE_DISPLAY }
       : { content: USAGE_LIMIT_RESUME_PROMPT, taskRun: resume.taskRun }),

@@ -250,26 +250,23 @@ async function toSessionListItems(
   );
 }
 
-export const list = scopedListQuery({
-  args: { repoId: v.id("githubRepos") },
-  returns: v.array(sessionListItemValidator),
-  handler: async (ctx, args) => {
-    if (!(await ctx.canAccessRepo(args.repoId))) return [];
-    const sessions = await listStartedSessions(ctx.db, args.repoId, ctx.userId, "viewer");
-    return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, false, "viewer");
-  },
-});
+function startedSessions(reach: SessionListReach) {
+  return scopedListQuery({
+    args: { repoId: v.id("githubRepos") },
+    returns: v.array(sessionListItemValidator),
+    handler: async (ctx, args) => {
+      if (!(await ctx.canAccessRepo(args.repoId))) return [];
+      const sessions = await listStartedSessions(ctx.db, args.repoId, ctx.userId, reach);
+      return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, false, reach);
+    },
+  });
+}
+
+export const list = startedSessions("viewer");
+export const listMine = startedSessions("mine");
 
 /** `list` plus teammates' personal sessions, for "Show everyone's work" in the Work list. */
-export const listEveryone = scopedListQuery({
-  args: { repoId: v.id("githubRepos") },
-  returns: v.array(sessionListItemValidator),
-  handler: async (ctx, args) => {
-    if (!(await ctx.canAccessRepo(args.repoId))) return [];
-    const sessions = await listStartedSessions(ctx.db, args.repoId, ctx.userId, "everyone");
-    return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, false, "everyone");
-  },
-});
+export const listEveryone = startedSessions("everyone");
 
 /** The viewer's own personal sessions that have not started, for the To Do section of the Work list. The Board holds the shared ones. */
 export const listTodo = scopedListQuery({

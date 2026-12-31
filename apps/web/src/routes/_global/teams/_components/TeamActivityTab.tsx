@@ -22,16 +22,22 @@ function getDisplayName(user: Member["user"]): string {
   );
 }
 
-export function TeamActivityTab({ members }: { members: Array<Member> }) {
+export function TeamActivityTab({ members, activity }: {
+  members: Member[];
+  activity: FunctionReturnType<typeof api.teamMembers.activity>;
+}) {
   const currentUserId = useQuery(api.auth.me);
   const { following, startFollowing, stopFollowing } = useFollow();
 
   const now = useQuantizedNow(30_000);
-  const onlineMembers = members.filter(
-    (member) =>
-      !!member.user?.lastSeenAt &&
-      now - member.user.lastSeenAt < ONLINE_WINDOW_MS,
-  );
+  const presence = new Map(activity.map(row => [row.userId, row]));
+  const onlineMembers = members.flatMap(member => {
+    if (!member.user) return [];
+    const row = presence.get(member.userId);
+    const seen = row?.lastSeenAt ?? member.user.lastSeenAt;
+    if (!seen || now - seen >= ONLINE_WINDOW_MS) return [];
+    return [{ ...member, path: row?.lastSeenPath ?? member.user.lastSeenPath }];
+  });
 
   if (onlineMembers.length === 0) {
     return (
@@ -50,10 +56,10 @@ export function TeamActivityTab({ members }: { members: Array<Member> }) {
     <div className="space-y-2">
       {onlineMembers.map((member, index) => {
         const name = getDisplayName(member.user);
-        const location = describeLocation(member.user?.lastSeenPath);
+        const location = describeLocation(member.path);
         const isSelf = member.userId === currentUserId;
         const isFollowing = following?.userId === member.userId;
-        const canFollow = !isSelf && !!member.user?.lastSeenPath;
+        const canFollow = !isSelf && !!member.path;
 
         return (
           <ListEnter key={member._id} index={index} fast>

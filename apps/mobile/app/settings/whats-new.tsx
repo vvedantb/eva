@@ -1,4 +1,5 @@
 import { api } from "@eva/backend";
+import { useChangelog, type ChangelogEntry } from "@eva/shared/changelog";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconSparkles } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
@@ -9,15 +10,12 @@ import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { InlineVideo } from "@vvedantb/native-ui/video";
 import { useMutation, useQuery } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
 import dayjs from "dayjs";
 import { Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-type ChangelogEntry = FunctionReturnType<typeof api.changelog.listChangelog>[number];
-
 export default function WhatsNewScreen() {
-  const entries = useQuery(api.changelog.listChangelog, {});
+  const { entries, loadingMore, showOlder } = useChangelog();
   const latest = useQuery(api.changelog.getLatestChangelog, {});
   const dismiss = useMutation(api.changelog.dismissChangelog).withOptimisticUpdate((store) => {
     const current = store.getQuery(api.changelog.getLatestChangelog, {});
@@ -40,6 +38,11 @@ export default function WhatsNewScreen() {
             {entries.map((entry, index) => (
               <ChangelogCard key={entry.id} entry={entry} latest={index === 0} />
             ))}
+            {showOlder || loadingMore ? (
+              <Button disabled={loadingMore} onPress={showOlder}>
+                {loadingMore ? "Loading updates…" : "Show older updates"}
+              </Button>
+            ) : null}
           </View>
         </ScreenContainer>
       )}

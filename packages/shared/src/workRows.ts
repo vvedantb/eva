@@ -3,7 +3,6 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { FunctionReturnType } from "convex/server";
 import { usePerAppLists, usePerAppRows } from "./appFilter";
 import { filterProjectsOwnedBy, PROJECT_LIST_STAGES, projectListStage } from "./projectView";
-import { filterSessionsStartedBy } from "./sessionList";
 import type { WorkItem } from "./workList";
 
 export type WorkApp = FunctionReturnType<typeof api.githubRepos.list>[number];
@@ -36,8 +35,8 @@ export function useAppProjectRows(repoIds: readonly Id<"githubRepos">[] | undefi
 export function useWorkRows(repos: readonly WorkApp[] | undefined, showAll: boolean): WorkRow[] | undefined {
   const repoIds = repos?.map((repo) => repo._id);
   const sessionLists = usePerAppLists<WorkSession>(
-    showAll ? api.sessions.listEveryone : api.sessions.list,
-    showAll ? "everyones-sessions" : "sessions",
+    showAll ? api.sessions.listEveryone : api.sessions.listMine,
+    showAll ? "everyones-sessions" : "sessions-mine",
     repoIds,
   );
   const todoLists = usePerAppLists<WorkSession>(api.sessions.listTodo, "todo-sessions", repoIds);
@@ -57,8 +56,7 @@ export function useWorkRows(repos: readonly WorkApp[] | undefined, showAll: bool
     return [{ kind: "project", _id: project._id, project, status, repo }];
   });
   const sessionRows = repos.flatMap((repo): WorkRow[] => {
-    const listed = sessionLists.get(repo._id) ?? [];
-    const shown = showAll ? listed : (filterSessionsStartedBy(listed, viewerId ?? undefined) ?? []);
+    const shown = sessionLists.get(repo._id) ?? [];
     return [...(todoLists.get(repo._id) ?? []), ...shown].map((session) => ({ kind: "session", _id: session._id, session, repo }));
   });
   return [...projectRows, ...sessionRows];

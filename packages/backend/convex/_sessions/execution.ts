@@ -321,6 +321,7 @@ async function enqueueChatMessage(
   const now = Date.now();
   const queuedId = await ctx.db.insert("queuedMessages", {
     parentId: chat._id,
+    taskSessionId: params.taskRun ? session._id : undefined,
     content: params.content,
     displayContent: params.displayContent,
     annotation: params.annotation,

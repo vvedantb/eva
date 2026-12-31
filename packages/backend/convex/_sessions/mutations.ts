@@ -189,7 +189,6 @@ export async function createSession(
   });
   const branchName = buildSessionBranchName(sessionId);
   await ctx.db.patch(sessionId, { branchName });
-  await ctx.db.insert("agentTaskRunSummaries", { sessionId, repoId: args.repoId });
   const created = await ctx.db.get(sessionId);
   if (!created) throw new Error("Session was not created");
   await syncBoardMembership(ctx.db, undefined, created);

@@ -10,6 +10,7 @@ import { seedProjectSources } from "./_chatSource/projectSessions";
 import { repoTaskTags, seedRepoTaskTags } from "./_agentTasks/boardTags";
 import { boardCounts, seedBoardCounts } from "./_agentTasks/boardCounts";
 import { projectActivityFor } from "./_agentTasks/closeTimes";
+import { queuedTaskRun } from "./_agentTasks/taskRunStatus";
 import { latestAutomationRun, runBadge, unreadRun } from "./_automations/runStatus";
 import { syncDocumentEntry } from "./_docs/list";
 
@@ -33,6 +34,27 @@ export { backfillExperimentalFlags } from "./_migrations/backfillExperimentalFla
 export { moveProjectsOffSeededTeam } from "./_migrations/projectPersonalAccounts";
 export { backfillTaskFailures } from "./_migrations/taskFailures";
 export { backfillInboxEmails, backfillInboxProjects, backfillInboxScopes, refreshInboxScope } from "./_migrations/inbox";
+
+export const indexQueuedTaskRuns = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  returns: v.number(),
+  handler: async ({ db, scheduler }, { cursor }) => {
+    const page = await queuedTaskRun(db, undefined).paginate({
+      cursor: cursor ?? null, numItems: 25, maximumBytesRead: 2_000_000,
+    });
+    const indexed = await Promise.all(page.page.map(async (row) => {
+      const chatId = db.normalizeId("sessionChats", row.parentId);
+      const taskSessionId = chatId ? (await db.get(chatId))?.sessionId : db.normalizeId("sessions", row.parentId);
+      if (!taskSessionId) return false;
+      await db.patch(row._id, { taskSessionId });
+      return true;
+    }));
+    if (!page.isDone) {
+      await scheduler.runAfter(100, internal.migrations.indexQueuedTaskRuns, { cursor: page.continueCursor });
+    }
+    return indexed.filter(Boolean).length;
+  },
+});
 
 export const rebuildProjectMeter = internalMutation({
   args: { projectId: v.id("projects") },

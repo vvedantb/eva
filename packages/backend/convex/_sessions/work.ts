@@ -62,8 +62,8 @@ export async function workChatSeed(
 
 /**
  * Inserts a new piece of work (B14): a session row that holds its record,
- * status closed and no sandbox until it runs, with its main chat and run
- * summary. Standalone sessions, project sessions and Drafts all start here.
+ * status closed and no sandbox until it runs, with its main chat.
+ * Standalone sessions, project sessions and Drafts all start here.
  */
 export async function insertWorkSession(
   ctx: MutationCtx,
@@ -105,7 +105,6 @@ export async function insertWorkSession(
     (work.linkedRepos ?? []).filter((repo) => repo._id !== work.repo._id),
     work.installDependencies ?? true,
   );
-  await ctx.db.insert("agentTaskRunSummaries", { sessionId, repoId: work.repo._id });
   const session = await ctx.db.get(sessionId);
   if (!session) throw new Error("Session was not created");
   await syncBoardMembership(ctx.db, undefined, session);

@@ -112,12 +112,22 @@ export async function taskRunFailure(
   return { at: turn.finishedAt ?? turn.turnStartedAt, error: turn.error };
 }
 
+/** Unindexed task messages keep the main chat lookup live until the queue backfill catches up. */
+export function queuedTaskRun(db: DatabaseReader, sessionId: Id<"sessions"> | undefined) {
+  return db.query("queuedMessages").withIndex("by_task_session_mode", q =>
+    q.eq("taskSessionId", sessionId).gt("taskRun.mode", undefined),
+  );
+}
+
 async function hasQueuedTaskRun(
   db: DatabaseReader,
   sessionId: Id<"sessions">,
 ): Promise<boolean> {
+  const candidate = await queuedTaskRun(db, sessionId).first();
+  if (!candidate && !(await queuedTaskRun(db, undefined).first())) return false;
   const chat = await findMainChat(db, sessionId);
   if (!chat) return false;
+  if (candidate?.parentId === chat._id) return true;
   const queued = db.query("queuedMessages")
     .withIndex("by_parent_and_order", q => q.eq("parentId", chat._id));
   for await (const row of queued) {

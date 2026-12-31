@@ -11,11 +11,19 @@ export type QuickTaskPageRow = FunctionReturnType<typeof api.sessions.listBoardP
 export type QuickTaskColumnCount = FunctionReturnType<typeof api.sessions.countBoard>;
 
 const QUICK_TASK_PAGE_SIZE = 30;
+const FIRST_BOARD_CARDS = 12;
 const lastPages = lastResultStore<PaginationResult<QuickTaskPageRow>>();
 const lastCounts = lastResultStore<QuickTaskColumnCount>();
 
 function shownColumns(filters: QuickTaskListFilters): ReadonlySet<BoardColumn> {
   return new Set<BoardColumn>(filters.show === "projects" ? [] : filters.statuses);
+}
+
+function firstPageSize(column: BoardColumn, filters: QuickTaskListFilters) {
+  if (column === "todo" || column === "in_review") return QUICK_TASK_PAGE_SIZE;
+  const indexed = filters.sortField === "updated" || filters.sortField === "created" || filters.sortField === "status";
+  const unfiltered = !filters.q.trim() && filters.user === "all" && filters.tags.length === 0 && filters.timeRange === "all";
+  return indexed && unfiltered ? FIRST_BOARD_CARDS : QUICK_TASK_PAGE_SIZE;
 }
 
 function quickTaskColumnArgs(repoIds: readonly Id<"githubRepos">[] | undefined, filters: QuickTaskListFilters) {
@@ -29,14 +37,17 @@ export function quickTaskFirstQueries(repoIds: readonly Id<"githubRepos">[], fil
   const argsFor = quickTaskColumnArgs(repoIds, filters);
   return BOARD_COLUMNS.flatMap((status) => {
     const args = argsFor(status);
-    return args === null ? [] : [pageArgs(args, QUICK_TASK_PAGE_SIZE, null)];
+    return args === null ? [] : [pageArgs(args, firstPageSize(status, filters), null)];
   });
 }
 
 export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | undefined, filters: QuickTaskListFilters) {
   const shown = shownColumns(filters);
   const argsFor = quickTaskColumnArgs(repoIds, filters);
-  const column = usePagedColumns(api.sessions.listBoardPage, BOARD_COLUMNS, argsFor, QUICK_TASK_PAGE_SIZE, lastPages);
+  const column = usePagedColumns(
+    api.sessions.listBoardPage, BOARD_COLUMNS, argsFor, QUICK_TASK_PAGE_SIZE, lastPages,
+    status => firstPageSize(status, filters),
+  );
   const countQuery = api.sessions.countBoard;
   const countName = getFunctionName(countQuery);
   const countArgs = BOARD_COLUMNS.flatMap((status) => {

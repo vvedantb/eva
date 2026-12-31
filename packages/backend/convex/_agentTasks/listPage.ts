@@ -206,7 +206,7 @@ async function columnInMemory(
   const candidates = (await readColumn(ctx, repoIds, column)).filter((task) => onViewersBoard(task, args));
   const starts =
     args.sortField === "lastRun"
-      ? await lastRunStarts(ctx, candidates)
+      ? await lastRunStarts(ctx.db, candidates)
       : new Map<string, number>();
   const sorted = applyQuickTaskFilters(
     candidates.map((task) => ({

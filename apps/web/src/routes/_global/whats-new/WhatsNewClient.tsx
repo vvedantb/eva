@@ -1,7 +1,6 @@
-import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api } from "@eva/backend";
-import type { FunctionReturnType } from "convex/server";
+import { useChangelog, type ChangelogEntry } from "@eva/shared/changelog";
 import {
+  Button,
   cn,
   CenteredSpinner,
   tokenTransition,
@@ -16,7 +15,7 @@ import { PageWrapper } from "@/lib/components/PageWrapper";
 import { ReportVideo } from "@/lib/components/ReportVideo";
 
 export function WhatsNewClient() {
-  const entries = useQuery(api.changelog.listChangelog);
+  const { entries, loadingMore, showOlder } = useChangelog();
 
   return (
     <PageWrapper title="What's New">
@@ -70,15 +69,20 @@ export function WhatsNewClient() {
               </article>
             </m.li>
           ))}
+          {showOlder || loadingMore ? (
+            <li>
+              <Button variant="outline" disabled={loadingMore} onClick={showOlder}>
+                {loadingMore ? "Loading updates…" : "Show older updates"}
+              </Button>
+            </li>
+          ) : null}
         </ol>
       )}
     </PageWrapper>
   );
 }
 
-type ChangelogFeedback = NonNullable<
-  FunctionReturnType<typeof api.changelog.listChangelog>[number]["feedback"]
->;
+type ChangelogFeedback = NonNullable<ChangelogEntry["feedback"]>;
 
 function ChangelogFeedbackSummary({
   feedback,

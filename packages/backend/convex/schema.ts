@@ -164,6 +164,7 @@ const schema = defineSchema({
     lastRunStartedAt: v.optional(v.number()),
   })
     .index("by_session", ["sessionId"])
+    .index("by_session_started", ["sessionId", "lastRunStartedAt"])
     .index("by_repo", ["repoId"]),
 
   taskRuns: defineTable({
@@ -244,6 +245,7 @@ const schema = defineSchema({
     "archivedAt",
   ]),
   queuedMessages: defineTable(queuedMessageFields)
+    .index("by_task_session_mode", ["taskSessionId", "taskRun.mode"])
     .index("by_parent_and_created", ["parentId", "createdAt"])
     .index("by_parent_and_order", ["parentId", "order"])
     .index("by_parent_and_reply_to_and_order", ["parentId", "replyTo", "order"]),
@@ -628,6 +630,7 @@ const schema = defineSchema({
     .index("by_created", ["createdAt"]),
   teamEnvVars: defineTable(teamEnvVarFields).index("by_team", ["teamId"]),
   automations: defineTable(automationFields)
+    .index("by_title", ["title"])
     .index("by_send_email_inbox", ["sendEmail", "inboxEmail"])
     .index("by_repo_deleted_creator_email", ["repoId", "deletedAt", "createdBy", "sendEmail"])
     .index("by_repo", ["repoId"])

@@ -365,3 +365,47 @@ test("sessions list skips large backlog, drafts and archived work within a small
   const rows = await t.withIdentity({ subject: STARTER }).query(api.sessions.list, { repoId });
   expect(rows.map((row) => row.workStatus)).toEqual(["in_progress", "done"]);
 });
+
+test("my Work list reads only my shared, personal and legacy sessions", async () => {
+  const t = convexTest({ schema, modules, transactionLimits: { bytesRead: 4096 } });
+  const repoId = await t.run(async ({ db }) => {
+    const userId = await db.insert("users", { clerkId: STARTER });
+    const other = await db.insert("users", { clerkId: TEAMMATE });
+    const repoId = await db.insert("githubRepos", { owner: "test", name: "mine", installationId: 1, connectedBy: userId });
+    const base = { repoId, userId, status: "closed" as const, workStatus: "in_progress" as const };
+    await db.insert("sessions", { ...base, createdBy: other, title: "Theirs", description: "x".repeat(20_000) });
+    await db.insert("sessions", { ...base, userId: other, title: "Legacy teammate", description: "x".repeat(20_000) });
+    await db.insert("sessions", { ...base, userId: other, createdBy: userId, title: "Shared", updatedAt: 3 });
+    await db.insert("sessions", { ...base, personal: true, title: "Personal", updatedAt: 2 });
+    await db.insert("sessions", { ...base, workStatus: "done", title: "Legacy", updatedAt: 1 });
+    return repoId;
+  });
+  const rows = await t.withIdentity({ subject: STARTER }).query(api.sessions.listMine, { repoId });
+  expect(rows.map(row => row.title)).toEqual(["Shared", "Personal", "Legacy"]);
+});
+
+test("a short first board page and a larger next page keep order and run timestamps", async () => {
+  const { t, starter, repoId, userId } = await fixture();
+  await t.run(async ({ db }) => {
+    for (let i = 1; i <= 35; i++) {
+      const sessionId = await db.insert("sessions", {
+        repoId, userId, title: String(i), updatedAt: i, status: "closed", workStatus: "done",
+      });
+      if (i === 24) await db.insert("agentTaskRunSummaries", { repoId, sessionId });
+      if (i === 23) await db.insert("agentTaskRunSummaries", { repoId, sessionId, lastRunStartedAt: 123 });
+    }
+  });
+  const read = (numItems: number, cursor: string | null) =>
+    starter.query(api.sessions.listBoardPage, {
+      repoIds: [repoId], column: "done", q: "", user: "all", tags: [], timeRange: "all",
+      sortField: "updated", sortDir: "desc", now: 1000, paginationOpts: { numItems, cursor },
+    });
+  const first = await read(12, null);
+  expect(first.page).toHaveLength(12);
+  expect(first.isDone).toBe(false);
+  const rest = await read(30, first.continueCursor);
+  expect(rest.isDone).toBe(true);
+  const rows = [...first.page, ...rest.page];
+  expect(rows.map(row => row.title)).toEqual(Array.from({ length: 35 }, (_, i) => String(35 - i)));
+  expect(rows.flatMap(row => row.lastRunStartedAt === undefined ? [] : [row.title, row.lastRunStartedAt])).toEqual(["23", 123]);
+});

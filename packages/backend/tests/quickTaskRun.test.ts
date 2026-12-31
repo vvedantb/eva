@@ -97,10 +97,33 @@ describe("a quick task's Run is a turn in its chat", () => {
         ],
       ]);
       expect(queued[0]?.content).toContain("Implement this task by editing the source files directly.");
+      expect(queued[0]?.taskSessionId).toBe(ids.taskId);
 
       await expect(
         asUser.mutation(api.sessions.startExecution, { id: ids.taskId }),
       ).rejects.toThrow("already has an active execution");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a pre-index queued run remains active before and after backfill",
+    async () => {
+      const { t, ids, asUser, facts } = await fixture();
+      await asUser.mutation(api.sessions.startExecution, { id: ids.taskId });
+      const id = await t.run(async ({ db }) => {
+        const row = await db.query("queuedMessages").unique();
+        if (!row) throw new Error("Missing task run");
+        await db.patch(row._id, { taskSessionId: undefined });
+        return row._id;
+      });
+      expect((await facts())?.hasActiveRun).toBe(true);
+      expect(await t.mutation(internal.migrations.indexQueuedTaskRuns, {})).toBe(1);
+      expect(await t.mutation(internal.migrations.indexQueuedTaskRuns, {})).toBe(0);
+      expect((await t.run(({ db }) => db.get(id)))?.taskSessionId).toBe(ids.taskId);
+      expect((await facts())?.hasActiveRun).toBe(true);
+      await t.run(({ db }) => db.delete(id));
+      expect((await facts())?.hasActiveRun).toBe(false);
     },
     TIMEOUT_MS,
   );

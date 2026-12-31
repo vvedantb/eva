@@ -130,17 +130,17 @@ export async function listRepoSessionsByArchive(
   return rows;
 }
 
-/** Whose personal sessions a list includes. A chat on a teammate's computer is in neither. */
-export type SessionListReach = "viewer" | "everyone";
+/** Mine, shared plus mine, or everyone's work. Chats on teammates' computers always stay private. */
+export type SessionListReach = "mine" | "viewer" | "everyone";
 
 export function isOutsideReach(
   session: Doc<"sessions">,
   viewerId: Id<"users">,
   reach: SessionListReach,
 ): boolean {
-  return reach === "everyone"
-    ? isSomeoneElsesComputerChat(session, viewerId)
-    : isSomeoneElsesPersonal(session, viewerId);
+  if (reach === "everyone") return isSomeoneElsesComputerChat(session, viewerId);
+  if (reach === "mine" && (session.createdBy ?? session.userId) !== viewerId) return true;
+  return isSomeoneElsesPersonal(session, viewerId);
 }
 
 /** Read only work that belongs in the live Sessions list, including unarchived Done rows. */
@@ -150,30 +150,27 @@ export async function listStartedSessions(
   viewerId: Id<"users">,
   reach: SessionListReach,
 ) {
-  const owners =
-    reach === "everyone"
-      ? (["shared", "personal"] as const)
-      : (["shared", "created", "legacy"] as const);
   const groups = await Promise.all(
     (["in_progress", "done"] as const).flatMap((status) =>
-      owners.map((owner) =>
-        db.query("sessions")
+      ([undefined, true] as const).flatMap((personal) => {
+        const ownOnly = reach === "mine" || (reach === "viewer" && personal);
+        const owners = ownOnly ? (["created", "legacy"] as const) : (["all"] as const);
+        return owners.map((owner) => db.query("sessions")
           .withIndex("by_live_work", (q) => {
             const live = q.eq("repoId", repoId)
               .eq("projectId", undefined)
               .eq("deletedAt", undefined)
               .eq("archive.archivedAt", undefined)
-              .eq("workStatus", status);
-            if (owner === "shared") return live.eq("personal", undefined);
-            const personal = live.eq("personal", true);
-            if (owner === "personal") return personal;
+              .eq("workStatus", status)
+              .eq("personal", personal);
+            if (owner === "all") return live;
             return owner === "created"
-              ? personal.eq("createdBy", viewerId)
-              : personal.eq("createdBy", undefined).eq("userId", viewerId);
+              ? live.eq("createdBy", viewerId)
+              : live.eq("createdBy", undefined).eq("userId", viewerId);
           })
           // oxlint-disable-next-line vvedantb/convex-no-collect-in-query -- the index keeps only live rows of one repo and status, and a cap would hide sessions from the list
-          .collect(),
-      ),
+          .collect());
+      }),
     ),
   );
   return groups.flat().filter((session) => !isOutsideReach(session, viewerId, reach));

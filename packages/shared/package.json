@@ -93,6 +93,7 @@
     "./usageFormat": "./src/usageFormat.ts",
     "./usageLogs": "./src/usageLogs.ts",
     "./runsPage": "./src/runsPage.ts",
+    "./changelog": "./src/changelog.ts",
     "./snapshotStatus": "./src/snapshotStatus.ts",
     "./experimentalFlags": "./src/experimentalFlags.ts",
     "./dictationTranscript": "./src/dictationTranscript.ts",

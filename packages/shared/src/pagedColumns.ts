@@ -50,14 +50,16 @@ export function usePagedColumns<Query extends PaginatedQueryReference, Column ex
   argsFor: (column: Column) => (PaginatedQueryArgs<Query> & Record<string, Value>) | null,
   pageSize: number,
   lastPages: LastResults<PaginationResult<PaginatedQueryItem<Query>>>,
+  firstPageSize?: (column: Column) => number,
 ): (column: string) => PagedColumn<PaginatedQueryItem<Query>> {
   const [pagesByColumn, setPagesByColumn] = useState<Partial<Record<Column, ColumnPages>>>({});
   const plans = columns.map((column) => {
     const args = argsFor(column);
-    const argsKey = args === null ? "" : JSON.stringify(args);
+    const firstSize = firstPageSize?.(column) ?? pageSize;
+    const argsKey = args === null ? "" : JSON.stringify([args, firstSize, pageSize]);
     const saved = pagesByColumn[column];
     const ends = saved !== undefined && saved.argsKey === argsKey ? saved.ends : [];
-    return { column, args, argsKey, ends };
+    return { column, args, argsKey, ends, firstSize };
   });
   const name = getFunctionName(query);
   const request = stableRequest(`${name}:${JSON.stringify(plans.map((plan) => [plan.column, plan.argsKey, plan.ends]))}`, () => {
@@ -67,7 +69,7 @@ export function usePagedColumns<Query extends PaginatedQueryReference, Column ex
       for (let i = 0; i <= plan.ends.length; i++) {
         entries[`${plan.column}:${i}`] = {
           query,
-          args: pageArgs(plan.args, pageSize, i === 0 ? null : plan.ends[i - 1], plan.ends[i]),
+          args: pageArgs(plan.args, i === 0 ? plan.firstSize : pageSize, i === 0 ? null : plan.ends[i - 1], plan.ends[i]),
         };
       }
     }
@@ -100,7 +102,7 @@ export function usePagedColumns<Query extends PaginatedQueryReference, Column ex
       status === "canLoadMore" && last !== undefined && lastFresh
         ? { argsKey: plan.argsKey, ends: [...plan.ends, last.continueCursor] }
         : null;
-    if (next !== null && rows.length < pageSize) growing.push({ column: plan.column, pages: next });
+    if (next !== null && rows.length < plan.firstSize) growing.push({ column: plan.column, pages: next });
     byColumn.set(plan.column, {
       rows,
       status,

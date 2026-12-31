@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import type { GenericDatabaseReader, PaginationResult } from "convex/server";
+import { paginationOptsValidator, paginationResultValidator, type GenericDatabaseReader } from "convex/server";
 import type { DataModel, Doc } from "./_generated/dataModel";
 import { internalMutation, query } from "./_generated/server";
 import { getCurrentUserId } from "./_auth/currentUser";
@@ -15,8 +15,6 @@ import {
 import { publishedVideoUrl } from "./_automations/video";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 
-const ENTRY_LIMIT = 50;
-
 /**
  * The changelog automation, found by title across every repo — there is exactly
  * one, and which repo owns it is an implementation detail of how it was set up.
@@ -26,19 +24,9 @@ const ENTRY_LIMIT = 50;
 export async function findChangelogAutomation(
   db: GenericDatabaseReader<DataModel>,
 ): Promise<Doc<"automations"> | null> {
-  let cursor: string | null = null;
-  for (;;) {
-    const result: PaginationResult<Doc<"automations">> = await pagedReader(db)
-      .query("automations")
-      .withIndex("by_creation_time")
-      .paginate({ cursor, numItems: READ_PAGE_SIZE });
-    const match = result.page.find(
-      (a) => a.title === CHANGELOG_AUTOMATION_TITLE,
-    );
-    if (match) return match;
-    if (result.isDone) return null;
-    cursor = result.continueCursor;
-  }
+  return db.query("automations")
+    .withIndex("by_title", q => q.eq("title", CHANGELOG_AUTOMATION_TITLE))
+    .first();
 }
 
 /**
@@ -122,14 +110,14 @@ async function loadFeedbackTally(
 }
 
 /**
- * Every published changelog entry, newest first, for the `/whats-new` page.
+ * One page of published changelog entries, newest first, for `/whats-new`.
  * Plain query (like `getLatestChangelog`) so an unauthenticated render returns
  * an empty list rather than throwing while auth hydrates. `feedback` (email
  * vote counts) is only filled in for users who may see it.
  */
 export const listChangelog = query({
-  args: {},
-  returns: v.array(
+  args: { paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(
     v.object({
       id: v.id("automationRuns"),
       content: v.string(),
@@ -138,41 +126,39 @@ export const listChangelog = query({
       feedback: v.optional(feedbackTallyValidator),
     }),
   ),
-  handler: async (ctx) => {
+  handler: async (ctx, { paginationOpts }) => {
+    const empty = { page: [], isDone: true, continueCursor: "" };
     const userId = await getCurrentUserId(ctx);
-    if (!userId) return [];
+    if (!userId) return empty;
 
     const automation = await findChangelogAutomation(ctx.db);
-    if (!automation) return [];
+    if (!automation) return empty;
 
-    const runs = await ctx.db
-      .query("automationRuns")
-      .withIndex("by_automation_and_status", (q) =>
-        q.eq("automationId", automation._id).eq("status", "success"),
-      )
-      .order("desc")
-      .take(ENTRY_LIMIT);
-
-    const showFeedback = canSeeChangelogFeedback(
-      await ctx.db.get(userId),
-      automation,
-    );
-
-    const entries = [];
-    for (const run of runs) {
-      if (!run.resultSummary || !run.finishedAt) continue;
-      const feedback = showFeedback
-        ? await loadFeedbackTally(ctx.db, run)
-        : null;
-      entries.push({
+    const [runs, user] = await Promise.all([
+      ctx.db.query("automationRuns")
+        .withIndex("by_automation_and_status", (q) =>
+          q.eq("automationId", automation._id).eq("status", "success"),
+        )
+        .order("desc")
+        .paginate({ ...paginationOpts, numItems: Math.min(50, paginationOpts.numItems) }),
+      ctx.db.get(userId),
+    ]);
+    const showFeedback = canSeeChangelogFeedback(user, automation);
+    const entries = await Promise.all(runs.page.map(async (run) => {
+      if (!run.resultSummary || !run.finishedAt) return null;
+      const [feedback, videoUrl] = await Promise.all([
+        showFeedback ? loadFeedbackTally(ctx.db, run) : null,
+        publishedVideoUrl(ctx.storage, run),
+      ]);
+      return {
         id: run._id,
         content: changelogDisplayMarkdown(run.resultSummary),
         publishedAt: run.finishedAt,
-        videoUrl: await publishedVideoUrl(ctx.storage, run),
+        videoUrl,
         ...(feedback ? { feedback } : {}),
-      });
-    }
-    return entries;
+      };
+    }));
+    return { ...runs, page: entries.filter(entry => entry !== null) };
   },
 });
 

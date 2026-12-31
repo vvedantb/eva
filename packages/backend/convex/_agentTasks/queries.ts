@@ -82,22 +82,10 @@ async function pointReadLookups(
   userId: Id<"users">,
   sessions: ReadonlyArray<WorkSession>,
 ) {
-  const [summaries, flags] = await Promise.all([
-    Promise.all(
-      sessions.map((session) =>
-        db
-          .query("agentTaskRunSummaries")
-          .withIndex("by_session", (q) => q.eq("sessionId", session._id))
-          .first(),
-      ),
-    ),
+  const [lastRuns, flags] = await Promise.all([
+    lastRunStarts(db, sessions),
     chatTurnFlagsForSessions(db, sessions.map((session) => session._id)),
   ]);
-  const lastRuns = new Map<string, number>();
-  sessions.forEach((session, i) => {
-    const at = summaries[i]?.lastRunStartedAt;
-    if (at !== undefined) lastRuns.set(String(session._id), at);
-  });
   return {
     lastRuns,
     flags,
@@ -318,14 +306,16 @@ export const listTags = scopedListQuery({
 });
 
 export async function lastRunStarts(
-  ctx: QueryCtx,
+  db: QueryCtx["db"],
   sessions: readonly WorkSession[],
 ): Promise<Map<string, number>> {
   const summaries = await Promise.all(
     sessions.map((session) =>
-      ctx.db
+      db
         .query("agentTaskRunSummaries")
-        .withIndex("by_session", (q) => q.eq("sessionId", session._id))
+        .withIndex("by_session_started", (q) =>
+          q.eq("sessionId", session._id).gt("lastRunStartedAt", undefined),
+        )
         .first(),
     ),
   );
