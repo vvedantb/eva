@@ -245,7 +245,6 @@ async function resolveMessageUrls(
   return Promise.all(messages.map((m) => withMessageUrls(ctx, m)));
 }
 
-/** A folded transcript can skip the user document and unrelated preference changes. */
 async function showsTranscriptSteps(ctx: ScopedListCtx) {
   const clerkId = ctx.scope?.clerkId;
   if (!clerkId) return resolveExperimentalFlags(await ctx.db.get(ctx.userId)).claudeStyleActivity;

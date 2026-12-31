@@ -286,7 +286,6 @@ async function impactLeaderboard(
 
 }
 
-/** Keep chart counts per occurrence, even when the headline deduplicates PR URLs. */
 function prTimeline(
   sessions: Doc<"sessions">[],
   prs: TaskPr[],
@@ -373,7 +372,6 @@ export const getImpactStats = authQuery({
     const runsByTaskId = groupByTask(runs);
     const prsByTaskId = groupByTask(prs);
     const doneTasks = allTasks.filter(task => task.status === "done");
-    // First-try rate only distinguishes zero, one and multiple lifetime runs.
     const [leaderboard, counts] = await Promise.all([
       impactLeaderboard(
         ctx.db,
