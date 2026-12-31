@@ -96,6 +96,7 @@ const schema = defineSchema({
   }),
   users: defineTable(userFields)
     .index("by_clerk_id", ["clerkId"])
+    .index("by_clerk_and_expanded_steps", ["clerkId", "experimentalFlags.claudeStyleActivity"])
     .index("by_email", ["email"]),
 
   inboxScopes: defineTable({

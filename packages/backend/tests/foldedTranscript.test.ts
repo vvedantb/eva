@@ -154,6 +154,13 @@ test("a large finished log stays out of the transcript and expands losslessly", 
   if (!saved?.foldedActivity) throw new Error("Log was left on the message");
   expect(lostActivityContext(saved)).toBe(true);
   expect(JSON.stringify(saved).length).toBeLessThan(1000);
+  await t.run(async ({ db }) => {
+    const chat = await db.get(parentId);
+    if (!chat) throw new Error("Missing chat");
+    await db.insert("inboxScopes", {
+      userId: chat.userId, clerkId: "clerk|folded-transcript", repoIds: [chat.repoId], emails: [],
+    });
+  });
   const [row] = await user.query(api.messages.listByParent, { parentId });
   expect(row.stepsFolded).toBe(true);
   expect(row.activityLog).toBe("[]");
@@ -166,6 +173,9 @@ test("a large finished log stays out of the transcript and expands losslessly", 
   const [expanded] = await user.query(api.messages.listByParent, { parentId });
   expect(expanded.activityLog).toBe(transcriptLogFields({ activityLog: log, finishedAt: 1 }, true).activityLog);
   expect(expanded.stepsFolded).toBeUndefined();
+  await user.mutation(api.auth.setExperimentalFlag, { key: "claudeStyleActivity", enabled: false });
+  const [collapsed] = await user.query(api.messages.listByParent, { parentId });
+  expect(collapsed.stepsFolded).toBe(true);
   await t.mutation(internal.messages.updateLastInternal, { parentId, messageId, activityLog: "[]" });
   expect(await user.query(api.messages.activityLogById, { messageId })).toBe("[]");
   expect(await t.run(({ db }) => db.query("messageActivityLogs").first())).toBeNull();

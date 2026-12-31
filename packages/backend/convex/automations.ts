@@ -20,6 +20,7 @@ export {
 } from "./_automations/systemInstall";
 
 export {
+  hasActiveRun,
   listRuns,
   runActivity,
   acknowledgeRun,

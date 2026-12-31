@@ -1,6 +1,7 @@
 import { api, type Doc } from "@eva/backend";
 import { automationRunTone, automationWhenText, canRunByHand, isAutomationRunActive, type AutomationRun } from "@eva/shared/automations";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { useAutomationHistory, useHasActiveRun } from "@eva/shared/automationRuns";
 import { formatDuration } from "@eva/shared/duration";
 import { IconChevronDown, IconChevronRight, IconGitPullRequest, IconPlayerPlay, IconPlayerStop, IconRobot } from "@vvedantb/native-ui/icons";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
@@ -44,7 +45,8 @@ export default function AutomationScreen() {
   const repo = repos?.find((candidate) => candidate._id === params.repo);
   const automations = useQuery(api.automations.list, repo ? { repoId: repo._id } : "skip");
   const automation = automations?.find((candidate) => candidate._id === params.automationId);
-  const runs = useQuery(api.automations.listRuns, automation ? { automationId: automation._id } : "skip");
+  const { runs, loadingMore, showOlder } = useAutomationHistory(tab === "runs" ? automation?._id : undefined);
+  const active = useHasActiveRun(automation);
   const update = useMutation(api.automations.update);
   const runNow = useMutation(api.automations.runNow);
   const [starting, setStarting] = useState(false);
@@ -74,7 +76,6 @@ export default function AutomationScreen() {
       .catch((cause: Error) => toast.error(cause.message || "Couldn't start the run"))
       .then(() => setStarting(false));
   };
-  const active = runs?.some((run) => isAutomationRunActive(run.status)) ?? false;
 
   return (
     <View className="flex-1">
@@ -95,7 +96,7 @@ export default function AutomationScreen() {
           <Button
             fullWidth={false}
             loading={starting}
-            disabled={starting || active}
+            disabled={starting || active !== false}
             leftIcon={<IconPlayerPlay size={16} color={theme.primaryForeground} />}
             onPress={start}
           >
@@ -131,6 +132,11 @@ export default function AutomationScreen() {
                 <RunRow key={run._id} automation={automation} run={run} first={index === 0} />
               ))}
             </View>
+          )}
+          {showOlder && (
+            <Button loading={loadingMore} disabled={loadingMore} onPress={showOlder}>
+              Show older runs
+            </Button>
           )}
         </View>
           </>
