@@ -17,6 +17,7 @@
     "./activityTrace": "./src/activityTrace.ts",
     "./contextCompaction": "./src/contextCompaction.ts",
     "./evaReply": "./src/evaReply.ts",
+    "./messagingChat": "./src/messagingChat.ts",
     "./attachmentLabels": "./src/attachmentLabels.ts",
     "./branchPublish": "./src/branchPublish.ts",
     "./commentOrder": "./src/commentOrder.ts",

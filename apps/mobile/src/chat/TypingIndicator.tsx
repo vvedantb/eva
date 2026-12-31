@@ -62,7 +62,8 @@ function TypingAvatar({ typer, index }: { typer: TypingUser; index: number }) {
   );
 }
 
-export function TypingBubble({ typers }: { typers: readonly TypingUser[] }) {
+/** `status`: what Eva does now, beside the dots. */
+export function TypingBubble({ typers, status }: { typers: readonly TypingUser[]; status?: string }) {
   const theme = EVA_THEME[useScheme()];
   if (typers.length === 0) return null;
   const { shown, more } = typingBubbleAvatars(typers);
@@ -98,6 +99,11 @@ export function TypingBubble({ typers }: { typers: readonly TypingUser[] }) {
         <View className="absolute rounded-full" style={{ left: -4, bottom: -4, width: 12, height: 12, backgroundColor: theme.secondary }} />
         <View className="absolute rounded-full" style={{ left: -10, bottom: -10, width: 6, height: 6, backgroundColor: theme.secondary }} />
       </View>
+      {status ? (
+        <Text numberOfLines={1} className="mb-2 shrink font-instrument-sans text-xs" style={{ lineHeight: 32, color: theme.mutedForeground }}>
+          {status}
+        </Text>
+      ) : null}
     </View>
   );
 }

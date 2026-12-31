@@ -66,6 +66,31 @@ export const listByParent = authQuery({
   },
 });
 
+/**
+ * The sent bubbles the agent gets only with its next turn: their row is not on
+ * its way into the live turn. Messaging-style chat marks these "Waiting".
+ */
+export const listWaitingSends = authQuery({
+  args: { parentId: parentIdValidator },
+  returns: v.array(v.id("messages")),
+  handler: async (ctx, args) => {
+    const parentId = await resolveQueueParent(ctx.db, args.parentId);
+    const parent = await ctx.db.get(parentId);
+    if (!parent || !(await hasChatParentAccess(ctx.db, parent, ctx.userId))) {
+      return [];
+    }
+    const rows = await ctx.db
+      .query("queuedMessages")
+      .withIndex("by_parent_and_reply_to_and_order", (q) =>
+        q.eq("parentId", parentId).eq("replyTo", undefined),
+      )
+      .take(LIST_LIMIT);
+    return rows
+      .filter((row) => row.shownAsSent === true && row.steer === undefined)
+      .flatMap((row) => row.sentMessageIds ?? []);
+  },
+});
+
 export const update = authMutation({
   args: {
     id: v.id("queuedMessages"),

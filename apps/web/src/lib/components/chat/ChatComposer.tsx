@@ -103,6 +103,7 @@ interface ChatComposerProps {
   ) => Promise<void>;
   onCancel: () => Promise<void>;
   sendsInstantly?: boolean;
+  canStop?: boolean;
   preInputContent?: React.ReactNode;
   statusChips?: React.ReactNode;
   streamingActivity?: string;
@@ -135,6 +136,7 @@ export function ChatComposer({
   onSend,
   onCancel,
   sendsInstantly = false,
+  canStop = true,
   preInputContent,
   statusChips,
   streamingActivity,
@@ -336,6 +338,7 @@ export function ChatComposer({
       onPromptSubmit={handlePromptSubmit}
       onCancel={onCancel}
       sendsInstantly={sendsInstantly}
+      canStop={canStop}
       seedTokenMap={seed?.tokenMap}
       messageHistory={messageHistory}
       allowEmptySubmit={allowEmptySubmit}

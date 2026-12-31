@@ -68,6 +68,7 @@ export function ComposerInputChrome({
   onPromptSubmit,
   onCancel,
   sendsInstantly = false,
+  canStop = true,
   seedTokenMap,
   messageHistory,
   allowEmptySubmit,
@@ -89,6 +90,7 @@ export function ComposerInputChrome({
   onPromptSubmit: (message: PromptInputMessage) => void | Promise<void>;
   onCancel: () => Promise<void>;
   sendsInstantly?: boolean;
+  canStop?: boolean;
   seedTokenMap?: Map<string, string>;
   messageHistory: string[];
   allowEmptySubmit?: boolean;
@@ -109,7 +111,7 @@ export function ComposerInputChrome({
     isComposerVisible(mentionRef.current?.getElement());
 
   useShortcut("cancelTurn", () => {
-    if (!isExecuting || sendsInstantly) return;
+    if (!isExecuting || !canStop) return;
     if (!isVisibleComposer()) return;
     void onCancel();
   });
@@ -155,7 +157,8 @@ export function ComposerInputChrome({
       <ComposerSpeechButton disabled={isInputDisabled || isUploading} />
       <ComposerAction
         disabled={isInputDisabled}
-        running={isExecuting && !sendsInstantly}
+        canStop={isExecuting && canStop}
+        queues={isExecuting && !sendsInstantly}
         isUploading={isUploading}
         hasPendingContext={hasPendingContext}
         allowEmptySubmit={allowEmptySubmit}
@@ -249,14 +252,16 @@ export function ComposerInputChrome({
 
 function ComposerAction({
   disabled,
-  running,
+  canStop,
+  queues,
   isUploading,
   hasPendingContext,
   allowEmptySubmit,
   onCancel,
 }: {
   disabled: boolean;
-  running: boolean;
+  canStop: boolean;
+  queues: boolean;
   isUploading: boolean;
   hasPendingContext: boolean;
   allowEmptySubmit?: boolean;
@@ -269,7 +274,7 @@ function ComposerAction({
     !hasPendingContext &&
     !allowEmptySubmit;
 
-  if (running && hasNothingToSend && !isUploading) {
+  if (canStop && hasNothingToSend && !isUploading) {
     return (
       <Tooltip>
         <TooltipTrigger asChild>
@@ -299,13 +304,13 @@ function ComposerAction({
       title={
         isUploading
           ? "Uploading attachments…"
-          : running
+          : queues
             ? "Queue message"
             : "Send message"
       }
     >
       <CrossfadeIconSlot iconKey={isUploading ? "uploading" : "send"}>
-        {isUploading ? <Spinner /> : <SendQueueIcon queued={running} />}
+        {isUploading ? <Spinner /> : <SendQueueIcon queued={queues} />}
       </CrossfadeIconSlot>
     </PromptInputSubmit>
   );

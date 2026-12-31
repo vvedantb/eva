@@ -63,6 +63,12 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
           "Keep a reply's activity steps open in chat after the agent finishes, instead of folding them under Worked for. Text the agent writes between tool runs shows in order, between the steps (new turns only).",
       },
       {
+        key: "messagingChat",
+        title: "Messaging-style chat",
+        description:
+          "Show Eva's updates as messages, with three dots until it finishes. Its steps stay under Worked for. Messages you send while it works go out at once instead of into a queue.",
+      },
+      {
         key: "workspaceTabs",
         title: "Editor, Computer and Files tabs",
         description: "Show the code editor, the sandbox desktop and the file viewer in the sandbox panel.",
@@ -199,6 +205,10 @@ export function searchExperimentalFlags(search: string): ExperimentalFlagGroup[]
 
 export function useSimpleViewPart(part: SimpleViewPart): boolean {
   return isSimpleViewPartOn(useQuery(api.auth.getExperimentalFlags, {}), part);
+}
+
+export function useMessagingChat(): boolean {
+  return useQuery(api.auth.getExperimentalFlags, {})?.messagingChat === true;
 }
 
 export function useExperimentalFlagSettings() {

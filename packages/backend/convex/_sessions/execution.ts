@@ -858,7 +858,7 @@ export async function sendSessionChatMessage(
   });
   await drainChatQueueQuietly(ctx, chat._id);
   if ((await ctx.db.get(queuedId)) === null) return "started";
-  if (takesInstantSend(params.context, params)) {
+  if (await takesInstantSend(ctx, params.context, params, queuedId)) {
     await sendInstantly(ctx, params.context, queuedId);
   }
   return "queued";

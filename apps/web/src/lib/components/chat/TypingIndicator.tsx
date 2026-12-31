@@ -87,11 +87,14 @@ function TypingBubbleAvatar({ typer }: { typer: TypingUser }) {
   );
 }
 
+/** Who is typing. `status` is what Eva does now, beside the dots. */
 export function TypingBubble({
   typers,
+  status,
   className,
 }: {
   typers: TypingUser[];
+  status?: string;
   className?: string;
 }) {
   const { shown, more } = typingBubbleAvatars(typers);
@@ -136,6 +139,11 @@ export function TypingBubble({
             <span className="absolute -bottom-1 -left-1 size-3 rounded-full bg-surface-secondary" />
             <span className="absolute -bottom-2.5 -left-2.5 size-1.5 rounded-full bg-surface-secondary" />
           </span>
+          {status ? (
+            <span className="mb-2 flex h-8 min-w-0 items-center text-xs text-muted-foreground">
+              <span className="truncate">{status}</span>
+            </span>
+          ) : null}
         </m.div>
       )}
     </AnimatePresence>

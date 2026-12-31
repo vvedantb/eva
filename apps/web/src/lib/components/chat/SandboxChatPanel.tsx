@@ -39,7 +39,8 @@ import { ThreadTurnStatus } from "@/lib/components/chat/replies/ThreadTurnStatus
 import { useChatQueueGate } from "./useChatQueueGate";
 import { useChatSend, type ChatTurnSendOptions } from "./useChatSend";
 import { useSandboxChatDraft } from "./useSandboxChatDraft";
-import { sendsInstantly } from "@eva/shared/instantSend";
+import { useMessagingChat } from "@eva/shared/experimentalFlags";
+import { canStopTurn, sendsInstantly } from "@eva/shared/instantSend";
 
 export interface SandboxChatPanelProps {
   isSandboxActive: boolean;
@@ -109,6 +110,7 @@ export function SandboxChatPanel({
     placeholder?: string;
   }) {
   const { repo, basePath } = useRepo();
+  const messagingChat = useMessagingChat();
   const { entity, doc, model, ownerLabel, active } = binding;
   const { parentId, streamingEntityId, draftTarget } = sandboxChatKeys(entity);
   const liveParentId = active ? parentId : undefined;
@@ -313,7 +315,8 @@ export function SandboxChatPanel({
         }}
         onSend={handleSend}
         onCancel={handleCancel}
-        sendsInstantly={sendsInstantly(ownerLabel)}
+        sendsInstantly={sendsInstantly(ownerLabel, messagingChat)}
+        canStop={canStopTurn(ownerLabel)}
         onForkTranscript={onForkTranscript}
         preInputContent={
           <>

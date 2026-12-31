@@ -1,9 +1,10 @@
-import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
+import { useMessagingChat, useSimpleViewPart } from "@eva/shared/experimentalFlags";
+import { findMidTurnSends, sendsDuring, type MidTurnSend } from "@eva/shared/messagingChat";
 import { api, findUsageLimitHold, getAIModelProvider, isHeldByUsageLimit, normalizeAIModel, type Id } from "@eva/backend";
 import { groupChatFeedback } from "@eva/shared/chatFeedback";
 import { findNewMessageIds, useChatReadState, useChatRecap } from "@eva/shared/chatReadState";
 import { findDayBoundaryIds } from "@eva/shared/dayLabel";
-import { sendsInstantly } from "@eva/shared/instantSend";
+import { canStopTurn } from "@eva/shared/instantSend";
 import {
   buildPrecedingUserTurns,
   chatStreamingEntityId,
@@ -81,7 +82,7 @@ import { AttachButton } from "@/chat/AttachButton";
 import { InlineQuestion } from "@/chat/InlineQuestion";
 import { formatDuration } from "@eva/shared/duration";
 import { useInlineSuggestion } from "@eva/shared/inlineSuggestion";
-import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
+import { AssistantMessage, LiveAssistantMessage, NotesAbove } from "@/chat/AssistantMessage";
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
 import { DeletedChatBar } from "@/chat/DeletedChatBar";
 import { MessageReactions } from "@/chat/MessageReactions";
@@ -218,6 +219,8 @@ export default function ChatScreen() {
   const rate = useMutation(api.feedback.rateTurn);
   const send = useChatSend();
   const simpleChatActivity = useSimpleViewPart("chatActivity");
+  const messagingChat = useMessagingChat() && chat?.project === undefined;
+  const waitingSends = useQuery(api.queuedMessages.listWaitingSends, messagingChat && parentId ? { parentId } : "skip");
   const hideGitDetails = useSimpleViewPart("gitDetails");
   const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const sessionActions = useSessionActions({ onMarkedDone: () => goBackOrReplace(router, "/sessions"), sessionId: ownSession?.id });
@@ -301,6 +304,7 @@ export default function ChatScreen() {
     assistantBubbles: chat.project !== undefined,
     breaksBefore: new Set([...dividerIds, ...taskEvents.breaksBefore, ...switchLines.keys()]),
   });
+  const midTurn = messagingChat ? findMidTurnSends(visible) : null;
   const newestFirst = [...visible].reverse();
   const transcriptLoading = parentId !== undefined && (messages === undefined || cardsLoading || feedbackRows === undefined || teammates.loading);
   const listRows = transcriptLoading ? [] : newestFirst.filter((message) => !updateFolds.hidden.has(message._id));
@@ -347,7 +351,7 @@ export default function ChatScreen() {
   const handleStop = () => {
     stop({ target: chat.target }).catch(() => toast.error("Couldn't stop Eva"));
   };
-  const stopTurn = working && !sendsInstantly(chat.kind) ? handleStop : undefined;
+  const stopTurn = working && canStopTurn(chat.kind) ? handleStop : undefined;
 
   const forkPrefix = (messageId: string) =>
     transcript.hasOlder && parentId
@@ -588,6 +592,7 @@ export default function ChatScreen() {
             const fromTeammate = isOtherUserChatMessage(message, me ?? undefined);
             const updateFold = updateFolds.byLastId.get(message._id);
             const foldRows = updateFold ?? [message];
+            const replyBeingWritten = midTurn?.replyOf.get(message._id);
             const eventsAfter = taskEvents.afterRow.get(message._id) ?? [];
             const eventsBefore = message._id === shownRows[0]?._id ? taskEvents.leading : [];
             const row = (
@@ -600,6 +605,19 @@ export default function ChatScreen() {
                 findActive={message._id === findActiveId || message._id === shownQuoteId}
                 fromTeammate={fromTeammate}
                 evaBubble={chat.project !== undefined}
+                midTurnSends={midTurn && message.role === "assistant" ? sendsDuring(midTurn, message._id) : undefined}
+                notesAbove={
+                  midTurn && replyBeingWritten ? (
+                    <NotesAbove
+                      messageId={message._id}
+                      sends={sendsDuring(midTurn, replyBeingWritten._id)}
+                      activityLog={replyBeingWritten.activityLog}
+                      streamingEntityId={replyBeingWritten._id === liveReplyId ? streamingEntityId : undefined}
+                    />
+                  ) : null
+                }
+                waiting={waitingSends?.some((id) => id === message._id) === true}
+                awaitsAnswer={questions !== null}
                 hideOpenQuestion={message._id === openQuestionRowId}
                 joinsPrevious={bubbleGroups.joinsPrevious.has(message._id)}
                 joinsNext={bubbleGroups.joinsNext.has(message._id)}
@@ -1040,6 +1058,10 @@ function ChatMessageRow({
   findActive,
   fromTeammate,
   evaBubble,
+  midTurnSends,
+  notesAbove,
+  waiting,
+  awaitsAnswer,
   hideOpenQuestion,
   joinsPrevious,
   joinsNext,
@@ -1068,6 +1090,10 @@ function ChatMessageRow({
   findActive: boolean;
   fromTeammate: boolean;
   evaBubble: boolean;
+  midTurnSends: MidTurnSend[] | undefined;
+  notesAbove: ReactNode;
+  waiting: boolean;
+  awaitsAnswer: boolean;
   joinsPrevious: boolean;
   joinsNext: boolean;
   senderName: string | undefined;
@@ -1154,7 +1180,7 @@ function ChatMessageRow({
   const replyBody = isUser ? null : live && evaBubble ? (
     <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} />
   ) : live ? (
-    <LiveAssistantMessage streamingEntityId={live} messageId={message._id} />
+    <LiveAssistantMessage streamingEntityId={live} messageId={message._id} midTurnSends={midTurnSends} awaitsAnswer={awaitsAnswer} />
   ) : (
     <AssistantMessage
       messageId={message._id}
@@ -1168,6 +1194,7 @@ function ChatMessageRow({
       media={message.media}
       failure={failure ? { title: failure, onRetry: onRetryTurn } : undefined}
       stopped={message.stopped === true}
+      midTurnSends={midTurnSends}
     />
   );
   const evaReply = evaBubble && !isUser;
@@ -1195,6 +1222,7 @@ function ChatMessageRow({
       {dayRow ? <DayDivider timestamp={dayRow.timestamp} /> : null}
       {newStart ? <NewDivider /> : null}
       {switchLines?.map((line) => <SystemAlertRow key={line.text} content={line.text} timestamp={message.timestamp} />)}
+      {notesAbove}
       <Message
         from={message.role}
         className={message.role === "user" || evaTeammate ? (evaBubble ? "max-w-[70%] gap-0.5" : "gap-0.5") : "max-w-full gap-0.5"}
@@ -1231,6 +1259,11 @@ function ChatMessageRow({
             {isUser ? userBody : replyBody}
           </MessageContent>
         )}
+        {waiting ? (
+          <Text className={`mt-0.5 text-xs ${fromTeammate ? TEAMMATE_FOOTER_INSET : "self-end"}`} style={textColor(scheme, "muted")}>
+            Waiting
+          </Text>
+        ) : null}
         {isUser && cardList ? <View className="mt-1 w-full">{cardList}</View> : null}
         {outputList}
         {!isUser && cardList ? <View className="mt-2">{cardList}</View> : null}

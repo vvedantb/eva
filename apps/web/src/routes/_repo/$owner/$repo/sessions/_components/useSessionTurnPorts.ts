@@ -1,4 +1,5 @@
 import { api } from "@eva/backend";
+import { useMessagingChat } from "@eva/shared/experimentalFlags";
 import { sendsInstantly, type ChatOwnerKind } from "@eva/shared/instantSend";
 import { browserTimeZone } from "@eva/shared/timeZone";
 import type { ModelAccount } from "@vvedantb/ui";
@@ -18,7 +19,7 @@ export function useSessionTurnPorts(
 ): SandboxTurnPorts {
   const send = useMutation(api.chats.send);
   const postSendError = useMutation(api.sessions.postSendError);
-  const instant = sendsInstantly(ownerKind);
+  const instant = sendsInstantly(ownerKind, useMessagingChat());
   return {
     send: (args, expected) =>
       withSessionChat(chat, (chatId) => {

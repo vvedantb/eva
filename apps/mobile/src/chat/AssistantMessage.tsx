@@ -1,5 +1,6 @@
 import { BUBBLE_CHAT_NAME, splitStepsAtQuestions, stripErrorPrefix } from "@eva/shared";
 import { chatTypers, liveTurnShowsTypingBubble } from "@eva/shared/typingPresence";
+import { placeTurnNotes, useWorkingLabel, type MidTurnSend, type TurnNote } from "@eva/shared/messagingChat";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { api } from "@eva/backend";
 import { isOpenQuestionStep, logWithRowAnswers } from "@eva/shared/pendingQuestion";
@@ -53,6 +54,8 @@ import {
   FileChip,
   foldedActivitySegments,
   formatElapsed,
+  Message,
+  MessageContent,
   resolveCommandVisualKind,
   type ActivityRow,
   type ActivitySegment,
@@ -348,8 +351,52 @@ export function LiveActivityStatus({ activityLog }: { activityLog: string | unde
   return <LiveStatus steps={parseActivityLog(activityLog)} />;
 }
 
+function TurnNotes({ notes }: { notes: TurnNote<ActivityLogStep>[] }) {
+  if (notes.length === 0) return null;
+  return (
+    <View className="gap-2">
+      {notes.map((note) =>
+        note.kind === "question" ? (
+          <ActivityQuestionCard key={note.key} questions={note.step.questions ?? []} answers={note.step.answers} />
+        ) : (
+          <Markdown key={note.key} onCopyCode={copyText} onCopyTable={copyText} renderLink={renderChatLink}>
+            {note.text}
+          </Markdown>
+        ),
+      )}
+    </View>
+  );
+}
+
+/** The updates the agent had posted when it read this message, drawn above it. */
+export function NotesAbove({
+  messageId,
+  sends,
+  activityLog,
+  streamingEntityId,
+}: {
+  messageId: string;
+  sends: MidTurnSend[];
+  activityLog: string | undefined;
+  streamingEntityId: string | undefined;
+}) {
+  const streaming = useStreamingActivity(streamingEntityId);
+  const activity = useDeferredValue(streamingEntityId ? streaming?.currentActivity : activityLog);
+  const notes = placeTurnNotes(parseActivityLog(activity), sends).before.get(messageId) ?? [];
+  return notes.length === 0 ? null : (
+    <Message from="assistant" className="max-w-full">
+      <MessageContent bubble="tint" className="px-1 py-2">
+        <TurnNotes notes={notes} />
+      </MessageContent>
+    </Message>
+  );
+}
+
+const NOT_WORK = new Set<ActivityLogStep["type"]>(["response", "thinking", "question"]);
+
 type FoldState = "untouched" | "open" | "closed";
 
+/** `midTurnSends` is set in messaging-style chat: the messages sent while this reply was written. */
 export function AssistantMessage({
   messageId,
   content,
@@ -363,6 +410,7 @@ export function AssistantMessage({
   live = false,
   failure,
   stopped = false,
+  midTurnSends,
 }: {
   messageId: string;
   content: string;
@@ -376,6 +424,7 @@ export function AssistantMessage({
   live?: boolean;
   failure?: { title: string; onRetry?: () => void };
   stopped?: boolean;
+  midTurnSends?: MidTurnSend[];
 }) {
   const [fold, setFold] = useState<FoldState>("untouched");
   const fullLog = useQuery(api.messages.activityLogById, stepsFolded && fold !== "untouched" ? { messageId } : "skip");
@@ -403,13 +452,16 @@ export function AssistantMessage({
       ))
     );
   const traceShowsQuestions = !hideTrace && segments.length > 0 && (duration === undefined || foldOpen);
-  const foldedQuestions = traceShowsQuestions ? [] : chunks.flatMap((chunk) => (chunk.question ? [chunk.question] : []));
+  const messaging = midTurnSends !== undefined && !hideTrace && duration !== undefined;
+  const notes = messaging && !foldOpen ? placeTurnNotes(steps, midTurnSends).rest : [];
+  const onlyNotes = messaging && !stepsFolded && steps.every((step) => NOT_WORK.has(step.type));
+  const foldedQuestions = messaging || traceShowsQuestions ? [] : chunks.flatMap((chunk) => (chunk.question ? [chunk.question] : []));
   return (
     <>
       {duration === undefined || hideCompaction
         ? null
         : compactionLines(steps).map((line, index) => <SystemAlertRow key={`${index}:${line}`} content={line} />)}
-      {hideTrace ? null : segments.length === 0 && !stepsFolded ? (
+      {hideTrace || onlyNotes ? null : segments.length === 0 && !stepsFolded ? (
         live ? (
           <AgentTrace>
             <LiveStatus steps={steps} />
@@ -429,6 +481,7 @@ export function AssistantMessage({
       ) : (
         <AgentTrace>{trace}</AgentTrace>
       )}
+      <TurnNotes notes={notes} />
       {foldedQuestions.map((step, index) => (
         <ActivityQuestionCard key={step.toolUseId ?? index} questions={step.questions ?? []} answers={step.answers} />
       ))}
@@ -457,9 +510,28 @@ function StoppedLine() {
   );
 }
 
-export function LiveAssistantMessage({ streamingEntityId, messageId }: { streamingEntityId: string; messageId: string }) {
+export function LiveAssistantMessage({
+  streamingEntityId,
+  messageId,
+  midTurnSends,
+  awaitsAnswer,
+}: {
+  streamingEntityId: string;
+  messageId: string;
+  midTurnSends: MidTurnSend[] | undefined;
+  awaitsAnswer: boolean;
+}) {
   const streaming = useStreamingActivity(streamingEntityId);
   const activity = useDeferredValue(streaming?.currentActivity);
+  const workingLabel = useWorkingLabel(midTurnSends && !awaitsAnswer ? messageId : undefined, activity);
+  if (midTurnSends) {
+    return (
+      <>
+        <TurnNotes notes={placeTurnNotes(parseActivityLog(activity), midTurnSends).rest} />
+        {awaitsAnswer ? null : <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} status={workingLabel} />}
+      </>
+    );
+  }
   if (liveTurnShowsTypingBubble({ bubbleChat: false, activity, text: streaming?.currentContent })) {
     return <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} />;
   }

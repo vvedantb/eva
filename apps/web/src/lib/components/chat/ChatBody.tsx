@@ -1,5 +1,8 @@
 import { useChatTiming } from "@/lib/hooks/usePerformance";
-import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
+import {
+  useMessagingChat,
+  useSimpleViewPart,
+} from "@eva/shared/experimentalFlags";
 import {
   cn,
   ChatDayDivider,
@@ -125,6 +128,12 @@ import {
   liveTurnShowsTypingBubble,
 } from "@eva/shared/typingPresence";
 import { TypingBubble } from "@/lib/components/chat/TypingIndicator";
+import {
+  findMidTurnSends,
+  sendsDuring,
+  useWorkingLabel,
+} from "@eva/shared/messagingChat";
+import { NotesAbove } from "@/lib/components/chat/_components/TurnNotes";
 import { useTypingPresence } from "@/lib/hooks/useTypingPresence";
 import {
   findQuestionAnchorId,
@@ -220,6 +229,7 @@ export interface ChatBodyProps {
   hideJumpRail?: boolean;
   bubbleChat?: BubbleChat;
   sendsInstantly?: boolean;
+  canStop?: boolean;
   onOpenThread?: (messageId: string) => void;
   asksChatId?: Id<"sessionChats">;
 }
@@ -293,6 +303,7 @@ function ChatBodyInner({
   hideJumpRail = false,
   bubbleChat,
   sendsInstantly = false,
+  canStop = true,
   onOpenThread,
   asksChatId,
 }: ChatBodyProps) {
@@ -387,19 +398,29 @@ function ChatBodyInner({
   const streamingTarget = findStreamingTargetMessage(displayMessages);
   const streamingTargetId = streamingTarget?._id;
   const assistantBubbles = bubbleChat !== undefined;
-  const typingBubbleTurnId =
+  const messagingChat = useMessagingChat() && !assistantBubbles;
+  const liveTurnId =
     streamingTarget !== undefined &&
     streamingTarget.role === "assistant" &&
     !streamingTarget.content &&
-    streamingTarget.finishedAt === undefined &&
+    streamingTarget.finishedAt === undefined
+      ? streamingTarget._id
+      : undefined;
+  const typingBubbleTurnId =
+    !messagingChat &&
     liveTurnShowsTypingBubble({
       bubbleChat: assistantBubbles,
       simpleActivity: simpleChatActivity,
       activity: deferredStreamingActivity,
       text: streamingContent,
     })
-      ? streamingTarget._id
+      ? liveTurnId
       : undefined;
+  const midTurn = messagingChat ? findMidTurnSends(displayMessages) : null;
+  const waitingSends = useHeldQuery(
+    api.queuedMessages.listWaitingSends,
+    messagingChat && chatParentId ? { parentId: chatParentId } : "skip",
+  );
   const messageGap = assistantBubbles ? "gap-5" : "gap-3";
 
   const [dismissedQuestionKey, setDismissedQuestionKey] = useState<
@@ -503,11 +524,18 @@ function ChatBodyInner({
     chatTypingRoom(conversationId),
     currentUserId ?? undefined,
   );
+  const messagingTurnId =
+    messagingChat && !dockedQuestions ? liveTurnId : undefined;
+  const workingLabel = useWorkingLabel(
+    messagingTurnId,
+    deferredStreamingActivity,
+  );
   const typingRow = (
     <TypingBubble
+      status={workingLabel}
       typers={chatTypers(
         typing.typingUsers,
-        typingBubbleTurnId === undefined
+        (typingBubbleTurnId ?? messagingTurnId) === undefined
           ? null
           : bubbleChat
             ? BUBBLE_CHAT_NAME[bubbleChat]
@@ -959,6 +987,7 @@ function ChatBodyInner({
     const messageSwitchLines = switchLines.get(message._id) ?? [];
     const leadingEvents =
       message._id === shownRows[0]?._id ? taskEvents.leading : [];
+    const replyBeingWritten = midTurn?.replyOf.get(message._id);
 
     return (
       <div
@@ -981,6 +1010,17 @@ function ChatBodyInner({
             timestamp={message.timestamp}
           />
         ))}
+        {midTurn && replyBeingWritten ? (
+          <NotesAbove
+            messageId={message._id}
+            activity={
+              replyBeingWritten._id === streamingTargetId
+                ? deferredStreamingActivity
+                : replyBeingWritten.activityLog
+            }
+            sends={sendsDuring(midTurn, replyBeingWritten._id)}
+          />
+        ) : null}
         <OpenQuestionShownElsewhereContext
           value={message._id === openQuestionRowId}
         >
@@ -1000,6 +1040,11 @@ function ChatBodyInner({
               : undefined
           }
           bubbleChat={bubbleChat}
+          midTurnSends={
+            midTurn && message.role === "assistant"
+              ? sendsDuring(midTurn, message._id)
+              : undefined
+          }
           turnModel={precedingUser?.model}
           turnReasoningLevel={precedingUser?.reasoningLevel}
           turnCredentialSourceLabel={precedingUser?.credentialSourceLabel}
@@ -1036,6 +1081,16 @@ function ChatBodyInner({
           feedbackComment={feedback.mineByMessageId.get(message._id)?.comment}
         />
         </OpenQuestionShownElsewhereContext>
+        {waitingSends?.some((id) => id === message._id) ? (
+          <p
+            className={cn(
+              "-mt-2 text-xs text-muted-foreground",
+              isOtherUser ? "pl-8" : "text-right",
+            )}
+          >
+            Waiting
+          </p>
+        ) : null}
         {message._id === questionAnchorId ? inlineQuestion : null}
         <TaskEventLines
           events={taskEvents.afterRow.get(message._id) ?? []}
@@ -1223,6 +1278,7 @@ function ChatBodyInner({
                 onSend={sendWithPendingContext}
                 onCancel={onCancel}
                 sendsInstantly={sendsInstantly}
+                canStop={canStop}
                 preInputContent={
                   <>
                     <PendingSnapshotChips />

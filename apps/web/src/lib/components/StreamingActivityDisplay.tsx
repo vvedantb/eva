@@ -27,10 +27,12 @@ import {
   parseActivitySteps,
 } from "@eva/shared/parseActivitySteps";
 import { formatDuration } from "@eva/shared/duration";
+import { placeTurnNotes, type MidTurnSend } from "@eva/shared/messagingChat";
 import { splitStepsAtQuestions, type QuestionSplitChunk } from "@eva/shared";
 import { logWithRowAnswers } from "@eva/shared/pendingQuestion";
 import { prewarm } from "@/lib/convexPrefetch";
 import { AssistantQuestionRecord } from "@/lib/components/chat/_components/AssistantQuestionCards";
+import { TurnNotes } from "@/lib/components/chat/_components/TurnNotes";
 import { useActivityLayout } from "@/lib/hooks/useActivityLayout";
 import { SandboxStartupIndicator } from "@/lib/components/sandbox/SandboxStartupIndicator";
 import { SandboxStartupSteps } from "@/lib/components/sandbox/SandboxStartupSteps";
@@ -224,9 +226,27 @@ interface ActivityTimelineProps {
   onOpenFile?: (path: string) => void;
   onRequestFullDetail?: () => void;
   layout: ActivityLayout;
+  midTurnSends?: MidTurnSend[];
 }
 
-function ActivityTimeline(props: ActivityTimelineProps) {
+const NOT_WORK = new Set<ActivityStep["type"]>([
+  "response",
+  "thinking",
+  "question",
+]);
+
+function ActivityTimeline({ midTurnSends, ...props }: ActivityTimelineProps) {
+  if (midTurnSends && props.duration) {
+    return props.steps.every((step) => NOT_WORK.has(step.type)) ? (
+      <TurnNotes notes={placeTurnNotes(props.steps, midTurnSends).rest} />
+    ) : (
+      <FoldedQuestionTimeline
+        {...props}
+        midTurnSends={midTurnSends}
+        duration={props.duration}
+      />
+    );
+  }
   const chunks = splitStepsAtQuestions(props.steps);
   if (chunks.length === 1) return <ActivityTasks {...props} />;
   if (!props.isStreaming && props.duration && props.layout === "folded") {
@@ -322,6 +342,7 @@ function FoldedTimeline({
   loading = false,
   onOpenChange,
   onIntent,
+  midTurnSends,
   ...props
 }: ActivityTimelineProps & {
   duration: string;
@@ -361,16 +382,20 @@ function FoldedTimeline({
           </CollapsibleContent>
         )}
       </Collapsible>
-      {open
-        ? null
-        : chunks.map((chunk, index) =>
+      {open ? null : midTurnSends ? (
+        <div className="mt-2 empty:hidden">
+          <TurnNotes notes={placeTurnNotes(steps, midTurnSends).rest} />
+        </div>
+      ) : (
+        chunks.map((chunk, index) =>
             chunk.question ? (
               <AssistantQuestionRecord
                 key={chunk.question.toolUseId ?? index}
                 step={chunk.question}
               />
             ) : null,
-          )}
+          )
+      )}
     </>
   );
 }
@@ -399,6 +424,7 @@ function useFullActivityLog(messageId: string | undefined) {
 export function ActivityLogDisplay({
   activityLog,
   stepsFolded,
+  midTurnSends,
   messageId,
   name,
   icon,
@@ -408,6 +434,7 @@ export function ActivityLogDisplay({
 }: {
   activityLog: string;
   stepsFolded?: boolean;
+  midTurnSends?: MidTurnSend[];
   messageId?: string;
   name?: string;
   icon?: ReactNode;
@@ -421,7 +448,7 @@ export function ActivityLogDisplay({
   const duration =
     startedAt && finishedAt ? formatDuration(startedAt, finishedAt) : undefined;
 
-  if (simpleChatActivity) {
+  if (simpleChatActivity && !midTurnSends) {
     return null;
   }
 
@@ -431,6 +458,7 @@ export function ActivityLogDisplay({
         activityLog={activityLog}
         messageId={messageId}
         duration={duration}
+        midTurnSends={midTurnSends}
         name={name}
         icon={icon}
         onOpenFile={onOpenFile}
@@ -447,6 +475,7 @@ export function ActivityLogDisplay({
     return (
       <ActivityTimeline
         steps={steps}
+        midTurnSends={midTurnSends}
         name={name}
         icon={icon}
         duration={duration}

@@ -116,7 +116,7 @@ No page lists deleted chats, but the link of one still opens it, read-only. In p
 - A message that mentions only teammates is a note between people. Eva does not run, but reads it on her next turn. Add @Eva to get an answer.
 - When a teammate mentions you to ask for something, a card shows above the message box with Reply and Dismiss, and the request is in your Inbox. It stays until you send a reply to it, mention the person who asked, or dismiss it. A mention that asks for nothing shows no card.
 - Attach up to ${MAX_CHAT_ATTACHMENTS} files per message, ${MAX_CHAT_ATTACHMENT_BYTES / BYTES_PER_MB} MB each.
-- A message sent while Eva works waits in the queue. From the queue, the user can edit it or send it at once to redirect the running turn.
+- A message sent while Eva works waits in the queue. From the queue, the user can edit it or send it at once to redirect the running turn. With the Messaging-style chat [experimental feature](/settings/experimental) on, there is no queue: messages show as sent at once, Claude and Codex read them during the turn, and a message marked Waiting (another model, or one with files) runs next. Eva's updates then show as messages with three dots until it finishes, and its steps open from Worked for. Stop still works. At a usage limit, messages still queue.
 - When a message uses another model, reasoning level, Fast mode, 1M context, thinking setting or AI account than the one before it, a status line above it shows the change, for example "Reasoning changed from Medium to High". Simpler chat activity hides these lines.\n- The chat also shows a line when a PR is opened, merged, closed or reopened.
 - When Claude compacts a long chat, the reply shows a Context compacted line with the size before and after. Project chats do not show it.
 - The message menu (right-click, or long press on the phone) has Reply, Reply in thread, Copy link and Fork from here. Reply quotes the message above the message box and the answer stays in the main chat. A message replies to one message: a second Reply replaces the first. To quote several passages, select text in Eva's messages and press Cite. Fork starts a new chat with the transcript up to that message.
@@ -245,7 +245,7 @@ A snapshot is a prebuilt sandbox image with the tools and dependencies. Rebuild 
 Open them from the avatar menu. App settings are behind the gear in the left rail.
 - [Personalisation](/settings/personalisation): a role preset (Business, Developer or Designer) that sets how Eva writes, and custom instructions for every chat. Replies stay short and in plain words with any role. Developer also names the main files when Eva reports a code change. Ask for longer replies in custom instructions.
 - [Theme](/settings/theme) and [Shortcuts](/settings/shortcuts).
-- [Experimental](/settings/experimental): optional features, such as Simple view (hides developer tools), voice dictation, skill suggestions and reply chime.
+- [Experimental](/settings/experimental): optional features, such as Simple view (hides developer tools), Messaging-style chat, voice dictation, skill suggestions and reply chime.
 - Instructions for one app's agents: [App](${appSettings}/app). It also shows the app's commands.
 - Agent memory (per repo, in [Repository](${appSettings}/config)): agents keep notes in \`.eva/memory\`.
 

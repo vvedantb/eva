@@ -29,7 +29,8 @@ const KEEPS_OUTPUT = "subtask";
 
 /**
  * The log fields one transcript row ships. A finished turn draws only "Worked
- * for …" and its question cards until a reader opens it, so its other steps
+ * for …", its question cards and, in messaging-style chat, the agent's notes
+ * (with the steers that place them) until a reader opens it, so its other steps
  * stay behind (`stepsFolded`) and `activityLogById` serves them on open.
  * `showsSteps`: the reader's layout draws every step, so nothing folds.
  */
@@ -42,7 +43,7 @@ export function transcriptLogFields(
   const steps = parseSteps(activityLog);
   if (!steps) return { activityLog };
   if (finishedAt && !showsSteps && closedTurnLooksTheSame(steps)) {
-    return { activityLog: JSON.stringify(questionsAndAgentRows(steps)), stepsFolded: true };
+    return { activityLog: JSON.stringify(stepsAFoldKeeps(steps)), stepsFolded: true };
   }
   return { activityLog: trimSteps(steps) ?? activityLog };
 }
@@ -59,12 +60,13 @@ function closedTurnLooksTheSame(steps: StoredStep[]): boolean {
   return everyStepIsTyped && !isPlainTextReply && drawsWorkedFor;
 }
 
-function questionsAndAgentRows(steps: StoredStep[]): object[] {
+function stepsAFoldKeeps(steps: StoredStep[]): object[] {
   const agentsWithRow = new Set(
     steps.flatMap((step) => (step.type === "subtask" && step.toolUseId ? [step.toolUseId] : [])),
   );
   return steps.flatMap((step): object[] => {
-    if (step.type === "question" || isCompactionStep(step)) return [step];
+    if (step.type === "question" || step.type === "steer" || isCompactionStep(step)) return [step];
+    if (step.type === "response" && !step.parentToolUseId) return [step];
     if (step.type === "subtask") {
       const { output: _output, edits: _edits, contentPreview: _preview, ...row } = step;
       return [row];
