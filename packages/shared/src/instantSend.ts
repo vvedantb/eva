@@ -1,7 +1,16 @@
 export type ChatOwnerKind = "standalone" | "computer" | "session" | "task" | "project" | "ave";
 
-export function sendsInstantly(ownerKind: ChatOwnerKind): boolean {
+function isCoordinatorChat(ownerKind: ChatOwnerKind): boolean {
   return ownerKind === "project" || ownerKind === "ave";
+}
+
+/** `messagingChat`: the sender's flag, which brings instant send to every other chat. */
+export function sendsInstantly(ownerKind: ChatOwnerKind, messagingChat: boolean): boolean {
+  return isCoordinatorChat(ownerKind) || messagingChat;
+}
+
+export function canStopTurn(ownerKind: ChatOwnerKind): boolean {
+  return !isCoordinatorChat(ownerKind);
 }
 
 export function composerBeamActive(

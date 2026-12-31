@@ -40,7 +40,7 @@ Idle pause rule (`_sandbox/idlePolicy.ts`): pause when the agent finished ≥ `s
 |--------|----------------|
 | Session archived (manual or PR merge/close) | Schedule sandbox **delete** after **48h** grace |
 | Session unarchived / PR reopened | Cancel grace |
-| Quick task `done` / `cancelled` | Same 48h grace delete |
+| Session on the board `done` / `cancelled` | Same 48h grace delete |
 | Weekly cron | `sweepDeadSandboxes` backstop |
 | Weekly cron (30 min later) | `purgeOrphanSnapshotsScheduled`: deletes orphan `snap_*`, but keeps any created or restored in the last 7 days. Runs only when `sandboxIdlePauseMode` is `on`. |
 
@@ -54,7 +54,7 @@ Merged/closed PRs set `archived: true` (webhook + `setPrState`); reopen / detach
 
 ## Resume when the old sandbox / snap is gone
 
-**Sessions, quick tasks, and projects** all share `tryReuseSandboxHandle` in `_sandbox_runtime/sessions.ts`.
+**Sessions and projects** share `tryReuseSandboxHandle` in `_sandbox_runtime/sessions.ts`.
 
 ### Flow
 
@@ -75,7 +75,7 @@ Merged/closed PRs set `archived: true` (webhook + `setPrState`); reopen / detach
 ### UI copy
 
 - **Sessions:** progress shows **“Previous sandbox expired — creating a fresh one…”** then “Creating sandbox…”.
-- **Quick tasks / projects:** same backend fallthrough; progress goes from “Checking existing sandbox…” to “Creating sandbox…” (no separate expired banner).
+- **Projects:** same backend fallthrough; progress goes from “Checking existing sandbox…” to “Creating sandbox…” (no separate expired banner).
 
 ## Mental model: Vercel dashboard rows
 

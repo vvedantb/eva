@@ -1,5 +1,5 @@
 export const WELCOME_INTRO = {
-  lead: "Eva connects to your GitHub codebases, runs code in remote sandboxes, and ships work through tasks, sessions, and pull requests — all from one platform.",
+  lead: "Eva connects to your GitHub codebases, runs code in remote sandboxes, and ships work through sessions, projects, and pull requests — all from one platform.",
   close: "Pick a codebase from home to get started — we'll help you personalize Eva first.",
 };
 

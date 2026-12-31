@@ -62,7 +62,7 @@ async function findEntity(
         .first();
       const row = session && session.deletedAt === undefined ? asWorkSession(session) : null;
       return row && isTaskVisibleTo(row, userId)
-        ? { kind: "quick task", title: row.title, status: row.workStatus }
+        ? { kind: "session", title: row.title, status: row.workStatus }
         : null;
     }
     case "project": {

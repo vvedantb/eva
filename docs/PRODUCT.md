@@ -24,7 +24,6 @@ Each sandbox has the repository cloned, dependencies installed and a running dev
 | Plan | Documents | Shared specs that agents read during tasks |
 | Plan | Projects | Multi-task work with kanban, timeline, list and table views |
 | Build | Sessions | Live sandbox with preview, terminal, files, editor, PR diffs and agent browser |
-| Build | Quick Tasks | Self-contained changes run in parallel |
 | Build | Designs | Chat-driven interface generation (development only) |
 | Verify | Reviews | PR hub with GitHub metadata, diffs and an AI recap |
 | Verify | Testing Arena | Gaps between the code and document requirements, ranked by severity |
@@ -43,7 +42,7 @@ Each sandbox has the repository cloned, dependencies installed and a running dev
 - Eva manages other codebases. The app in a sandbox is not Eva.
 - Platform behaviour works for any repository. A repository-specific rule is a repository or project setting, never a global default.
 - Rules in this repository's `CLAUDE.md` govern this codebase only. Do not copy them into prompts, defaults or plans for user repositories.
-- Chat is one surface. Sessions, quick tasks and projects share `ChatBody` and `SandboxChatPreInput`. Ship chat changes to all three panels and their workflow modules.
+- Chat is one surface. Sessions and projects share `ChatBody` and `SandboxChatPreInput`. Ship chat changes to both panels and their workflow modules.
 - Every web or mobile change ships to the other app too. Shared logic lives in `@eva/shared`; the apps hold interface and platform code.
 - When a user-facing feature changes, update `packages/backend/convex/_systemSkills/evaInfo.ts` in the same PR.
 - Backend changes may break old APKs. Delete old functions and arguments; add no compatibility shims.

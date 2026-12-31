@@ -35,6 +35,7 @@ export function resolveExperimentalFlags(
     viewVercelDeployment: flags?.viewVercelDeployment ?? false,
     askTeammates: flags?.askTeammates ?? false,
     claudeStyleActivity: flags?.claudeStyleActivity ?? false,
+    messagingChat: flags?.messagingChat ?? false,
     openPrsOnGithub: flags?.openPrsOnGithub ?? false,
     manualSideBranchPublish: flags?.manualSideBranchPublish ?? false,
     draftReadiness: flags?.draftReadiness ?? false,

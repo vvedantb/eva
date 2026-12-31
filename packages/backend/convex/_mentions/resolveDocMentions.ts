@@ -38,7 +38,7 @@ const CHAT_REF: Record<
   Exclude<DataMentionKind, "document">,
   { label: string; agentKind: "session" | "project" }
 > = {
-  quickTask: { label: "Quick task", agentKind: "session" },
+  quickTask: { label: "Session", agentKind: "session" },
   session: { label: "Session", agentKind: "session" },
   project: { label: "Project", agentKind: "project" },
 };

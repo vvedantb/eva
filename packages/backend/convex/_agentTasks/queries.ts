@@ -292,7 +292,7 @@ async function listBoardSessions(
   return asWorkSessions(perStatus.flat());
 }
 
-/** Every tag on the repo's quick tasks, sorted: the suggestions of the tag pickers. */
+/** Every tag on the repo's sessions, sorted: the suggestions of the tag pickers. */
 export const listTags = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(v.string()),

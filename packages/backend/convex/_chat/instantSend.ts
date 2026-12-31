@@ -5,25 +5,50 @@ import {
 } from "@eva/shared/instantSend";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { insertQueuedUserMessage } from "../_queues/helpers";
+import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
+import { insertQueuedUserMessage, usageLimitHoldFor } from "../_queues/helpers";
 import type { SessionChatContext } from "../_sessionChats/helpers";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import type { CoordinatorLink } from "../_projects/exchange";
 import { sessionOwner } from "../_sessions/owner";
-import { DEFAULT_AI_MODEL } from "../validators";
+import { DEFAULT_AI_MODEL, type SystemSender } from "../validators";
 import { decideSteerDelivery, loadSteerTarget } from "./steer";
 
-export function takesInstantSend(
+/**
+ * Coordinator chats send every message at once. Other chats do so for a person
+ * with the `messagingChat` flag, except while the account is at its usage
+ * limit: the queue panel is where they move the message to another account.
+ */
+export async function takesInstantSend(
+  ctx: QueryCtx,
   context: SessionChatContext,
-  params: { sentViaOrchestrator?: boolean; coordinatorLink?: CoordinatorLink },
-): boolean {
+  params: {
+    userId: Id<"users">;
+    personTyped: boolean;
+    systemSender?: SystemSender;
+    sentViaOrchestrator?: boolean;
+    coordinatorLink?: CoordinatorLink;
+  },
+  queuedId: Id<"queuedMessages">,
+): Promise<boolean> {
   const ownerKind = sessionOwner(context.session).kind;
-  return (
-    params.sentViaOrchestrator !== true &&
-    params.coordinatorLink === undefined &&
-    ownerKind !== "projectPreview" &&
-    sendsInstantly(ownerKind)
-  );
+  if (
+    params.sentViaOrchestrator === true ||
+    params.coordinatorLink !== undefined ||
+    ownerKind === "projectPreview"
+  ) {
+    return false;
+  }
+  if (sendsInstantly(ownerKind, false)) return true;
+  if (!params.personTyped || params.systemSender !== undefined) return false;
+  const [user, row] = await Promise.all([
+    ctx.db.get(params.userId),
+    ctx.db.get(queuedId),
+  ]);
+  if (!row || !sendsInstantly(ownerKind, resolveExperimentalFlags(user).messagingChat)) {
+    return false;
+  }
+  return (await usageLimitHoldFor(ctx, context.chat._id, row, row.providerAccountId)) === null;
 }
 
 /**

@@ -17,7 +17,7 @@ export function taskPullRequestLabels(params: {
 }): string[] {
   return [
     "eva",
-    params.isQuickTask ? "quick-task" : "project",
+    params.isQuickTask ? "session" : "project",
     ...appLabel(params.rootDirectory),
   ];
 }

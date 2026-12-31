@@ -1,7 +1,7 @@
 import { parseResultEvent } from "./usageFormat";
 
 const ENTITY_TYPE_LABELS: Record<string, string> = {
-  quickTask: "Quick Tasks",
+  quickTask: "Task Runs",
   session: "Sessions",
   project: "Projects",
   "project-chat": "Project Chats",

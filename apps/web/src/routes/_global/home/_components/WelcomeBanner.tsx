@@ -38,7 +38,7 @@ export function WelcomeBanner({ onDismiss }: { onDismiss: () => void }) {
               Select a repository below to access Eva's tools for planning,
               coding, and shipping.
             </p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {PLATFORM_SECTIONS.map((section) => (
                 <div
                   key={section.label}

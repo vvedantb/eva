@@ -63,6 +63,12 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
           "Keep a reply's activity steps open in chat after the agent finishes, instead of folding them under Worked for. Text the agent writes between tool runs shows in order, between the steps (new turns only).",
       },
       {
+        key: "messagingChat",
+        title: "Messaging-style chat",
+        description:
+          "Show Eva's updates as messages, with three dots until it finishes. Its steps stay under Worked for. Messages you send while it works go out at once instead of into a queue.",
+      },
+      {
         key: "workspaceTabs",
         title: "Editor, Computer and Files tabs",
         description: "Show the code editor, the sandbox desktop and the file viewer in the sandbox panel.",
@@ -96,7 +102,7 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
       {
         key: "voiceDictation",
         title: "Voice dictation",
-        description: "Use speech-to-text in chat and quick tasks. Requires microphone permission.",
+        description: "Use speech-to-text in chat. Requires microphone permission.",
       },
       {
         key: "composerAutocomplete",
@@ -113,7 +119,7 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
         key: "draftReadiness",
         title: "Draft check",
         description:
-          "Check a new chat's first message or a quick task's description while you type. A banner names what is missing, like where the change goes.",
+          "Check a new session's first message while you type. A banner names what is missing, like where the change goes.",
       },
       {
         key: "skillSuggestions",
@@ -175,7 +181,7 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
         key: "viewVercelDeployment",
         title: "View Vercel Deployment",
         description:
-          "Show the Vercel deployment status in quick task properties, and the View Preview item in the More menu.",
+          "Show the Vercel deployment status in session properties, and the View Preview item in the More menu.",
       },
     ],
   },
@@ -199,6 +205,10 @@ export function searchExperimentalFlags(search: string): ExperimentalFlagGroup[]
 
 export function useSimpleViewPart(part: SimpleViewPart): boolean {
   return isSimpleViewPartOn(useQuery(api.auth.getExperimentalFlags, {}), part);
+}
+
+export function useMessagingChat(): boolean {
+  return useQuery(api.auth.getExperimentalFlags, {})?.messagingChat === true;
 }
 
 export function useExperimentalFlagSettings() {

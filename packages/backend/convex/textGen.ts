@@ -314,7 +314,7 @@ const completionCache = new ActionCache(components.actionCache, {
 });
 
 /**
- * Inline "tab to accept" completion for prose composers (quick task description,
+ * Inline "tab to accept" completion for prose composers (session description,
  * chat composers). Returns the continuation of `text`, or "" when there is
  * nothing useful to add.
  *

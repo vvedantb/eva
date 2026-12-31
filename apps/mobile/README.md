@@ -12,7 +12,7 @@ Android companion app for Eva. It tells you when an agent needs your input or so
 | --- | --- |
 | Inbox | `notifications.list`. Tap opens the chat (`chatTarget`), or the web page for docs and comments. |
 | Sessions | `mobile.listChats`: recent open sessions across every repo you can access. A help-circle marks a session waiting on your answer. |
-| Chat | `chats.get`, `messages.listByParent`, `turns.getChatStatus`, `pendingQuestions.getActive`. Agent questions dock in place of the composer. Every chat (session, quick task, project) replies with `chats.send`, stops with `chats.stop` and picks a model with `chats.setModel`, as the web. |
+| Chat | `chats.get`, `messages.listByParent`, `turns.getChatStatus`, `pendingQuestions.getActive`. Agent questions dock in place of the composer. Every chat (session or project) replies with `chats.send`, stops with `chats.stop` and picks a model with `chats.setModel`, as the web. |
 | Settings | Account and sign out. Sign-out removes this phone's push token. |
 
 Push (see `packages/backend/convex/push.ts`) goes out for:
@@ -76,4 +76,4 @@ Keyboard: the chat composer, its Scroll to end button and the transcript follow 
 
 ## Not in v1
 
-Starting sessions or tasks, replies to quick tasks and projects, terminal, diffs and PR review.
+Starting sessions or tasks, replies to projects, terminal, diffs and PR review.

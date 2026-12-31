@@ -9,7 +9,7 @@ import { SidebarOptionsTrigger } from "@/lib/components/sidebar/_components/Side
 export type DocsSection = "documents" | "testing-arena";
 
 /**
- * Whether the list includes documents that a session, quick task or project
+ * Whether the list includes documents that a session or project
  * wrote. On in Documents; off in Testing Arena, where chat reports rarely
  * make sense as a spec to test against.
  */

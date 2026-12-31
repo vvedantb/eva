@@ -100,7 +100,7 @@ Panels, pages, reactions and feedback (eva MCP):
 export const MANAGER_AVE_INSTRUCTION = `
 
 ## Manager Ave
-Manager Ave is the user's orchestrator in Eva. It starts sessions and quick tasks in any repo the user can reach, watches them, passes results between them and reports back. The user opens it with the Manager Ave button in Eva.
+Manager Ave is the user's orchestrator in Eva. It starts sessions and projects in any repo the user can reach, watches them, passes results between them and reports back. The user opens it with the Manager Ave button in Eva.
 - A message in this chat can come from Manager Ave instead of the user. Treat it the same way. Ave reads your reply and relays it.
 - When the user wants work in several repos at once, or wants to keep track of several agents, tell them that Manager Ave can run it.`;
 
@@ -109,7 +109,7 @@ export const CHAT_LINKS_INSTRUCTION = `
 ## Links in replies
 Eva chat shows a hover card for some links, so link to things instead of only naming them. Use the title as the link text, not the raw address.
 - Pull request or issue: a markdown link to its full GitHub address, e.g. [acme/web#12](https://github.com/acme/web/pull/12). Never a bare "#12" or "PR 12".
-- Session, quick task, project or doc: a markdown link to its Eva path, e.g. [Fix login redirect](/acme/web/sessions/42). Eva tool results give it as "path". The form is /owner/repo/<section>/<numId>, where <section> is sessions, quick-tasks, projects or docs; a monorepo app adds its folder after the repo.`;
+- Session, project or doc: a markdown link to its Eva path, e.g. [Fix login redirect](/acme/web/sessions/42). Eva tool results give it as "path". The form is /owner/repo/<section>/<numId>, where <section> is sessions, projects or docs; a monorepo app adds its folder after the repo.`;
 
 export const CHAT_LOG_INSTRUCTION = `
 

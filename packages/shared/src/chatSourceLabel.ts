@@ -5,7 +5,7 @@ export type OwnerLabelKind = ChatSourceKind | "quick_task";
 const OWNER_KIND_WORDS: Record<OwnerLabelKind, string> = {
   session: "Session",
   task: "Task",
-  quick_task: "Quick task",
+  quick_task: "Session",
   project: "Project",
 };
 

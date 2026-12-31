@@ -14,13 +14,6 @@ export const PLATFORM_SECTIONS = [
       "Chat with Eva in real time to iterate on ideas, debug issues, and ship incremental changes fast.",
   },
   {
-    key: "quickTasks",
-    label: "Quick Tasks",
-    shortDesc: "Small fixes & changes",
-    longDesc:
-      "Ship one-off fixes and small changes without spinning up a full project or session.",
-  },
-  {
     key: "documents",
     label: "Documents",
     shortDesc: "AI-assisted docs",

@@ -81,7 +81,7 @@ const readinessCache = new ActionCache(components.actionCache, {
 });
 
 /**
- * Judges how ready a quick-task draft is for an agent to pick up. Called from
+ * Judges how ready a session draft is for an agent to pick up. Called from
  * the modal once typing goes idle; throttling is that debounce plus this cache.
  */
 export const assess = action({

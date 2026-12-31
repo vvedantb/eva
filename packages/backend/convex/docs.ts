@@ -180,7 +180,7 @@ export const list = authQuery({
 });
 
 /**
- * Docs created from one session, quick task, or project sandbox. A project
+ * Docs created from one session or project sandbox. A project
  * rolls up its child tasks' docs (`listRowsForChatRollUp`); each row's
  * `source` names the task that made it.
  */

@@ -7,7 +7,7 @@ import { projectIdForLog } from "./resolveProjectId";
 
 /**
  * Writes one completion: the small `logs` row (usage columns derived from
- * the raw result, a quick task's project tagged) and, when there is one, the
+ * the raw result, a session's project tagged) and, when there is one, the
  * raw JSON in `logResultEvents`.
  */
 export async function insertLog(

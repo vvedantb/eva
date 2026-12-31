@@ -127,9 +127,9 @@ export function collectQuestionSteps<S extends QuestionStepLike>(steps: S[]): S[
   return steps.filter(isAnsweredQuestionStep);
 }
 
-type QuestionStepLike = { type: string; status: string; questions?: readonly unknown[] };
+type QuestionStepLike = { type: string; status: string; questions?: readonly unknown[] | undefined };
 
-function isAnsweredQuestionStep(step: QuestionStepLike): boolean {
+export function isAnsweredQuestionStep(step: QuestionStepLike): boolean {
   return step.type === "question" && step.status === "complete" && step.questions !== undefined && step.questions.length > 0;
 }
 

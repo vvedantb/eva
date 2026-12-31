@@ -78,11 +78,6 @@ const GLOBAL_PAGES: Array<{ title: string; href: string; keywords: string }> = [
 
 const REPO_PAGES: Array<{ title: string; path: string; keywords: string }> = [
   { title: "Projects", path: "/projects", keywords: "projects ship build" },
-  {
-    title: "Quick Tasks",
-    path: "/quick-tasks",
-    keywords: "quick tasks fix",
-  },
   { title: "Sessions", path: "/sessions", keywords: "sessions" },
   { title: "Documents", path: "/documents", keywords: "documents docs prd" },
   { title: "Reviews", path: "/reviews", keywords: "reviews pull requests" },

@@ -71,6 +71,8 @@ import {
   turnErrorTitle as getTurnErrorTitle,
 } from "@/lib/components/chat/chatBodyUtils";
 import { AssistantQuestionCards } from "@/lib/components/chat/_components/AssistantQuestionCards";
+import { TurnNotes } from "@/lib/components/chat/_components/TurnNotes";
+import { placeTurnNotes, type MidTurnSend } from "@eva/shared/messagingChat";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { parseActivityLog } from "@eva/shared/activityTrace";
 import { compactionLines } from "@eva/shared/contextCompaction";
@@ -145,6 +147,7 @@ interface ChatMessageProps {
   senderFirstName?: string;
   sender?: UserInitialsFields;
   bubbleChat?: BubbleChat;
+  midTurnSends?: MidTurnSend[];
   joinsNext?: boolean;
   joinsPrevious?: boolean;
   turnModel?: string;
@@ -183,6 +186,7 @@ export function ChatMessage({
   senderFirstName,
   sender,
   bubbleChat,
+  midTurnSends,
   joinsNext = false,
   joinsPrevious = false,
   turnModel,
@@ -354,6 +358,7 @@ export function ChatMessage({
                   message={message}
                   turnState={turnState}
                   bubble={bubbleChat}
+                  midTurnSends={midTurnSends}
                   joinsPrevious={joinsPrevious}
                   joinsNext={joinsNext}
                   turnModel={turnModel}
@@ -597,6 +602,7 @@ interface AssistantTurnProps {
   message: ChatBodyMessage;
   turnState: ReturnType<typeof getAssistantTurnState>;
   bubble: BubbleChat | undefined;
+  midTurnSends: MidTurnSend[] | undefined;
   joinsPrevious: boolean;
   joinsNext: boolean;
   turnModel?: string;
@@ -614,6 +620,7 @@ function AssistantTurn({
   message,
   turnState,
   bubble,
+  midTurnSends,
   joinsPrevious,
   joinsNext,
   turnModel,
@@ -635,6 +642,7 @@ function AssistantTurn({
     <>
       <AssistantTurnContent
         bubble={bubble}
+        midTurnSends={midTurnSends}
         senderModel={senderModel}
         joinsPrevious={joinsPrevious}
         joinsNext={joinsNext}
@@ -667,6 +675,7 @@ function AssistantTurnContent({
   precedingUser,
   turnErrorTitle,
   bubble,
+  midTurnSends,
   joinsPrevious,
   joinsNext,
   senderModel,
@@ -686,6 +695,11 @@ function AssistantTurnContent({
     !simpleChatActivity && streamingSteps.some((step) => step.type === "response");
 
   const mediaEntries = message.media ?? [];
+  const liveNotes =
+    midTurnSends && isStreamingPlaceholder
+      ? placeTurnNotes(streamingSteps, midTurnSends).rest
+      : null;
+  if (liveNotes?.length === 0) return null;
 
   const content = (
     <MessageContent
@@ -694,6 +708,8 @@ function AssistantTurnContent({
     >
       {isStreamingPlaceholder && bubble ? (
         <AssistantQuestionCards steps={streamingQuestionSteps} />
+      ) : liveNotes ? (
+        <TurnNotes notes={liveNotes} />
       ) : isStreamingPlaceholder ? (
         <>
           <StreamingActivityDisplay
@@ -729,6 +745,7 @@ function AssistantTurnContent({
             <ActivityLogDisplay
               activityLog={message.activityLog}
               stepsFolded={message.stepsFolded}
+              midTurnSends={midTurnSends}
               messageId={message._id}
               name="Eva"
               icon={EVA_ICON}
@@ -737,7 +754,7 @@ function AssistantTurnContent({
               onOpenFile={onOpenFile}
             />
           )}
-          {bubble || simpleChatActivity ? (
+          {bubble || (simpleChatActivity && !midTurnSends) ? (
             <AssistantQuestionCards steps={questionSteps} />
           ) : null}
           <AssistantTurnOutcome

@@ -40,7 +40,7 @@ Flags: `--scales 1,10` (subset), `--samples 30`, `--warmup 3`,
 | Fan-out | Base (1×) | Scales with N |
 | --- | --- | --- |
 | Team members, shell repos in the team | 5, 3 | yes |
-| Sessions, projects, quick tasks, docs, automations in the focal repo | 30, 5, 15, 10, 3 | yes |
+| Sessions, projects, board sessions, docs, automations in the focal repo | 30, 5, 15, 10, 3 | yes |
 | Notifications, chat reads, drafts, routed threads for the focal user | per session / task | yes |
 | Messages in the focal chat, runs/comments/activity of the focal task, comments on the focal doc, PRs of the focal session, runs of the focal automation | 40, 10, 10, 10, 5, 20 | yes |
 | Activity log of each assistant message in the focal chat | mean 25.6 KB (2 KB to 110 KB) | no |
