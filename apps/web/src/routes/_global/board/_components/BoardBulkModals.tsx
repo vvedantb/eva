@@ -2,9 +2,9 @@ import type { Id, api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { GroupTasksModal } from "@/lib/components/quick-tasks/GroupTasksModal";
 import { ArchiveTasksModal } from "@/lib/components/quick-tasks/ArchiveTasksModal";
-import { AddLabelsModal } from "@/lib/components/quick-tasks/AddLabelsModal";
 import { RunTasksModal } from "@/lib/components/quick-tasks/RunTasksModal";
 import { ScheduleTasksModal } from "@/lib/components/quick-tasks/ScheduleTasksModal";
+import { AddLabelsPopover } from "./AddLabelsPopover";
 import { ChangeStatusMenu } from "./ChangeStatusMenu";
 import type { BulkAction } from "./BoardBulkBar";
 
@@ -39,8 +39,8 @@ export function BoardBulkModals({
         selectedTaskIds={selectedTaskIds}
         onSuccess={onSuccess}
       />
-      <AddLabelsModal
-        isOpen={activeBulkAction === "addLabels"}
+      <AddLabelsPopover
+        open={activeBulkAction === "addLabels"}
         onClose={onCloseBulkAction}
         selectedTasks={selectedTasks}
         onSuccess={onSuccess}
