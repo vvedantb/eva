@@ -53,6 +53,7 @@ import {
 import type {
   ChatBodyQueuedMessage,
   ChatHeldFollowUp,
+  ChatParentId,
   ChatRepo,
 } from "@/lib/components/chat/chatBodyUtils";
 import type { ComposerPredictionTarget } from "@/lib/hooks/useComposerPrediction";
@@ -86,6 +87,7 @@ export interface ChatModelPicker {
 
 interface ChatComposerProps {
   repo?: ChatRepo;
+  chatParentId?: ChatParentId;
   mentionEva?: boolean;
   queuedMessages: ChatBodyQueuedMessage[];
   queueLabel?: string;
@@ -122,6 +124,7 @@ interface ChatComposerProps {
 
 export function ChatComposer({
   repo,
+  chatParentId,
   mentionEva,
   queuedMessages,
   queueLabel,
@@ -325,6 +328,7 @@ export function ChatComposer({
   const inputChrome = (
     <ComposerInputChrome
       repo={repo}
+      chatParentId={chatParentId}
       mentionEva={mentionEva}
       mentionRef={mentionRef}
       skillItems={skillItems}

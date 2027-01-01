@@ -7,6 +7,8 @@ import { mergeClaudeRateLimitEvent } from "../runtime/usageLimits.js";
 import type { CanonicalEvent, JsonObject, JsonValue } from "../types.js";
 import { isJsonObject, log, trimmedString } from "../utils.js";
 
+const COMPACTING_LABEL = "Compacting context...";
+
 const loggedUnknownKinds = new Set<string>();
 
 const knownBackgroundTaskIds = new Set<string>();
@@ -50,6 +52,14 @@ function completeActiveStatusStep(): void {
       return;
     }
   }
+}
+
+function continueRepeatedCompactingStep(): boolean {
+  const last = S.accumulatedSteps.at(-1);
+  if (last?.type !== "status" || last.label !== COMPACTING_LABEL) return false;
+  last.status = "active";
+  last.durationMs = undefined;
+  return true;
 }
 
 function patchStepDetailByToolUseId(toolUseId: string, detail: string): void {
@@ -270,13 +280,14 @@ export function parseClaudeSdkTaxonomy(event: JsonObject): CanonicalEvent[] {
 
   if (subtype === "status") {
     if (event.status === "compacting") {
+      if (continueRepeatedCompactingStep()) return [];
       return [
         { kind: "mark_last_complete" },
         {
           kind: "push_step",
           step: {
             type: "status",
-            label: "Compacting context...",
+            label: COMPACTING_LABEL,
             status: "active",
           },
         },

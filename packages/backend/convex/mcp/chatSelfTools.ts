@@ -23,6 +23,7 @@ import type { ChatDetails } from "./chatSelfQueries";
 import { applyProjectPreviewSandbox } from "./projectPreviewTarget";
 import { previewConsoleSessionName } from "../_pty/consoleSessionName";
 import { sandboxOwnerKey } from "@eva/shared";
+import { ENV_VAR_NAME } from "@eva/shared/envVars";
 
 const DEFAULT_LOG_LINES = 200;
 const MAX_LOG_LINES = 2000;
@@ -472,7 +473,7 @@ Use it when list_env_vars shows a secret is missing. Never ask the user to paste
         key: z
           .string()
           .regex(
-            /^[A-Za-z_][A-Za-z0-9_]{0,127}$/,
+            ENV_VAR_NAME,
             "Must be an env var name: letters, digits and underscores, not starting with a digit.",
           )
           .describe('The variable name, e.g. "STRIPE_SECRET_KEY".'),

@@ -21,10 +21,19 @@ import {
 } from "@eva/shared";
 import { useQuery } from "convex/react";
 import { useHashMentionItems } from "@eva/shared/hashMentionItems";
+import { secretsPastedBetween, type SecretTarget } from "@eva/shared/pastedSecrets";
+import type { HeldPaste } from "@eva/shared/pastedSecretsForm";
 import { useRepoSkillPicker } from "@eva/shared/repoSkillPicker";
 import { useState } from "react";
 
 export type ComposerPick = { kind: MentionChipKind; label: string; token: string };
+
+export type HeldSecrets = {
+  paste: HeldPaste;
+  target: SecretTarget;
+  onDone: (text: string) => void;
+  onCancel: () => void;
+};
 
 export type MentionMenuState = {
   trigger: MentionTrigger;
@@ -34,14 +43,17 @@ export type MentionMenuState = {
   loading: boolean;
 };
 
+/** Render `PastedSecretsSheet` with `heldSecrets` beside the field: a paste with keys waits there for the user's choice. */
 export function useMentionComposer(
   repoId: Id<"githubRepos"> | undefined,
   provider: AIProvider | undefined,
   onChange?: (tokenized: string) => void,
   extraPeople: readonly MentionItem[] = [],
   initialTokenized = "",
+  inChat?: string,
 ) {
   const [draft, setDraft] = useState<MentionDraft>(() => mentionDraftFromTokenized(initialTokenized));
+  const [heldPaste, setHeldPaste] = useState<HeldPaste | null>(null);
   const edit = (next: MentionDraft) => {
     setDraft(next);
     if (next.text !== draft.text) onChange?.(tokenizeMentionText(next.text, next.tokenMap));
@@ -76,6 +88,11 @@ export function useMentionComposer(
     const first = menu?.rows[0];
     if (first && text === `${draft.text}\n`) {
       pick(first);
+      return;
+    }
+    const secrets = repoId ? secretsPastedBetween(draft.text, text) : [];
+    if (secrets.length > 0) {
+      setHeldPaste({ text, secrets });
       return;
     }
     edit(editMentionDraft(draft, text));
@@ -126,8 +143,22 @@ export function useMentionComposer(
     return kind && draft.text.includes(token) ? [{ kind, label: token.slice(1), token }] : [];
   });
 
+  const heldSecrets: HeldSecrets | null =
+    heldPaste && repoId
+      ? {
+          paste: heldPaste,
+          target: { repoId, inChat },
+          onDone: (text) => {
+            setHeldPaste(null);
+            edit(editMentionDraft(draft, text));
+          },
+          onCancel: () => setHeldPaste(null),
+        }
+      : null;
+
   return {
     text: draft.text,
+    heldSecrets,
     picks,
     removePick,
     setText,

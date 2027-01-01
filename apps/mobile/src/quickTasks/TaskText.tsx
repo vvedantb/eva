@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Pressable, Text, TextInput, View, type TextStyle } from "react-native";
 import { ComposerMentionChips, UserMessageText } from "@/chat/MentionChip";
 import { MentionMenu } from "@/chat/MentionMenu";
+import { PastedSecretsSheet } from "@/chat/PastedSecretsSheet";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { displayTitle } from "@/ui/format";
 import { useScheme } from "@/ui/theme";
@@ -132,6 +133,7 @@ export function TaskDescription({
           placeholder="Add description..."
           accessibilityLabel="Task description"
         />
+        <PastedSecretsSheet held={composer.heldSecrets} />
         <View className="flex-row justify-end">
           <Button variant="ghost" size="sm" onPress={() => setEditingFrom(null)}>
             Cancel

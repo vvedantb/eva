@@ -52,6 +52,7 @@ import { CodebasesSheet, LinkedCodebaseChips, useCodebases } from "@/sessions/Co
 import { useScheme } from "@/ui/theme";
 import { EvaAurora } from "@/ui/EvaAurora";
 import { MentionMenu } from "@/chat/MentionMenu";
+import { PastedSecretsSheet } from "@/chat/PastedSecretsSheet";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { FieldCompletion } from "@/chat/ComposerSuggestions";
 import { useCompletionHint } from "@/chat/useCompletionHint";
@@ -303,6 +304,7 @@ function NewWorkForm({
             className="font-instrument-sans min-h-24 py-2 text-base"
             style={{ color: theme.foreground }}
           />
+          <PastedSecretsSheet held={composer.heldSecrets} />
           <FieldCompletion completion={completion.suggestion} onUse={(rest) => composer.setText(`${composer.text}${rest}`)} />
           {attachments.items.length > 0 ? (
             <Attachments>

@@ -74,3 +74,51 @@ test("only one answer wins concurrent saves", async () => {
     value: results[0].status === "fulfilled" ? "first" : "second",
   });
 });
+
+test("pasted keys are saved for people with access, and go to the sandbox of their chat", async () => {
+  const t = convexTest(schema, modules);
+  const { repoId, sessionId, messageId } = await t.run(async ({ db }) => {
+    const userId = await db.insert("users", { clerkId: "owner" });
+    await db.insert("users", { clerkId: "stranger" });
+    const repoId = await db.insert("githubRepos", {
+      owner: "example",
+      name: "test",
+      installationId: 1,
+      connectedBy: userId,
+    });
+    const sessionId = await insertStandaloneSession(db, {
+      repoId,
+      userId,
+      title: "Test",
+      status: "active",
+      numId: 1,
+      sandboxId: "sandbox-1",
+    });
+    const messageId = await db.insert("messages", {
+      parentId: sessionId,
+      role: "user",
+      content: "hi",
+      timestamp: 1,
+    });
+    return { repoId, sessionId, messageId };
+  });
+  const save = (subject: string, key: string, inChat?: string) =>
+    t.withIdentity({ subject }).mutation(internal.envVarRequests.commitPasted, {
+      repoId,
+      inChat,
+      secrets: [{ key, encryptedValue: `sealed-${key}` }],
+    });
+
+  expect(await save("owner", "FROM_CHAT", sessionId)).toBe("sandbox-1");
+  expect(await save("owner", "FROM_THREAD", messageId)).toBe("sandbox-1");
+  expect(await save("owner", "NO_CHAT")).toBeNull();
+  await expect(save("stranger", "STOLEN", sessionId)).rejects.toThrow();
+  await expect(save("owner", "X='';reboot", sessionId)).rejects.toThrow("Invalid secret name");
+
+  const stored = await t.run(async ({ db }) => (await db.query("repoEnvVars").first())?.vars);
+  expect(stored?.map(({ key, value }) => [key, value])).toEqual([
+    ["FROM_CHAT", "sealed-FROM_CHAT"],
+    ["FROM_THREAD", "sealed-FROM_THREAD"],
+    ["NO_CHAT", "sealed-NO_CHAT"],
+  ]);
+});

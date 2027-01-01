@@ -29,6 +29,20 @@ export async function loadSessionChat(
   return { chat, session };
 }
 
+/** The session behind a chat's parent id, which is a chat or the session itself. */
+export async function resolveOwningSession(
+  db: DatabaseReader,
+  id: Id<"sessions"> | Id<"sessionChats">,
+): Promise<Doc<"sessions"> | null> {
+  const chatId = db.normalizeId("sessionChats", String(id));
+  if (chatId) {
+    const chat = await db.get(chatId);
+    return chat ? await db.get(chat.sessionId) : null;
+  }
+  const sessionId = db.normalizeId("sessions", String(id));
+  return sessionId ? await db.get(sessionId) : null;
+}
+
 export async function getSessionChatOrThrow(
   db: DatabaseReader,
   chatId: Id<"sessionChats">,

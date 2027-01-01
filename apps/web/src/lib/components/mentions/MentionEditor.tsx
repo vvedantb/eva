@@ -41,6 +41,7 @@ import {
   type MentionPopupLayout,
 } from "./MentionPickerPopup";
 import { MentionRow } from "./MentionRow";
+import { PastedSecretsDialog } from "./PastedSecretsDialog";
 import {
   computeMentionPopupPlacement,
   getSelectionAnchorRect,
@@ -48,6 +49,8 @@ import {
 } from "./mentionPopupPosition";
 import { UserProfileHoverCardBody } from "@eva/shared/user-initials";
 import { useHashMentionItems } from "@eva/shared/hashMentionItems";
+import { findPastedSecrets, type SecretTarget } from "@eva/shared/pastedSecrets";
+import type { HeldPaste } from "@eva/shared/pastedSecretsForm";
 import type { Id } from "@eva/backend";
 import {
   Spinner,
@@ -97,6 +100,7 @@ export interface MentionEditorProps {
   onEnterSubmit?: (e: React.KeyboardEvent<HTMLDivElement>) => void;
   onImageFiles?: (files: File[]) => void;
   onLargeTextPaste?: (text: string) => boolean;
+  secretTarget?: SecretTarget;
   onHistoryNavigate?: (direction: "up" | "down") => boolean;
   suggestion?: string;
   onAcceptSuggestion?: () => void;
@@ -536,6 +540,7 @@ export function MentionEditor(props: MentionEditorProps) {
     onDismissSuggestion,
     onImageFiles,
     onLargeTextPaste,
+    secretTarget,
     emptySlashContent,
     onMentionChipClick,
     onSkillChipClick,
@@ -565,6 +570,7 @@ export function MentionEditor(props: MentionEditorProps) {
   const editorRef = useRef<HTMLDivElement>(null);
   const listboxId = useId();
   const [trigger, setTrigger] = useState<MentionTrigger | null>(null);
+  const [heldPaste, setHeldPaste] = useState<(HeldPaste & { at: Range | null }) | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const insertedTokenRef = useRef<InsertedToken | null>(null);
   const [popupPlacement, setPopupPlacement] =
@@ -914,13 +920,37 @@ export function MentionEditor(props: MentionEditorProps) {
         return;
       }
     }
+    e.preventDefault();
     const plainText = e.clipboardData.getData("text/plain");
-    if (onLargeTextPaste && onLargeTextPaste(plainText)) {
-      e.preventDefault();
+    const secrets = secretTarget ? findPastedSecrets(plainText) : [];
+    if (secrets.length > 0) {
+      const selection = window.getSelection();
+      const at = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+      setHeldPaste({ text: plainText, secrets, at });
       return;
     }
-    e.preventDefault();
-    if (plainText.length === 0) return;
+    pasteText(plainText);
+  };
+
+  const pasteHeldText = (text: string, at: Range | null) => {
+    setHeldPaste(null);
+    requestAnimationFrame(() => {
+      const el = editorRef.current;
+      if (!el) return;
+      el.focus();
+      const selection = window.getSelection();
+      if (at && el.contains(at.commonAncestorContainer)) {
+        selection?.removeAllRanges();
+        selection?.addRange(at);
+      } else {
+        placeCursorAtEnd(el);
+      }
+      pasteText(text);
+    });
+  };
+
+  const pasteText = (plainText: string) => {
+    if (plainText.length === 0 || onLargeTextPaste?.(plainText)) return;
     if (document.execCommand("insertText", false, plainText)) {
       handleInput();
       return;
@@ -1009,6 +1039,14 @@ export function MentionEditor(props: MentionEditorProps) {
         portalTarget,
       )}
       {chipHoverCard}
+      {heldPaste && secretTarget ? (
+        <PastedSecretsDialog
+          paste={heldPaste}
+          target={secretTarget}
+          onDone={(text) => pasteHeldText(text, heldPaste.at)}
+          onCancel={() => setHeldPaste(null)}
+        />
+      ) : null}
     </>
   );
 }

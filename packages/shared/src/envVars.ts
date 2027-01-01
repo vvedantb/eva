@@ -1,3 +1,6 @@
+/** A name that a shell accepts for an environment variable. */
+export const ENV_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+
 export type EnvVarRow = { key: string; value: string; sandboxExclude: boolean; seedOnly?: boolean };
 
 export type EnvVarMode = "sandbox" | "seed" | "excluded";

@@ -35,7 +35,7 @@ import {
 import { IconPlayerStop } from "@vvedantb/ui/icons";
 import { composerBeamActive } from "@eva/shared/instantSend";
 import { useId, type RefObject } from "react";
-import type { ChatRepo } from "@/lib/components/chat/chatBodyUtils";
+import type { ChatParentId, ChatRepo } from "@/lib/components/chat/chatBodyUtils";
 import { type SlashItem } from "@/lib/components/mentions";
 import { useComposerCompact } from "@/lib/components/chat/_components/useComposerCompact";
 import { isComposerVisible } from "@/lib/components/chat/_components/composerVisibility";
@@ -55,6 +55,7 @@ const EXPANDED_EDITOR =
 
 export function ComposerInputChrome({
   repo,
+  chatParentId,
   mentionEva,
   mentionRef,
   skillItems,
@@ -77,6 +78,7 @@ export function ComposerInputChrome({
   onDraftChange,
 }: {
   repo?: ChatRepo;
+  chatParentId?: ChatParentId;
   mentionEva?: boolean;
   mentionRef: RefObject<MentionTextareaHandle | null>;
   skillItems: SlashItem[];
@@ -218,6 +220,7 @@ export function ComposerInputChrome({
               ref={mentionRef}
               disabled={isUploading}
               repo={repo}
+              chatParentId={chatParentId}
               mentionEva={mentionEva}
               skillItems={skillItems}
               placeholder={placeholder}

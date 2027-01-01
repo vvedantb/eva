@@ -88,6 +88,7 @@ export const DescriptionMentionEditor = forwardRef<
       disabled={disabled}
       onImageFiles={onImageFiles}
       onLargeTextPaste={onLargeTextPaste}
+      secretTarget={{ repoId: repo._id }}
       suggestion={suggestion}
       onAcceptSuggestion={
         suggestion ? () => onValueChange(value + suggestion) : undefined

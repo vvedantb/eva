@@ -125,6 +125,7 @@ No page lists deleted chats, but the link of one still opens it, read-only. In p
 - Stash saves the current draft for later.
 - The Log in the Documents tab lists the decisions, findings and changes of the chat. Use it to catch up.
 - When Eva needs a secret, she shows a card. Paste the value there, never in a message.
+- When you paste a key into a message, Eva asks before it goes in. Save securely keeps it in the codebase's [Secrets](${appSettings}/secrets/repo) under the name you choose, and the message shows only \`$NAME\`. Paste as text leaves it in the message. She knows common key formats and lines such as \`AWS_SECRET_ACCESS_KEY=…\`, not other passwords. Chats with Manager Ave, and comments written inside a preview page, do not have this check.
 
 ## Sandbox
 The sandbox is the machine behind a chat, in the cloud unless the user picked their own computer. Eva calls it awake or asleep.

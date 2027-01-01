@@ -150,6 +150,7 @@ import { TypingBubble } from "@/chat/TypingIndicator";
 import { ThreadTurnStatus } from "@/chat/ThreadTurnStatus";
 import { useDraftSync } from "@/chat/useDraftSync";
 import { useTypingPresence } from "@/chat/useTypingPresence";
+import { PastedSecretsSheet } from "@/chat/PastedSecretsSheet";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { WEB_URL } from "@/config";
 import { useSessionActions } from "@/sessions/useSessionActions";
@@ -816,6 +817,8 @@ function ChatDock({
       if (tokenized) typing.onActivity();
     },
     [EVA_MENTION_ITEM],
+    "",
+    chat.parentId,
   );
   draft.pull(composer);
   const suggestions = useSkillSuggestions(composer.skills, composer.text);
@@ -988,6 +991,7 @@ function ChatDock({
           />
         }
       />
+      <PastedSecretsSheet held={composer.heldSecrets} />
       {queueGuard.dialog}
       {conflicts.dialog}
       {merging.dialog}

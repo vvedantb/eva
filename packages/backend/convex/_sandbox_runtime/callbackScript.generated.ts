@@ -401,13 +401,21 @@ var KEY_BREAK = String.raw\`(?:\\s|\\\\[nr]|\\d{1,5}[\\t→:])\`;
 var KEY_BODY = String.raw\`(?:\${KEY_BREAK}*[A-Za-z0-9+/]{16,}={0,2})+(?:\${KEY_BREAK}*[A-Za-z0-9+/]{1,15}={0,2}(?=\${KEY_BREAK}*-----END))?\`;
 var KEY_END = /-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
 var KEY_LINE_LENGTH = 40;
+var KEY_SHAPES = [
+  { name: "GITHUB_TOKEN", source: "gh[spour]_[A-Za-z0-9_]+" },
+  { name: "GITHUB_TOKEN", source: String.raw\`\${TOKEN_START}github_pat_[A-Za-z0-9_]+\` },
+  { name: "ANTHROPIC_API_KEY", source: String.raw\`\${TOKEN_START}sk-ant-[A-Za-z0-9_-]{10,}\\b\` },
+  { name: "OPENAI_API_KEY", source: String.raw\`\${TOKEN_START}sk-[A-Za-z0-9_-]{10,}\\b\` },
+  { name: "STRIPE_SECRET_KEY", source: String.raw\`\${TOKEN_START}[sr]k_(?:live|test)_[A-Za-z0-9]{16,}\\b\` },
+  { name: "STRIPE_WEBHOOK_SECRET", source: String.raw\`\${TOKEN_START}whsec_[A-Za-z0-9+/]{24,}={0,2}\` },
+  { name: "SLACK_TOKEN", source: String.raw\`\${TOKEN_START}xox[abeprs]-[A-Za-z0-9-]{10,}\\b\` },
+  { name: "GOOGLE_API_KEY", source: String.raw\`\${TOKEN_START}AIza[A-Za-z0-9_-]{35}\` },
+  { name: "AWS_ACCESS_KEY_ID", source: String.raw\`\${TOKEN_START}AKIA[0-9A-Z]{16}\\b\` },
+  { name: "API_TOKEN", source: String.raw\`\${TOKEN_START}eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9._-]+\` }
+];
 var SECRET_PATTERNS = [
-  [/gh[spour]_[A-Za-z0-9_]+/g, "***"],
-  [new RegExp(String.raw\`\${TOKEN_START}github_pat_[A-Za-z0-9_]+\`, "g"), "***"],
-  [new RegExp(String.raw\`\${TOKEN_START}sk-[A-Za-z0-9_-]{10,}\\b\`, "g"), "***"],
-  [new RegExp(String.raw\`\${TOKEN_START}AKIA[0-9A-Z]{16}\\b\`, "g"), "***"],
+  ...KEY_SHAPES.map(({ source }) => [new RegExp(source, "g"), "***"]),
   [/(?<=\\bBearer\\s+)[A-Za-z0-9._~+/=-]{20,}/gi, "***"],
-  [new RegExp(String.raw\`\${TOKEN_START}eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9._-]+\`, "g"), "***"],
   [new RegExp(String.raw\`(-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----)\${KEY_BODY}\`, "g"), "\$1***"],
   [new RegExp(String.raw\`MII[A-Za-z0-9+/]{3}IBA[AD]\${KEY_BODY}\`, "g"), "***"],
   [/(\\\\?"d\\\\?"\\s*:\\s*\\\\?")[A-Za-z0-9_-]{40,}/g, "\$1***"],
@@ -3265,6 +3273,7 @@ async function waitForPendingClaudeUsageReport() {
 }
 
 // packages/backend/callback-src/parse/sdkTaxonomy.ts
+var COMPACTING_LABEL = "Compacting context...";
 var loggedUnknownKinds = /* @__PURE__ */ new Set();
 var knownBackgroundTaskIds = /* @__PURE__ */ new Set();
 function readCompactionChange(metadata) {
@@ -3303,6 +3312,13 @@ function completeActiveStatusStep() {
       return;
     }
   }
+}
+function continueRepeatedCompactingStep() {
+  const last = callbackState.accumulatedSteps.at(-1);
+  if (last?.type !== "status" || last.label !== COMPACTING_LABEL) return false;
+  last.status = "active";
+  last.durationMs = void 0;
+  return true;
 }
 function patchStepDetailByToolUseId(toolUseId, detail) {
   for (let i = callbackState.accumulatedSteps.length - 1; i >= 0; i--) {
@@ -3477,13 +3493,14 @@ function parseClaudeSdkTaxonomy(event) {
   }
   if (subtype === "status") {
     if (event.status === "compacting") {
+      if (continueRepeatedCompactingStep()) return [];
       return [
         { kind: "mark_last_complete" },
         {
           kind: "push_step",
           step: {
             type: "status",
-            label: "Compacting context...",
+            label: COMPACTING_LABEL,
             status: "active"
           }
         }

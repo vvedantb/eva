@@ -1263,6 +1263,7 @@ function ChatBodyInner({
             >
               <ChatComposer
                 repo={repo}
+                chatParentId={chatParentId}
                 mentionEva={repo !== undefined}
                 typing={typing}
                 queuedMessages={queuedMessages}

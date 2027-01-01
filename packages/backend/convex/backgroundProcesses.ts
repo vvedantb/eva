@@ -1,12 +1,9 @@
 import { v } from "convex/values";
 import type { GenericDatabaseWriter } from "convex/server";
 import { authMutation, authQuery, hasSessionAccess } from "./functions";
-import {
-  internalMutation,
-  internalQuery,
-  type DatabaseReader,
-} from "./_generated/server";
-import type { DataModel, Doc, Id } from "./_generated/dataModel";
+import { internalMutation, internalQuery } from "./_generated/server";
+import type { DataModel, Id } from "./_generated/dataModel";
+import { resolveOwningSession } from "./_sessionChats/helpers";
 import { backgroundProcessFields } from "./validators";
 import { backgroundProcessStatusValidator } from "./_validators/enums";
 import {
@@ -61,19 +58,6 @@ export const listRunning = authQuery({
       .take(SMALL_SET_LIMIT);
   },
 });
-
-async function resolveOwningSession(
-  db: DatabaseReader,
-  id: Id<"sessions"> | Id<"sessionChats">,
-): Promise<Doc<"sessions"> | null> {
-  const chatId = db.normalizeId("sessionChats", String(id));
-  if (chatId) {
-    const chat = await db.get(chatId);
-    return chat ? await db.get(chat.sessionId) : null;
-  }
-  const sessionId = db.normalizeId("sessions", String(id));
-  return sessionId ? await db.get(sessionId) : null;
-}
 
 /**
  * Upsert a background Bash registration from the sandbox runner.
