@@ -3,16 +3,18 @@
  * computers. Both take them from here, so that a chat has the same in each place.
  */
 export const SUPABASE_CLI_VERSION = "2.90.0";
-export const CODE_SERVER_VERSION = "4.132.0";
-export const OPENCODE_VERSION = "1.18.16";
+export const CODE_SERVER_VERSION = "4.151.0";
+export const OPENCODE_VERSION = "1.19.6";
 export const PNPM_VERSION = "10.33.4";
 export const YARN_VERSION = "1.22.22";
-export const CLAUDE_AGENT_SDK_VERSION = "0.3.282";
-export const CURSOR_SDK_VERSION = "1.0.28";
+export const CLAUDE_AGENT_SDK_VERSION = "0.3.357";
+export const CURSOR_SDK_VERSION = "1.6.0";
 
 export const OPENCODE_PACKAGES = `opencode-ai@${OPENCODE_VERSION} @opencode-ai/sdk@${OPENCODE_VERSION}`;
 /** Beside the Claude and Codex command line tools, which Eva updates before a turn. */
-export const AGENT_PACKAGES = `@anthropic-ai/claude-agent-sdk@${CLAUDE_AGENT_SDK_VERSION} @cursor/sdk@${CURSOR_SDK_VERSION} agent-browser convex`;
+export const AGENT_PACKAGES = `@anthropic-ai/claude-agent-sdk@${CLAUDE_AGENT_SDK_VERSION} @cursor/sdk@${CURSOR_SDK_VERSION}`;
+/** Each build takes the newest of these. */
+export const LATEST_PACKAGES = "agent-browser@latest convex@latest";
 
 const CLAUDE_FOLDER = "/home/eva/.claude";
 const MARKETPLACES = [

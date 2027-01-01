@@ -4,6 +4,7 @@ import {
   AGENT_PACKAGES,
   CODE_SERVER_VERSION,
   INSTALL_CLAUDE_PLUGINS,
+  LATEST_PACKAGES,
   OPENCODE_PACKAGES,
   PNPM_VERSION,
   SUPABASE_CLI_VERSION,
@@ -40,7 +41,7 @@ RUN curl -fsSL -o /tmp/code-server.deb https://github.com/coder/code-server/rele
  && dpkg -i /tmp/code-server.deb && rm /tmp/code-server.deb
 ENV ${Object.entries(COREPACK_SANDBOX_ENV).map(([name, value]) => `${name}=${value}`).join(" ")}
 RUN sudo -H --preserve-env -u vercel-sandbox bash -c 'corepack enable && corepack prepare pnpm@${PNPM_VERSION} --activate && corepack prepare yarn@${YARN_VERSION} --activate \\
- && npm install -g @anthropic-ai/claude-code @openai/codex ${AGENT_PACKAGES} ${OPENCODE_PACKAGES} && npm cache clean --force'
+ && npm install -g @anthropic-ai/claude-code @openai/codex ${AGENT_PACKAGES} ${LATEST_PACKAGES} ${OPENCODE_PACKAGES} && npm cache clean --force'
 RUN git config --system --add safe.directory '*'; (${INSTALL_CLAUDE_PLUGINS}) || echo "The Claude plugins are missing"; chown -R vercel-sandbox: /home/eva
 RUN echo 'vercel-sandbox ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/eva && chmod 440 /etc/sudoers.d/eva \\
  && git lfs install --system \\

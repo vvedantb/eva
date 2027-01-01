@@ -39,7 +39,7 @@ import type {
 } from "./opencodeSdkTypes.js";
 
 const SDK_PACKAGE = "@opencode-ai/sdk";
-const SDK_VERSION = "1.18.16";
+const SDK_VERSION = "1.19.6";
 const SDK_ENTRY_RELPATH = "/dist/client.js";
 
 const IDLE_PROBE_AFTER_MS = 60_000;

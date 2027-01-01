@@ -59,7 +59,7 @@ import { beginSdkAttempt, finishSdkAttempt } from "./attemptResult.js";
 import { isZeroWorkTaskNotificationResult } from "./claudeResult.js";
 
 const SDK_PACKAGE = "@anthropic-ai/claude-agent-sdk";
-export const SDK_VERSION = "0.3.282";
+export const SDK_VERSION = "0.3.357";
 
 export type JsonLike =
   | string

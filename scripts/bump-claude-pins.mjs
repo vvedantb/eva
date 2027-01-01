@@ -106,14 +106,9 @@ replaceOnce(
   `const SDK_VERSION = "${latest.sdkVersion}"`,
 );
 replaceOnce(
-  "packages/backend/convex/snapshotActions.ts",
+  "packages/backend/convex/_sandbox_runtime/agentTools.ts",
   `const CLAUDE_AGENT_SDK_VERSION = "${current.sdkVersion}"`,
   `const CLAUDE_AGENT_SDK_VERSION = "${latest.sdkVersion}"`,
-);
-replaceOnce(
-  "packages/backend/tests/providerSdkDependenciesContract.test.ts",
-  `const CLAUDE_AGENT_SDK_PIN = "${current.sdkVersion}"`,
-  `const CLAUDE_AGENT_SDK_PIN = "${latest.sdkVersion}"`,
 );
 replaceOnce(
   "packages/backend/package.json",

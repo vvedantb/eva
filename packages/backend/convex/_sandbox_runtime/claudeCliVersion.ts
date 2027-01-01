@@ -1,1 +1,1 @@
-export const CLAUDE_CODE_VERSION = "2.1.354";
+export const CLAUDE_CODE_VERSION = "2.1.357";
