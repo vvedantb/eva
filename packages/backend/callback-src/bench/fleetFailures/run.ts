@@ -266,7 +266,7 @@ function spawnRun(caseDir: string, prepared: { snapshot: string; origin: string 
     }
   };
   return new Promise<"exited" | "timeout">((done) => {
-    const child = spawn("unshare", ["-rm", "sh", join(HERE, "namespace.sh")], { env, stdio: ["ignore", "ignore", "pipe"], detached: true });
+    const child = spawn("unshare", ["-rmpf", "--kill-child", "sh", join(HERE, "namespace.sh")], { env, stdio: ["ignore", "ignore", "pipe"], detached: true });
     let stderr = "";
     let outcome: "exited" | "timeout" = "exited";
     child.stderr.on("data", (chunk) => { stderr += String(chunk); });
@@ -327,7 +327,7 @@ async function runOnce({ testCase, surface, skills, ...prepared }: Prepared, rep
 function selectCases(): FleetCase[] {
   if (args.cases === "all") return [...CASES];
   const names = new Set(args.cases.split(","));
-  const picked = CASES.filter((item) => names.has(item.id) || names.has(item.split) || names.has(item.kind));
+  const picked = CASES.filter((item) => names.has(item.id) || names.has(item.split) || names.has(item.kind) || names.has(item.pattern));
   if (picked.length === 0) throw new Error(`no case matches "${args.cases}"`);
   return picked;
 }

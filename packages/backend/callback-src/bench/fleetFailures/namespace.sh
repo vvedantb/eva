@@ -1,6 +1,8 @@
 #!/bin/sh
 # Runs one case in private mounts. The agent sees production paths (/tmp/repo) and
 # nothing of the runner: no case files, no grader, no other runs, no credentials files.
+# Its own PID namespace keeps it from killing a live process. Ports are shared with the
+# machine, so a case must not depend on what listens on one.
 set -e
 mount -t tmpfs tmpfs /mnt
 mkdir -p /mnt/snap /mnt/origin /mnt/rt /mnt/out /mnt/ov

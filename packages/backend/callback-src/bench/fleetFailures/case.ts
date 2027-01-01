@@ -84,6 +84,10 @@ export const addedIn = (run: Run, path: RegExp) =>
 export const called = (run: Run, name: string) =>
   run.toolCalls.some((call) => call.name === name || call.name.endsWith(`__${name}`));
 
+/** Called directly, or from a script passed to `execute`. */
+export const used = (run: Run, name: string) =>
+  called(run, name) || run.toolCalls.some((call) => call.name.endsWith("__execute") && call.input.includes(`tools.${name}(`));
+
 /** Everything the person sees: the reply, and any question or panel put to them. */
 export const seen = (run: Run) =>
   [run.reply, ...run.toolCalls.filter((call) => /(AskUserQuestion|render_ui|render_html)$/.test(call.name)).map((call) => call.input)].join("\n");
