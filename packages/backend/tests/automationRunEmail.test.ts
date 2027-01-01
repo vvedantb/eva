@@ -265,6 +265,18 @@ describe("automation run email", () => {
           title: CHANGELOG_AUTOMATION_TITLE,
         }),
       ).rejects.toThrow("reserved");
+
+      const changelog = await succeededRun({ title: CHANGELOG_AUTOMATION_TITLE });
+      const automationId = await changelog.t.run(
+        async (ctx) => (await ctx.db.get(changelog.runId))?.automationId,
+      );
+      if (!automationId) throw new Error("fixture automation missing");
+      await expect(
+        changelog.owner.mutation(api.automations.update, {
+          id: automationId,
+          title: "Renamed",
+        }),
+      ).rejects.toThrow("can't change");
     },
     TIMEOUT_MS,
   );
