@@ -1244,6 +1244,7 @@ export const recordingChapterValidator = v.object({
   at: v.number(),
   title: v.string(),
   result: v.optional(v.union(v.literal("passed"), v.literal("failed"))),
+  still: v.optional(v.array(v.object({ from: v.number(), to: v.number() }))),
 });
 
 export const messageFields = {

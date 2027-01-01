@@ -567,6 +567,7 @@ export {
   activeChapterIndex,
   chapterTally,
   formatPlayerTime,
+  playbackRateAt,
   timelineSegments,
   type RecordingChapter,
 } from "./recordingChapters";

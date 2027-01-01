@@ -2,6 +2,7 @@ import {
   activeChapterIndex,
   chapterTally,
   formatPlayerTime,
+  playbackRateAt,
   timelineSegments,
   type RecordingChapter,
   type RecordingItem,
@@ -48,10 +49,15 @@ export function ChapteredRecording({ recording }: { recording: RecordingItem }) 
 function RecordingPlayer({ recording }: { recording: RecordingItem }) {
   const view = useRef<ComponentRef<typeof VideoView>>(null);
   const player = useVideoPlayer(recording.url, (created) => {
-    created.timeUpdateEventInterval = 0.25;
+    created.timeUpdateEventInterval = 0.1;
+    created.addListener("timeUpdate", ({ currentTime: time }) => {
+      const rate = playbackRateAt(recording.chapters, time);
+      if (created.playbackRate !== rate) created.playbackRate = rate;
+    });
     created.play();
   });
   const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });
+  const { playbackRate } = useEvent(player, "playbackRateChange", { playbackRate: player.playbackRate });
   useEvent(player, "timeUpdate");
   const { currentTime, duration } = player;
 
@@ -66,14 +72,23 @@ function RecordingPlayer({ recording }: { recording: RecordingItem }) {
 
   return (
     <>
-      <VideoView
-        ref={view}
-        player={player}
-        nativeControls={false}
-        contentFit="contain"
-        fullscreenOptions={{ enable: true }}
-        style={{ width: "100%", aspectRatio: 16 / 9, borderRadius: 12, backgroundColor: "#000000" }}
-      />
+      <View>
+        <VideoView
+          ref={view}
+          player={player}
+          nativeControls={false}
+          contentFit="contain"
+          fullscreenOptions={{ enable: true }}
+          style={{ width: "100%", aspectRatio: 16 / 9, borderRadius: 12, backgroundColor: "#000000" }}
+        />
+        {isPlaying && playbackRate > 1 ? (
+          <View pointerEvents="none" className="absolute left-0 right-0 top-3 items-center">
+            <View className="rounded-full bg-black/60 px-2.5 py-1">
+              <Text className="text-xs" style={{ color: "#ffffff" }}>{`${playbackRate}x`}</Text>
+            </View>
+          </View>
+        ) : null}
+      </View>
       <View className="flex-row items-center gap-3">
         <IconButton
           icon={isPlaying ? IconPlayerPause : IconPlayerPlay}

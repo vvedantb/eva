@@ -5709,6 +5709,60 @@ function parseRecordingChapters(raw) {
   }).sort((a, b) => a.at - b.at).slice(0, MAX_CHAPTERS);
 }
 
+// packages/backend/callback-src/runtime/recordingStills.ts
+import { execFile } from "child_process";
+import { promisify } from "util";
+var SAMPLE_SECONDS = 0.2;
+var MIN_STILL_SECONDS = 3;
+var MEDIAN_RADIUS = 1;
+var CHANGED_PIXEL = 10;
+var FFMPEG_TIMEOUT_MS = 3e4;
+var FILTERS = [
+  \`fps=\${1 / SAMPLE_SECONDS}\`,
+  "scale='min(480,iw)':-1:flags=area",
+  "format=gray",
+  \`tmedian=radius=\${MEDIAN_RADIUS}\`,
+  \`setpts=PTS+\${MEDIAN_RADIUS * SAMPLE_SECONDS}/TB\`,
+  "tblend=all_mode=difference",
+  "signalstats",
+  "metadata=print:key=lavfi.signalstats.YMAX:file=-"
+].join(",");
+function parseStillParts(output) {
+  const samples = [
+    ...output.matchAll(/pts_time:([\\d.]+)\\s+lavfi\\.signalstats\\.YMAX=(\\d+)/g)
+  ].map(([, time, difference]) => ({
+    time: Number(time),
+    changed: Number(difference) >= CHANGED_PIXEL
+  }));
+  const end = samples.at(-1)?.time ?? 0;
+  const changes = samples.filter(({ changed }) => changed).map(({ time }) => time);
+  return [0, ...changes].flatMap((from, index) => {
+    const next = changes[index];
+    const to = next === void 0 ? end : Number((next - SAMPLE_SECONDS).toFixed(1));
+    return to - from > MIN_STILL_SECONDS ? [{ from, to }] : [];
+  });
+}
+function withStillParts(chapters, stills) {
+  return chapters.map((chapter, index) => {
+    const end = chapters[index + 1]?.at ?? Infinity;
+    const still = stills.map(({ from, to }) => ({ from: Math.max(from, chapter.at), to: Math.min(to, end) })).filter(({ from, to }) => to - from > MIN_STILL_SECONDS);
+    return still.length > 0 ? { ...chapter, still } : chapter;
+  });
+}
+async function findStillParts(videoPath) {
+  try {
+    const { stdout } = await promisify(execFile)(
+      "ffmpeg",
+      ["-loglevel", "error", "-i", videoPath, "-vf", FILTERS, "-f", "null", "-"],
+      { timeout: FFMPEG_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 }
+    );
+    return parseStillParts(stdout);
+  } catch (err) {
+    log(\`[recording-stills] skipped: \${String(err).slice(0, 200)}\`);
+    return [];
+  }
+}
+
 // packages/backend/callback-src/runtime/completion.ts
 import {
   existsSync as existsSync6,
@@ -6134,6 +6188,10 @@ function archivePostedFile(dir, file) {
   mkdirSync6(postedDir, { recursive: true });
   renameSync(dir + "/" + file, postedDir + "/" + file);
 }
+async function readChapters(chaptersPath, videoPath) {
+  const chapters = parseRecordingChapters(readFileSync7(chaptersPath, "utf8"));
+  return chapters.length > 0 ? withStillParts(chapters, await findStillParts(videoPath)) : chapters;
+}
 async function uploadAndAttachSandboxMedia(target2) {
   const uploaded = [];
   const seenDigests = /* @__PURE__ */ new Set();
@@ -6155,12 +6213,11 @@ async function uploadAndAttachSandboxMedia(target2) {
       const chaptersPath = harvestableFile(recDir, chaptersFile);
       try {
         if (!isDuplicate(fp)) {
-          const storageId = await uploadMediaFile(fp, mimeType);
-          uploaded.push({
-            storageId,
-            fileName: file,
-            chapters: chaptersPath ? parseRecordingChapters(readFileSync7(chaptersPath, "utf8")) : void 0
-          });
+          const [storageId, chapters] = await Promise.all([
+            uploadMediaFile(fp, mimeType),
+            chaptersPath ? readChapters(chaptersPath, fp) : void 0
+          ]);
+          uploaded.push({ storageId, fileName: file, chapters });
         }
         archivePostedFile(recDir, file);
         if (chaptersPath) archivePostedFile(recDir, chaptersFile);

@@ -1,11 +1,15 @@
 /** Where Eva puts the recording helper in a sandbox. The eva-capture skill names it. */
 export const RECORDING_HELPER_PATH = "/tmp/eva-record";
 
+/** Seconds of the video between which nothing changes on screen. */
+export type StillPart = { from: number; to: number };
+
 /** A named step in a recording. `result` is set only when a check ran on the page. */
 export type RecordingChapter = {
   at: number;
   title: string;
   result?: "passed" | "failed";
+  still?: StillPart[];
 };
 
 const SEEK_ROUNDING_SECONDS = 0.05;
@@ -18,6 +22,26 @@ export function activeChapterIndex(
   return (
     chapters.filter((chapter) => chapter.at <= time + SEEK_ROUNDING_SECONDS).length - 1
   );
+}
+
+export const STILL_PLAYBACK_RATE = 4;
+const SECONDS_BEFORE_SPEED_UP = 1;
+const SECONDS_BEFORE_CHANGE = 0.5;
+
+/**
+ * How fast to play at `time`. A still part first stays at normal speed, so the
+ * viewer can read it, and slows down again just before the next change.
+ */
+export function playbackRateAt(
+  chapters: readonly RecordingChapter[],
+  time: number,
+): number {
+  const still = chapters[activeChapterIndex(chapters, time)]?.still ?? [];
+  const fast = still.some(
+    ({ from, to }) =>
+      time >= from + SECONDS_BEFORE_SPEED_UP && time < to - SECONDS_BEFORE_CHANGE,
+  );
+  return fast ? STILL_PLAYBACK_RATE : 1;
 }
 
 /** The timeline cut at each chapter: how wide each part is, and how much of it has played. */
