@@ -20,7 +20,6 @@ function EmbedMentionInput(props: MentionInputProps) {
   return (
     <PeopleMentionInput
       {...props}
-      secretTarget={undefined}
       data={{
         homeRepoOnly: true,
         onChipClick: (id) => void open(id),

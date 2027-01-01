@@ -4,6 +4,7 @@ import {
   useImperativeHandle,
   useRef,
   useState,
+  type ComponentType,
   type ReactNode,
   type Ref,
 } from "react";
@@ -41,7 +42,6 @@ import {
   type MentionPopupLayout,
 } from "./MentionPickerPopup";
 import { MentionRow } from "./MentionRow";
-import { PastedSecretsDialog } from "./PastedSecretsDialog";
 import {
   computeMentionPopupPlacement,
   getSelectionAnchorRect,
@@ -49,7 +49,7 @@ import {
 } from "./mentionPopupPosition";
 import { UserProfileHoverCardBody } from "@eva/shared/user-initials";
 import { useHashMentionItems } from "@eva/shared/hashMentionItems";
-import { findPastedSecrets, type SecretTarget } from "@eva/shared/pastedSecrets";
+import type { SecretTarget } from "@eva/shared/pastedSecrets";
 import type { HeldPaste } from "@eva/shared/pastedSecretsForm";
 import type { Id } from "@eva/backend";
 import {
@@ -86,6 +86,20 @@ export interface MentionEditorHandle {
   addTokenMap: (tokens: ReadonlyMap<string, string>) => void;
 }
 
+/** Stops a paste that needs an answer first. The caller passes it in, so an editor without one does not bundle its dialog. */
+export interface PasteGuard {
+  target: SecretTarget;
+  hold: (text: string) => HeldPaste | null;
+  Dialog: ComponentType<HeldPasteDialogProps>;
+}
+
+export interface HeldPasteDialogProps {
+  paste: HeldPaste;
+  target: SecretTarget;
+  onDone: (text: string) => void;
+  onCancel: () => void;
+}
+
 export interface MentionEditorProps {
   value: string;
   onValueChange: (value: string) => void;
@@ -100,7 +114,7 @@ export interface MentionEditorProps {
   onEnterSubmit?: (e: React.KeyboardEvent<HTMLDivElement>) => void;
   onImageFiles?: (files: File[]) => void;
   onLargeTextPaste?: (text: string) => boolean;
-  secretTarget?: SecretTarget;
+  pasteGuard?: PasteGuard;
   onHistoryNavigate?: (direction: "up" | "down") => boolean;
   suggestion?: string;
   onAcceptSuggestion?: () => void;
@@ -540,7 +554,7 @@ export function MentionEditor(props: MentionEditorProps) {
     onDismissSuggestion,
     onImageFiles,
     onLargeTextPaste,
-    secretTarget,
+    pasteGuard,
     emptySlashContent,
     onMentionChipClick,
     onSkillChipClick,
@@ -922,11 +936,11 @@ export function MentionEditor(props: MentionEditorProps) {
     }
     e.preventDefault();
     const plainText = e.clipboardData.getData("text/plain");
-    const secrets = secretTarget ? findPastedSecrets(plainText) : [];
-    if (secrets.length > 0) {
+    const held = pasteGuard?.hold(plainText);
+    if (held) {
       const selection = window.getSelection();
       const at = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
-      setHeldPaste({ text: plainText, secrets, at });
+      setHeldPaste({ ...held, at });
       return;
     }
     pasteText(plainText);
@@ -1039,10 +1053,10 @@ export function MentionEditor(props: MentionEditorProps) {
         portalTarget,
       )}
       {chipHoverCard}
-      {heldPaste && secretTarget ? (
-        <PastedSecretsDialog
+      {heldPaste && pasteGuard ? (
+        <pasteGuard.Dialog
           paste={heldPaste}
-          target={secretTarget}
+          target={pasteGuard.target}
           onDone={(text) => pasteHeldText(text, heldPaste.at)}
           onCancel={() => setHeldPaste(null)}
         />

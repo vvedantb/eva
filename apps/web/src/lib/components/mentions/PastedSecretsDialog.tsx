@@ -11,23 +11,28 @@ import {
   Spinner,
   cn,
 } from "@vvedantb/ui";
-import type { SecretTarget } from "@eva/shared/pastedSecrets";
-import { usePastedSecretsForm, type HeldPaste } from "@eva/shared/pastedSecretsForm";
+import { findPastedSecrets, type SecretTarget } from "@eva/shared/pastedSecrets";
+import { usePastedSecretsForm } from "@eva/shared/pastedSecretsForm";
+import type { HeldPasteDialogProps, PasteGuard } from "./MentionEditor";
 
 const MAX_ROWS_WITHOUT_SCROLL = 4;
 
-/** Asks what to do with a paste that holds keys. Closing it pastes nothing. */
-export function PastedSecretsDialog({
+/** Holds a paste with keys in it until the person says what to do. Closing the dialog pastes nothing. */
+export function pastedSecretsGuard(target: SecretTarget): PasteGuard {
+  return { target, hold: holdPaste, Dialog: PastedSecretsDialog };
+}
+
+function holdPaste(text: string) {
+  const secrets = findPastedSecrets(text);
+  return secrets.length > 0 ? { text, secrets } : null;
+}
+
+function PastedSecretsDialog({
   paste,
   target,
   onDone,
   onCancel,
-}: {
-  paste: HeldPaste;
-  target: SecretTarget;
-  onDone: (text: string) => void;
-  onCancel: () => void;
-}) {
+}: HeldPasteDialogProps) {
   const form = usePastedSecretsForm(paste, target, onDone);
   const hintId = useId();
 

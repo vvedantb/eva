@@ -12,6 +12,7 @@ import {
   SkillMentionHoverCardBody,
   isSkillTokenId,
 } from "@/lib/components/mentions";
+import { pastedSecretsGuard } from "@/lib/components/mentions/PastedSecretsDialog";
 import { useSkillSlashItems } from "@/lib/hooks/useSkillSlashItems";
 import { useDataMentionNavigate } from "@/lib/useDataMentionNavigate";
 import { useInlineSuggestion } from "@/lib/hooks/useInlineSuggestion";
@@ -88,7 +89,7 @@ export const DescriptionMentionEditor = forwardRef<
       disabled={disabled}
       onImageFiles={onImageFiles}
       onLargeTextPaste={onLargeTextPaste}
-      secretTarget={{ repoId: repo._id }}
+      pasteGuard={pastedSecretsGuard({ repoId: repo._id })}
       suggestion={suggestion}
       onAcceptSuggestion={
         suggestion ? () => onValueChange(value + suggestion) : undefined
