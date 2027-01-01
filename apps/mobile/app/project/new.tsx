@@ -14,6 +14,7 @@ import { ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BaseBranchChip } from "@/chat/BranchChips";
 import { MentionMenu } from "@/chat/MentionMenu";
+import { PastedSecretsSheet } from "@/chat/PastedSecretsSheet";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { OptionPillFrame, PriorityChip } from "@/quickTasks/OptionChips";
 import { rememberRepo, RepoPicker, useLastRepoId } from "@/ui/RepoPicker";
@@ -111,6 +112,7 @@ function NewProjectForm({ repos, initialRepo, onLeave: leave }: { repos: Repo[];
             className="font-instrument-sans min-h-40 py-2 text-base"
             style={{ color: theme.foreground }}
           />
+          <PastedSecretsSheet held={composer.heldSecrets} />
           <FieldCompletion completion={completion.suggestion} onUse={(rest) => composer.setText(`${composer.text}${rest}`)} />
           <View className="flex-row flex-wrap gap-1.5 pt-2">
             <OptionPillFrame>

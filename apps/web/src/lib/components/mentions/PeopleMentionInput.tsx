@@ -1,9 +1,10 @@
 import type { ReactNode, Ref } from "react";
 import type { Id } from "@eva/backend";
 import type { MentionItem } from "@eva/shared";
+import type { SecretTarget } from "@eva/shared/pastedSecrets";
 import { UserProfileHoverCardBody } from "@eva/shared/user-initials";
 import { cn, fieldFocusClass } from "@vvedantb/ui";
-import { MentionEditor, type MentionEditorHandle } from "./MentionEditor";
+import { MentionEditor, type MentionEditorHandle, type PasteGuard } from "./MentionEditor";
 import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
 
 export interface MentionInputProps {
@@ -17,6 +18,7 @@ export interface MentionInputProps {
   initialTokenMap?: Map<string, string>;
   disabled?: boolean;
   extraPeopleItems?: MentionItem[];
+  secretTarget?: SecretTarget;
 }
 
 export interface DataMentions {
@@ -36,8 +38,9 @@ export function PeopleMentionInput({
   initialTokenMap,
   disabled,
   extraPeopleItems = [],
+  pasteGuard,
   data,
-}: MentionInputProps & { data?: DataMentions }) {
+}: Omit<MentionInputProps, "secretTarget"> & { data?: DataMentions; pasteGuard?: PasteGuard }) {
   const peopleItems = usePeopleMentionItems(repoId);
   const extraIds = new Set(extraPeopleItems.map((item) => item.id));
   const items = [...extraPeopleItems, ...peopleItems];
@@ -66,6 +69,7 @@ export function PeopleMentionInput({
       ariaLabel={placeholder ?? "Comment input"}
       initialTokenMap={initialTokenMap}
       disabled={disabled}
+      pasteGuard={pasteGuard}
       className={cn(
         "min-h-9 max-h-40 overflow-y-auto rounded-field border border-border bg-field-background px-3 py-2 pr-12 transition-[border-color,box-shadow]",
         fieldFocusClass,

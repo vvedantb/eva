@@ -93,6 +93,8 @@
     "./providerCredentials": "./src/providerCredentials.ts",
     "./connectorStatus": "./src/connectorStatus.ts",
     "./envVars": "./src/envVars.ts",
+    "./pastedSecrets": "./src/pastedSecrets.ts",
+    "./pastedSecretsForm": "./src/pastedSecretsForm.ts",
     "./usageFormat": "./src/usageFormat.ts",
     "./usageOverview": "./src/usageOverview.ts",
     "./usageLogs": "./src/usageLogs.ts",

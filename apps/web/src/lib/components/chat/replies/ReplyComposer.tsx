@@ -10,6 +10,7 @@ import { IconArrowBackUp } from "@vvedantb/ui/icons";
 import { Button, PromptInputProvider, chatInputContainerClass, cn, toast } from "@vvedantb/ui";
 import type { Id } from "@eva/backend";
 import { EVA_MENTION_ITEM } from "@eva/shared";
+import type { SecretTarget } from "@eva/shared/pastedSecrets";
 import type { PreviewCommentRequest } from "@eva/shared/previewComments";
 import type { MentionEditorHandle } from "@/lib/components/mentions";
 import {
@@ -55,6 +56,7 @@ interface ReplyComposerProps {
   ) => Promise<unknown>;
   placeholder?: string;
   request?: PreviewCommentRequest | null;
+  secretTarget?: SecretTarget;
 }
 
 export function ReplyComposer(props: ReplyComposerProps) {
@@ -70,6 +72,7 @@ function ReplyComposerBody({
   onSend,
   placeholder = "Reply…",
   request = null,
+  secretTarget,
 }: ReplyComposerProps) {
   const renderMentionInput = use(ReplyMentionInputContext);
   const mentionRef = useRef<MentionEditorHandle>(null);
@@ -146,6 +149,7 @@ function ReplyComposerBody({
           disabled: phase === "sending",
           placeholder,
           extraPeopleItems: [EVA_MENTION_ITEM],
+          secretTarget,
           className:
             "min-h-8 max-h-36 min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 py-1.5 shadow-none focus-visible:ring-0",
         })}

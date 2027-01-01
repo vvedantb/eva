@@ -18,7 +18,8 @@ import {
   SkillMentionHoverCardBody,
   isSkillTokenId,
 } from "@/lib/components/mentions";
-import type { ChatRepo } from "@/lib/components/chat/chatBodyUtils";
+import { pastedSecretsGuard } from "@/lib/components/mentions/PastedSecretsDialog";
+import type { ChatParentId, ChatRepo } from "@/lib/components/chat/chatBodyUtils";
 import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
 import { useDataMentionNavigate } from "@/lib/useDataMentionNavigate";
 import { useInlineSuggestion } from "@/lib/hooks/useInlineSuggestion";
@@ -32,6 +33,7 @@ export type MentionTextareaHandle = MentionEditorHandle;
 
 interface MentionTextareaProps {
   repo?: ChatRepo;
+  chatParentId?: ChatParentId;
   skillItems?: SlashItem[];
   placeholder?: string;
   initialTokenMap?: Map<string, string>;
@@ -52,6 +54,7 @@ export const MentionTextarea = forwardRef<
 >(function MentionTextarea(
   {
     repo,
+    chatParentId,
     skillItems = [],
     placeholder,
     initialTokenMap,
@@ -183,6 +186,9 @@ export const MentionTextarea = forwardRef<
                 attachments.add,
               )
           : undefined
+      }
+      pasteGuard={
+        repo ? pastedSecretsGuard({ repoId: repo.id, inChat: chatParentId }) : undefined
       }
       dataSlot="input-group-control"
       className={

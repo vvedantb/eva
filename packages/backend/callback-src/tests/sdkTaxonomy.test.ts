@@ -4,7 +4,7 @@ import {
   parseClaudeSdkTaxonomy,
   resetSdkTaxonomyStateForTest,
 } from "../parse/sdkTaxonomy.js";
-import { applyCanonicalEvents } from "../parse/canonical.js";
+import { applyCanonicalEvents, parseStreamEvent } from "../parse/canonical.js";
 import type { JsonObject } from "../types.js";
 
 beforeEach(() => {
@@ -252,4 +252,27 @@ test("parseClaudeSdkTaxonomy shows a declined request as a notice", () => {
       detail: "The model declined this request.",
     }),
   );
+});
+
+test("a compacting status that repeats stays one step with the whole pause as its time", () => {
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  const receive = (event: JsonObject) => parseStreamEvent(JSON.stringify(event));
+  try {
+    receive({ type: "system", subtype: "status", status: "compacting" });
+    now += 30_000;
+    receive({ type: "keep_alive" });
+    receive({ type: "system", subtype: "status", status: "compacting" });
+    now += 32_000;
+    receive({ type: "system", subtype: "compact_boundary" });
+  } finally {
+    Date.now = realNow;
+  }
+  expect(S.accumulatedSteps).toHaveLength(2);
+  expect(S.accumulatedSteps[0]).toMatchObject({
+    label: "Compacting context...",
+    status: "complete",
+    durationMs: 62_000,
+  });
 });

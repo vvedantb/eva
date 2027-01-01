@@ -195,6 +195,7 @@ export function ThreadView({
           <ReplyComposer
             key={rootId}
             repoId={repoId}
+            secretTarget={repoId ? { repoId, inChat: rootId } : undefined}
             placeholder={PREVIEW_COMMENTS_COPY.threadReplyPlaceholder}
             request={comment ? previewCommentRequest(comment, thread?.posts ?? []) : null}
             onSend={(content, attachments) =>

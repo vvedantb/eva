@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { rejectSandboxCaller } from "../_auth/sandboxIdentity";
 import { internalMutation } from "../_generated/server";
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import {
   assertMessageParentAccess,
@@ -18,6 +18,8 @@ import { latestChatMessageId, resolveChatParent } from "../_chat/chatParent";
 import { chatEntityKindValidator } from "../_validators/enums";
 import { declinedReply } from "./replies";
 import { LIST_LIMIT } from "../_shared/readLimits";
+import { resolveOwningSession } from "../_sessionChats/helpers";
+import { ENV_VAR_NAME } from "@eva/shared/envVars";
 
 const requestValidator = v.object({
   _id: v.id("envVarRequests"),
@@ -102,6 +104,45 @@ export const commitSave = internalAuthMutation({
     return { ...request, status: "saved", answeredAt: Date.now() };
   },
 });
+
+/** Saves keys the user pasted, and returns the sandbox of the chat they pasted them in. */
+export const commitPasted = internalAuthMutation({
+  args: {
+    repoId: v.id("githubRepos"),
+    inChat: v.optional(v.string()),
+    secrets: v.array(v.object({ key: v.string(), encryptedValue: v.string() })),
+  },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, args): Promise<string | null> => {
+    await rejectSandboxCaller(ctx);
+    await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
+    const sandboxId = args.inChat
+      ? await sandboxOfChat(ctx, args.inChat, args.repoId)
+      : null;
+    for (const { key, encryptedValue } of args.secrets) {
+      if (!ENV_VAR_NAME.test(key)) throw new Error("Invalid secret name");
+      await ctx.runMutation(internal.repoEnvVars.upsertVarInternal, {
+        repoId: args.repoId, key, value: encryptedValue,
+      });
+    }
+    return sandboxId;
+  },
+});
+
+async function sandboxOfChat(
+  ctx: MutationCtx & { userId: Id<"users"> },
+  inChat: string,
+  repoId: Id<"githubRepos">,
+): Promise<string | null> {
+  const messageId = ctx.db.normalizeId("messages", inChat);
+  const parentId = messageId
+    ? (await ctx.db.get(messageId))?.parentId
+    : (ctx.db.normalizeId("sessionChats", inChat) ?? ctx.db.normalizeId("sessions", inChat));
+  if (!parentId) throw new Error("Chat not found");
+  await assertMessageParentAccess(ctx.db, parentId, ctx.userId);
+  const session = await resolveOwningSession(ctx.db, parentId);
+  return session?.repoId === repoId ? (session.sandboxId ?? null) : null;
+}
 
 export const decline = authMutation({
   args: { requestId: v.id("envVarRequests") },

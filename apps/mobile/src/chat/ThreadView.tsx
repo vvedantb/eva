@@ -33,6 +33,7 @@ import { CommentStatusLabel, PreviewCommentPage } from "@/chat/PreviewCommentMet
 import { WorkingBubble } from "@/chat/TypingIndicator";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { useAttachments } from "@/chat/useAttachments";
+import { PastedSecretsSheet } from "@/chat/PastedSecretsSheet";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { useScheme } from "@/ui/theme";
 
@@ -231,7 +232,7 @@ export function ThreadComposer({ rootId, repoId }: { rootId: string; repoId: Id<
   const thread = useQuery(api.threads.posts, { rootId });
   const request = thread?.root.kind === "preview" ? previewCommentRequest(thread.root.comment, thread.posts) : null;
   const reply = useMutation(api.threads.reply);
-  const composer = useMentionComposer(repoId, undefined, undefined, [EVA_MENTION_ITEM]);
+  const composer = useMentionComposer(repoId, undefined, undefined, [EVA_MENTION_ITEM], "", rootId);
   const [phase, setPhase] = useState<"editing" | "sending">("editing");
   const sending = phase === "sending";
   const attachments = useAttachments();
@@ -281,6 +282,7 @@ export function ThreadComposer({ rootId, repoId }: { rootId: string; repoId: Id<
       leading={<AttachButton attachments={attachments} />}
       header={attachments.items.length > 0 ? <AttachmentChips attachments={attachments} /> : undefined}
     />
+    <PastedSecretsSheet held={composer.heldSecrets} />
     </>
   );
 }
