@@ -1363,7 +1363,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
     defineTool({
       name: "create_eva_doc",
       description:
-        "Create a design document (PRD) stored on the Eva platform, attached to one of your repos. This is Eva's own document store — NOT a connected repo's database (use get_document for that). When called from a session or project sandbox, the document is linked to that chat: it appears in the chat's Documents tab and in the repo Documents list.",
+        "Create a document (a write-up, guide, plan or PRD) in Eva's Documents, attached to one of your repos. Use it when the user wants something written up for the team to read or find later: they can open it at once, with no merge. Write a file in the repo instead only when the user asks for one or edits docs that live there. This is Eva's own document store — NOT a connected repo's database (use get_document for that). When called from a session or project sandbox, the document is linked to that chat: it appears in the chat's Documents tab and in the repo Documents list.",
       mutating: true,
       input: {
         repoName: z

@@ -44,9 +44,9 @@ const tools = buildVisibleTools(
     entityId: BENCH_FACTS.sessionId,
     entityKind: "session",
     chatId: BENCH_FACTS.chatId,
-    ...(process.env.EVAL_MCP_PROJECT_ID
-      ? { owner: { kind: "project" as const, projectId: process.env.EVAL_MCP_PROJECT_ID } }
-      : {}),
+    owner: process.env.EVAL_MCP_PROJECT_ID
+      ? { kind: "project", projectId: process.env.EVAL_MCP_PROJECT_ID }
+      : { kind: "session", sessionId: BENCH_FACTS.sessionId },
   },
   offlineCtx,
   resolveExperimentalFlags(null).askTeammates,
@@ -68,8 +68,30 @@ function reply(name: string, input: object) {
     : { isError: true, content: [{ type: "text" as const, text: response.error }] };
 }
 
+async function runAgainstCannedReplies(code: string) {
+  const scriptTools = new Proxy({}, {
+    get: (_target, name) => async (input: object = {}) => {
+      const result = reply(String(name), input);
+      const [{ text }] = result.content;
+      if ("isError" in result) throw new Error(text);
+      try {
+        return JSON.parse(text);
+      } catch {
+        return text;
+      }
+    },
+  });
+  try {
+    const result = await new Function("tools", `return (async () => {${code}\n})()`)(scriptTools);
+    return { content: [{ type: "text" as const, text: JSON.stringify({ result }) }] };
+  } catch (error) {
+    return { isError: true, content: [{ type: "text" as const, text: String(error) }] };
+  }
+}
+
 const server = new McpServer(evaMcpServerInfo(undefined));
 for (const tool of [...tools, ...codeModeTools(tools)]) {
-  server.tool(tool.name, tool.description, tool.inputShape, async (input) => reply(tool.name, input));
+  server.tool(tool.name, tool.description, tool.inputShape, async (input) =>
+    tool.name === "execute" && "code" in input ? await runAgainstCannedReplies(String(input.code)) : reply(tool.name, input));
 }
 await server.connect(new StdioServerTransport());
