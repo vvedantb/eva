@@ -123,6 +123,7 @@ No page lists deleted chats, but the link of one still opens it, read-only. In p
 - Hover a message on the web for three buttons: Add reaction, Reply and Message actions. An Eva reply also has Good reply and Bad reply (thumbs) first; touch screens have them in the long-press menu instead. A "Message from" or update line shows none; right-click it instead. Reactions are 👍 ✅ ❌ ❤️ 🎉 👀; they are also the top row of the right-click or long-press menu. Reactions show under the message; click one to add or remove your own. Hover one, or press and hold it on the phone, to see who reacted. Eva can react to people's messages too. When Eva's latest message ends with a yes/no question, ✅ or ❌ on it answers "Yes" or "No" and starts her. No other reaction starts Eva, and none notifies anyone.
 - \`/goal <text>\` makes Claude keep working until the goal is met. \`/goal clear\` removes it. \`/compact\` summarises a long chat to free up context.
 - Stash saves the current draft for later.
+- Ask Eva for a recording to see a change work. The video shows in the reply. Select it to open the player with its chapters: select a chapter to jump to it. A green tick means a check on the page passed at that moment, a red cross means it failed, and a number is a step without a check. Recordings without chapters play in the chat.
 - The Log in the Documents tab lists the decisions, findings and changes of the chat. Use it to catch up.
 - When Eva needs a secret, she shows a card. Paste the value there, never in a message.
 

@@ -1240,6 +1240,12 @@ export const storedPreviewAnnotationValidator = v.object({
   resolvedBy: v.optional(v.id("users")),
 });
 
+export const recordingChapterValidator = v.object({
+  at: v.number(),
+  title: v.string(),
+  result: v.optional(v.union(v.literal("passed"), v.literal("failed"))),
+});
+
 export const messageFields = {
   foldedActivity,
   role: roleValidator,
@@ -1264,6 +1270,9 @@ export const messageFields = {
   videoStorageId: v.optional(v.id("_storage")),
   mediaStorageIds: v.optional(v.array(v.id("_storage"))),
   mediaNames: v.optional(v.record(v.id("_storage"), v.string())),
+  mediaChapters: v.optional(
+    v.record(v.id("_storage"), v.array(recordingChapterValidator)),
+  ),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   pendingQuestion: v.optional(v.string()),
   isSyntheticTurn: v.optional(v.boolean()),

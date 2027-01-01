@@ -53,6 +53,7 @@ if (suite === "scripts") {
     "tests/overlappingJobs.test.ts",
     "tests/pinnedCliResolution.test.ts",
     "tests/projectPreviewDataSync.test.ts",
+    "tests/recordingHelper.test.ts",
     "tests/resumeKeepsUserBranch.test.ts",
     "tests/rewrittenBranchPublish.test.ts",
     "tests/sandboxDiskFullWrite.test.ts",

@@ -142,6 +142,7 @@
     "./publishRecovery": "./src/publishRecovery.ts",
     "./sessionPlan": "./src/sessionPlan.ts",
     "./threadFind": "./src/threadFind.ts",
+    "./recordingChapters": "./src/recordingChapters.ts",
     "./redactSecrets": "./src/redactSecrets.ts",
     "./resultEvent": "./src/resultEvent.ts",
     "./safeUrl": "./src/safeUrl.ts",

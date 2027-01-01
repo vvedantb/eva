@@ -5,6 +5,7 @@ import {
   type ResolvedMediaEntry,
 } from "@eva/shared";
 import { cn, Button, ImageLightbox } from "@vvedantb/ui";
+import { ChapteredRecording } from "./recording-player/ChapteredRecording";
 
 export type AgentMediaEntry = ResolvedMediaEntry;
 
@@ -18,13 +19,17 @@ export function AgentMedia({ entries }: { entries: AgentMediaEntry[] }) {
       {videos.map((video, index) => (
         <figure key={index} className="flex max-w-lg flex-col gap-1.5">
           <MediaCaption caption={video.caption} />
-          <video
-            src={video.url}
-            controls
-            playsInline
-            preload="metadata"
-            className={cn(MEDIA_OUTLINE, "rounded-surface w-full")}
-          />
+          {video.chapters.length > 0 ? (
+            <ChapteredRecording recording={video} />
+          ) : (
+            <video
+              src={video.url}
+              controls
+              playsInline
+              preload="metadata"
+              className={cn(MEDIA_OUTLINE, "rounded-surface w-full")}
+            />
+          )}
         </figure>
       ))}
       <ImageCarousel images={images} />

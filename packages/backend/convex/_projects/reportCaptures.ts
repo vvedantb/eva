@@ -6,7 +6,7 @@ const REPORTS_SEARCHED = 20;
 
 type Capture = { report: Doc<"messages">; storageId: Id<"_storage">; name: string };
 
-type CaptureMedia = Pick<Doc<"messages">, "mediaStorageIds" | "mediaNames">;
+type CaptureMedia = Pick<Doc<"messages">, "mediaStorageIds" | "mediaNames" | "mediaChapters">;
 
 /** The named captures on a task's latest reports in the project chat, newest report first. */
 export async function reportCaptures(
@@ -66,7 +66,23 @@ export function withCaptures(media: CaptureMedia, captures: readonly Capture[]):
       ...media.mediaNames,
       ...Object.fromEntries(captures.map(({ storageId, name }) => [storageId, name])),
     },
+    mediaChapters: {
+      ...media.mediaChapters,
+      ...Object.fromEntries(
+        captures.flatMap(({ report, storageId }) => {
+          const chapters = report.mediaChapters?.[storageId];
+          return chapters ? [[storageId, chapters]] : [];
+        }),
+      ),
+    },
   };
+}
+
+function withoutMoved<T>(
+  byId: Record<Id<"_storage">, T> | undefined,
+  moved: ReadonlySet<string>,
+): Record<Id<"_storage">, T> {
+  return Object.fromEntries(Object.entries(byId ?? {}).filter(([id]) => !moved.has(id)));
 }
 
 /** Takes captures that now show in a thread off their reports. The report text stays. */
@@ -79,11 +95,8 @@ export async function removeFromReports(
   for (const report of reports.values()) {
     await ctx.db.patch(report._id, {
       mediaStorageIds: (report.mediaStorageIds ?? []).filter((id) => !moved.has(id)),
-      mediaNames: Object.fromEntries(
-        Object.entries(report.mediaNames ?? {}).filter(
-          ([id]) => !captures.some(({ storageId }) => storageId === id),
-        ),
-      ),
+      mediaNames: withoutMoved(report.mediaNames, moved),
+      mediaChapters: withoutMoved(report.mediaChapters, moved),
     });
   }
 }

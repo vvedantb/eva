@@ -1,3 +1,5 @@
+import type { RecordingChapter } from "./recordingChapters";
+
 export function filenameExtension(name: string): string {
   const lower = name.toLowerCase();
   const dot = lower.lastIndexOf(".");
@@ -178,6 +180,7 @@ export type ResolvedMediaEntry = {
   url: string | null;
   contentType: string | null;
   name?: string | null;
+  chapters?: RecordingChapter[];
 };
 
 export function messageAttachments(message: {
@@ -235,6 +238,7 @@ export function previewCommentAttachments(message: {
 }
 
 export type AgentMediaItem = { url: string; caption: string | null };
+export type RecordingItem = AgentMediaItem & { chapters: RecordingChapter[] };
 
 export function mediaCaption(name: string | null | undefined): string | null {
   if (!name) return null;
@@ -248,16 +252,19 @@ export function mediaCaption(name: string | null | undefined): string | null {
 }
 
 export function splitAgentMedia(entries: readonly ResolvedMediaEntry[]): {
-  videos: AgentMediaItem[];
+  videos: RecordingItem[];
   images: AgentMediaItem[];
 } {
-  const videos: AgentMediaItem[] = [];
+  const videos: RecordingItem[] = [];
   const images: AgentMediaItem[] = [];
   for (const entry of entries) {
     if (!entry.url) continue;
     const item = { url: entry.url, caption: mediaCaption(entry.name) };
-    if (entry.contentType?.startsWith("video/")) videos.push(item);
-    else images.push(item);
+    if (entry.contentType?.startsWith("video/")) {
+      videos.push({ ...item, chapters: entry.chapters ?? [] });
+    } else {
+      images.push(item);
+    }
   }
   return { videos, images };
 }
