@@ -210,6 +210,9 @@ export const update = authMutation({
     }
 
     if (args.title !== undefined && args.title !== automation.title) {
+      if (automation.title === CHANGELOG_AUTOMATION_TITLE) {
+        throw new Error("What's New depends on this title, so it can't change");
+      }
       assertTitleNotReserved(args.title);
     }
 

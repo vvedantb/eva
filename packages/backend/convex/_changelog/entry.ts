@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const CHANGELOG_AUTOMATION_TITLE = "Eva Weekly Changelog";
+export const CHANGELOG_AUTOMATION_TITLE = "Weekly Changelog";
 
 export const CHANGELOG_CATEGORIES = {
   new: { heading: "✨ New Features", tag: "New" },
