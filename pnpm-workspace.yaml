@@ -17,8 +17,14 @@ preferOffline: true
 
 strictDepBuilds: false
 allowBuilds:
+  "@clerk/shared": set this to true or false
   "@swc/core": true
+  "@vgpu/adapter-node": set this to true or false
   "@vvedantb/native-ui": true
+  browser-tabs-lock: set this to true or false
+  core-js: set this to true or false
+  esbuild: set this to true or false
+  webgpu: set this to true or false
 
 overrides:
   "@clerk/clerk-js@5": "5.125.10"
