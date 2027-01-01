@@ -7,12 +7,6 @@ minimumReleaseAgeExclude:
   # permanent: first-party packages
   - "@vvedantb/*"
 
-  # vite 8.4.6 / rolldown 1.6.0 / @oxc-project/types (PR #2428). drop after 2026-12-31
-  - vite
-  - rolldown
-  - "@rolldown/*"
-  - "@oxc-project/types"
-
 preferOffline: true
 
 strictDepBuilds: false
