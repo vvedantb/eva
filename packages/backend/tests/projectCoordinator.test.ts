@@ -460,6 +460,7 @@ describe("a task's captures", () => {
         turnId: turn._id,
         mediaStorageIds: [storageId],
         mediaNames: { [storageId]: "theme-dark.png" },
+        mediaChapters: { [storageId]: [{ at: 1, title: "The theme is dark" }] },
       });
 
       const rows = await f.t.run((ctx) =>
@@ -474,8 +475,11 @@ describe("a task's captures", () => {
         rows.map((row) => ({
           content: row.content,
           media: row.mediaStorageIds,
+          chapters: row.mediaChapters?.[storageId]?.map(({ title }) => title),
         })),
-      ).toEqual([{ content: "Fixed the theme.", media: [storageId] }]);
+      ).toEqual([
+        { content: "Fixed the theme.", media: [storageId], chapters: ["The theme is dark"] },
+      ]);
 
       await deliver();
       const [update] = await projectUpdates();

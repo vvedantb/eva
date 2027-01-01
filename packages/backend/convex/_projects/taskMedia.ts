@@ -57,6 +57,7 @@ async function showCapturesInCoordinatorChat(
   media: {
     mediaStorageIds: ReadonlyArray<Id<"_storage">>;
     mediaNames: Doc<"messages">["mediaNames"];
+    mediaChapters: Doc<"messages">["mediaChapters"];
     names: string;
   },
 ): Promise<void> {
@@ -68,6 +69,7 @@ async function showCapturesInCoordinatorChat(
         ...media.mediaStorageIds,
       ],
       mediaNames: { ...report.mediaNames, ...media.mediaNames },
+      mediaChapters: { ...report.mediaChapters, ...media.mediaChapters },
     });
     return;
   }
@@ -79,6 +81,7 @@ async function showCapturesInCoordinatorChat(
     media: {
       mediaStorageIds: [...media.mediaStorageIds],
       mediaNames: media.mediaNames,
+      mediaChapters: media.mediaChapters,
     },
   });
 }
@@ -98,6 +101,7 @@ export async function forwardTaskMediaToCoordinator(
     reply: Doc<"messages">;
     mediaStorageIds: ReadonlyArray<Id<"_storage">>;
     mediaNames: Doc<"messages">["mediaNames"];
+    mediaChapters: Doc<"messages">["mediaChapters"];
   },
 ): Promise<void> {
   const parent = await parentSession(ctx.db, params.reply.parentId);
@@ -109,6 +113,7 @@ export async function forwardTaskMediaToCoordinator(
     await showCapturesInCoordinatorChat(ctx, session, projectId, params.reply, {
       mediaStorageIds: params.mediaStorageIds,
       mediaNames: params.mediaNames,
+      mediaChapters: params.mediaChapters,
       names,
     });
   }

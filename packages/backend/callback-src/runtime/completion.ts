@@ -43,6 +43,8 @@ import {
   tryParseJsonObject,
 } from "../utils.js";
 import { redactSecrets } from "@eva/shared/redactSecrets";
+import type { RecordingChapter } from "@eva/shared/recordingChapters";
+import { chaptersFileName, parseRecordingChapters } from "./recordingChapters.js";
 import {
   existsSync,
   lstatSync,
@@ -603,9 +605,14 @@ async function uploadMediaFile(
 }
 
 type MediaTarget = { messageId?: string; turnId?: string };
+type UploadedMedia = {
+  storageId: string;
+  fileName: string;
+  chapters?: RecordingChapter[];
+};
 
 async function reportChatMedia(
-  uploaded: { storageId: string; fileName: string }[],
+  uploaded: UploadedMedia[],
   target: MediaTarget,
 ): Promise<void> {
   if (uploaded.length === 0 && !target.messageId && !target.turnId) return;
@@ -616,6 +623,12 @@ async function reportChatMedia(
       uploaded.map((item) => [item.storageId, item.fileName]),
     ),
   };
+  const withChapters = uploaded.filter((item) => item.chapters?.length);
+  if (withChapters.length > 0) {
+    mediaArgs.mediaChapters = Object.fromEntries(
+      withChapters.map((item) => [item.storageId, item.chapters ?? []]),
+    );
+  }
   if (target.messageId) mediaArgs.messageId = target.messageId;
   if (target.turnId) mediaArgs.turnId = target.turnId;
   await callConvexWithRetry("action", "screenshots:attachMedia", mediaArgs, 3);
@@ -674,7 +687,7 @@ function archivePostedFile(dir: string, file: string): void {
 export async function uploadAndAttachSandboxMedia(
   target: MediaTarget,
 ): Promise<void> {
-  const uploaded: { storageId: string; fileName: string }[] = [];
+  const uploaded: UploadedMedia[] = [];
   const seenDigests = new Set<string>();
   const isDuplicate = (filePath: string): boolean => {
     const digest = createHash("sha256")
@@ -694,12 +707,21 @@ export async function uploadAndAttachSandboxMedia(
       const fp = harvestableFile(recDir, file);
       if (!fp) continue;
       const mimeType = file.endsWith(".mp4") ? "video/mp4" : "video/webm";
+      const chaptersFile = chaptersFileName(file);
+      const chaptersPath = harvestableFile(recDir, chaptersFile);
       try {
         if (!isDuplicate(fp)) {
           const storageId = await uploadMediaFile(fp, mimeType);
-          uploaded.push({ storageId, fileName: file });
+          uploaded.push({
+            storageId,
+            fileName: file,
+            chapters: chaptersPath
+              ? parseRecordingChapters(readFileSync(chaptersPath, "utf8"))
+              : undefined,
+          });
         }
         archivePostedFile(recDir, file);
+        if (chaptersPath) archivePostedFile(recDir, chaptersFile);
       } catch {
       }
     }

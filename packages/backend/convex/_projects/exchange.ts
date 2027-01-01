@@ -38,7 +38,7 @@ export async function postTaskReportInCoordinatorChat(
     session: Pick<WorkSession, "_id">;
     projectId: Id<"projects">;
     text: string;
-    media?: Pick<Doc<"messages">, "mediaStorageIds" | "mediaNames">;
+    media?: Pick<Doc<"messages">, "mediaStorageIds" | "mediaNames" | "mediaChapters">;
   },
 ): Promise<void> {
   const project = await ctx.db.get(params.projectId);

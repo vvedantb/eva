@@ -24,6 +24,7 @@ export const attachMedia = authAction({
     videoStorageId: v.optional(v.id("_storage")),
     mediaStorageIds: v.optional(v.array(v.id("_storage"))),
     mediaNames: messageFields.mediaNames,
+    mediaChapters: messageFields.mediaChapters,
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -36,6 +37,7 @@ export const attachMedia = authAction({
       videoStorageId: args.videoStorageId,
       mediaStorageIds: args.mediaStorageIds,
       mediaNames: args.mediaNames,
+      mediaChapters: args.mediaChapters,
     });
     return null;
   },

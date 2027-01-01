@@ -9,7 +9,7 @@ import {
   type ScopedListCtx,
   authMutation,
 } from "./functions";
-import { messageFields, variationValidator } from "./validators";
+import { messageFields, recordingChapterValidator, variationValidator } from "./validators";
 import {
   appendMediaStorageIds,
   incomingMediaStorageIds,
@@ -75,6 +75,7 @@ const messageValidator = v.object({
         url: v.union(v.string(), v.null()),
         contentType: v.union(v.string(), v.null()),
         name: v.union(v.string(), v.null()),
+        chapters: v.optional(v.array(recordingChapterValidator)),
       }),
     ),
   ),
@@ -221,6 +222,7 @@ async function withMessageUrls(
       url: entry.url,
       contentType: entry.contentType,
       name: m.mediaNames?.[entry.id] ?? null,
+      chapters: m.mediaChapters?.[entry.id],
     })),
     attachmentUrls: attachmentEntries
       ? attachmentEntries.map((entry) => entry.url)
@@ -751,6 +753,7 @@ export const updateLastInternal = internalMutation({
     videoStorageId: v.optional(v.id("_storage")),
     mediaStorageIds: v.optional(v.array(v.id("_storage"))),
     mediaNames: messageFields.mediaNames,
+    mediaChapters: messageFields.mediaChapters,
     requesterUserId: v.optional(v.id("users")),
   },
   returns: v.null(),
@@ -775,6 +778,7 @@ export const updateLastInternal = internalMutation({
       variations?: (typeof variationValidator.type)[];
       mediaStorageIds?: Id<"_storage">[];
       mediaNames?: Record<Id<"_storage">, string>;
+      mediaChapters?: Doc<"messages">["mediaChapters"];
     } = {};
     if (args.content !== undefined) patch.content = args.content;
     if (args.activityLog !== undefined) {
@@ -789,12 +793,16 @@ export const updateLastInternal = internalMutation({
     if (args.mediaNames !== undefined) {
       patch.mediaNames = { ...target.mediaNames, ...args.mediaNames };
     }
+    if (args.mediaChapters !== undefined) {
+      patch.mediaChapters = { ...target.mediaChapters, ...args.mediaChapters };
+    }
 
     if (Object.keys(patch).length > 0) await ctx.db.patch(target._id, patch);
     await forwardTaskMediaToCoordinator(ctx, {
       reply: target,
       mediaStorageIds: incomingMediaStorageIds(args),
       mediaNames: args.mediaNames,
+      mediaChapters: args.mediaChapters,
     });
     return null;
   },

@@ -5,6 +5,7 @@ import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { Image, Pressable, ScrollView, View } from "react-native";
 import { textColor, useScheme } from "@/ui/theme";
+import { ChapteredRecording } from "./ChapteredRecording";
 
 const TILE_GAP = 8;
 
@@ -16,10 +17,14 @@ export function AgentMedia({ entries }: { entries: ResolvedMediaEntry[] }) {
       {videos.map((video, index) => (
         <View key={video.url} className="gap-1.5">
           <MediaCaption caption={video.caption} />
-          <InlineVideo
-            url={video.url}
-            accessibilityLabel={video.caption ?? (videos.length > 1 ? `Play recording ${index + 1}` : "Play recording")}
-          />
+          {video.chapters.length > 0 ? (
+            <ChapteredRecording recording={video} />
+          ) : (
+            <InlineVideo
+              url={video.url}
+              accessibilityLabel={video.caption ?? (videos.length > 1 ? `Play recording ${index + 1}` : "Play recording")}
+            />
+          )}
         </View>
       ))}
       <ImageCarousel images={images} />

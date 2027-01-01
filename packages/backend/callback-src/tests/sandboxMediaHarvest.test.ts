@@ -106,3 +106,37 @@ test("reports an empty harvest so the turn-end wake stops waiting", async () => 
     },
   });
 });
+
+test("posts a recording with its chapters and archives both files", async () => {
+  const recordings = join(WORK_DIR, "recordings");
+  mkdirSync(recordings, { recursive: true });
+  writeFileSync(join(recordings, "delete-item.webm"), "video");
+  writeFileSync(
+    join(recordings, "delete-item.chapters.jsonl"),
+    [
+      '{"at":4.2,"title":"The warning shows","result":"passed"}',
+      '{"at":1,"title":" Open the menu "}',
+      '{"at":6,"title":"The item is gone","result":"maybe"}',
+      '{"at":"7","title":"Bad time"}',
+      '{"at":8,"title":""}',
+      "not json",
+      "",
+    ].join("\n"),
+  );
+
+  await uploadAndAttachSandboxMedia({ turnId: "turn-3" });
+
+  const { args } = network.mutations.at(-1) ?? {};
+  const storageId = "storage-" + network.uploads.length;
+  expect(args?.mediaStorageIds).toEqual([storageId]);
+  expect(args?.mediaChapters).toEqual({
+    [storageId]: [
+      { at: 1, title: "Open the menu" },
+      { at: 4.2, title: "The warning shows", result: "passed" },
+      { at: 6, title: "The item is gone" },
+    ],
+  });
+  for (const file of ["delete-item.webm", "delete-item.chapters.jsonl"]) {
+    expect(existsSync(join(recordings, ".posted", file))).toBe(true);
+  }
+});

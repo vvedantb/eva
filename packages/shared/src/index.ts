@@ -560,8 +560,16 @@ export {
   type AgentMediaItem,
   type AttachmentFileKind,
   type AttachmentRejection,
+  type RecordingItem,
   type ResolvedMediaEntry,
 } from "./attachmentLabels";
+export {
+  activeChapterIndex,
+  chapterTally,
+  formatPlayerTime,
+  timelineSegments,
+  type RecordingChapter,
+} from "./recordingChapters";
 export {
   DRAFT_SAVE_DELAY_MS,
   ECHO_HISTORY_LIMIT,

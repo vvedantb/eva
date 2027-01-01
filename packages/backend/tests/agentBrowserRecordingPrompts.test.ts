@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
+import { RECORDING_HELPER_PATH } from "@eva/shared/recordingChapters";
 import { buildEditPrompt } from "../convex/_sessions/prompts";
 import { SYSTEM_SKILLS } from "../convex/_systemSkills/registry";
 
-const RECORD_START = "agent-browser record start /tmp/repo/recordings/";
+const RECORD_START = `${RECORDING_HELPER_PATH} start /tmp/repo/recordings/`;
 
 function captureSkill(): string {
   return SYSTEM_SKILLS["eva-capture"].buildContent({

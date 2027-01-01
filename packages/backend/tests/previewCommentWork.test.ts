@@ -251,6 +251,10 @@ describe("a preview comment's work in a project", () => {
           },
           mediaStorageIds: [iconId, footerId],
           mediaNames: { [iconId]: "icon.png", [footerId]: "footer.png" },
+          mediaChapters: {
+            [iconId]: [{ at: 1, title: "The icon shows", result: "passed" }],
+            [footerId]: [{ at: 2, title: "The footer shows" }],
+          },
         });
         return { iconId, footerId, reportId };
       });
@@ -275,6 +279,7 @@ describe("a preview comment's work in a project", () => {
         content: "Icon and footer done.",
         mediaStorageIds: [footerId],
         mediaNames: { [footerId]: "footer.png" },
+        mediaChapters: { [footerId]: [{ at: 2, title: "The footer shows" }] },
       });
       const answer = await f.t.run(async (ctx) =>
         (await ctx.db.query("messages").collect()).find((row) => row.replyTo === f.commentId),
@@ -283,6 +288,9 @@ describe("a preview comment's work in a project", () => {
         content: "The icon is in.",
         mediaStorageIds: [iconId],
         mediaNames: { [iconId]: "icon.png" },
+        mediaChapters: {
+          [iconId]: [{ at: 1, title: "The icon shows", result: "passed" }],
+        },
       });
     },
     TIMEOUT_MS,

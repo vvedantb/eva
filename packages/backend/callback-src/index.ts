@@ -32,6 +32,7 @@ import {
 import { waitForPendingClaudeUsageReport } from "./runtime/usageLimits.js";
 import { persistTurnWork } from "./runtime/turnPersist.js";
 import { beginTurnCheckpoint } from "./runtime/turnCheckpoint.js";
+import { installRecordingHelper } from "./runtime/recordingHelper.js";
 import { materializeSystemSkills } from "./runtime/systemSkills.js";
 import { startBranchWatcher } from "./runtime/branchWatcher.js";
 import {
@@ -99,6 +100,7 @@ startMemoryGuard();
 S.lastStepType = "thinking";
 
 materializeSystemSkills();
+installRecordingHelper();
 
 startBranchWatcher();
 

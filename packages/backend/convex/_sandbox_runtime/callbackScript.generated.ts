@@ -5688,6 +5688,27 @@ async function deliverSteers(steers, inject) {
   }
 }
 
+// packages/backend/callback-src/runtime/recordingChapters.ts
+var MAX_CHAPTERS = 50;
+var MAX_TITLE_LENGTH = 120;
+function chaptersFileName(videoFile) {
+  return videoFile.replace(/\\.[^.]+\$/, "") + ".chapters.jsonl";
+}
+function parseRecordingChapters(raw) {
+  return raw.split("\\n").flatMap((line) => {
+    const { at, title, result } = tryParseJsonObject(line) ?? {};
+    if (typeof at !== "number" || at < 0) return [];
+    if (typeof title !== "string" || title.trim() === "") return [];
+    return [
+      {
+        at,
+        title: redactSecrets(title.trim()).slice(0, MAX_TITLE_LENGTH),
+        ...result === "passed" || result === "failed" ? { result } : {}
+      }
+    ];
+  }).sort((a, b) => a.at - b.at).slice(0, MAX_CHAPTERS);
+}
+
 // packages/backend/callback-src/runtime/completion.ts
 import {
   existsSync as existsSync6,
@@ -6063,6 +6084,12 @@ async function reportChatMedia(uploaded, target2) {
       uploaded.map((item) => [item.storageId, item.fileName])
     )
   };
+  const withChapters = uploaded.filter((item) => item.chapters?.length);
+  if (withChapters.length > 0) {
+    mediaArgs.mediaChapters = Object.fromEntries(
+      withChapters.map((item) => [item.storageId, item.chapters ?? []])
+    );
+  }
   if (target2.messageId) mediaArgs.messageId = target2.messageId;
   if (target2.turnId) mediaArgs.turnId = target2.turnId;
   await callConvexWithRetry("action", "screenshots:attachMedia", mediaArgs, 3);
@@ -6124,12 +6151,19 @@ async function uploadAndAttachSandboxMedia(target2) {
       const fp = harvestableFile(recDir, file);
       if (!fp) continue;
       const mimeType = file.endsWith(".mp4") ? "video/mp4" : "video/webm";
+      const chaptersFile = chaptersFileName(file);
+      const chaptersPath = harvestableFile(recDir, chaptersFile);
       try {
         if (!isDuplicate(fp)) {
           const storageId = await uploadMediaFile(fp, mimeType);
-          uploaded.push({ storageId, fileName: file });
+          uploaded.push({
+            storageId,
+            fileName: file,
+            chapters: chaptersPath ? parseRecordingChapters(readFileSync7(chaptersPath, "utf8")) : void 0
+          });
         }
         archivePostedFile(recDir, file);
+        if (chaptersPath) archivePostedFile(recDir, chaptersFile);
       } catch {
       }
     }
@@ -13928,14 +13962,99 @@ async function runCursorDaemon() {
   process.exit(0);
 }
 
+// packages/backend/callback-src/runtime/recordingHelper.ts
+import { chmodSync, rmSync, writeFileSync as writeFileSync13 } from "fs";
+
+// packages/shared/src/recordingChapters.ts
+var RECORDING_HELPER_PATH = "/tmp/eva-record";
+
+// packages/backend/callback-src/runtime/recordingHelper.ts
+var RECORDING_HELPER_SCRIPT = \`#!/usr/bin/env bash
+set -u
+STATE="\\\${EVA_RECORD_STATE:-/tmp/eva-record.state}"
+
+fail() {
+  echo "eva-record: \$1" >&2
+  exit 2
+}
+
+# The wall clock of a sandbox can jump by a second; the uptime counter cannot.
+uptime_ms() {
+  read -r UPTIME _ < /proc/uptime
+  echo "\$(( 10#\\\${UPTIME/./} * 10 ))"
+}
+
+load_recording() {
+  [ -f "\$STATE" ] || fail "no recording is running. Run: eva-record start /absolute/path.webm"
+  { read -r STARTED_MS; read -r VIDEO; } < "\$STATE"
+}
+
+add_chapter() {
+  jq -cn --argjson ms "\$(( \$(uptime_ms) - STARTED_MS ))" --arg title "\$1" --arg result "\$2" \\\\
+    '{at: (\$ms / 1000), title: \$title} + (if \$result == "" then {} else {result: \$result} end)' \\\\
+    >> "\\\${VIDEO%.*}.chapters.jsonl"
+}
+
+COMMAND="\\\${1:-}"
+[ \$# -gt 0 ] && shift
+case "\$COMMAND" in
+  start)
+    VIDEO="\\\${1:-}"
+    case "\$VIDEO" in /*.webm|/*.mp4) ;; *) fail "start needs an absolute .webm or .mp4 path" ;; esac
+    shift
+    rm -f "\\\${VIDEO%.*}.chapters.jsonl" "\$STATE"
+    agent-browser record start "\$VIDEO" --cursor "\$@" || exit \$?
+    printf '%s\\\\n%s\\\\n' "\$(uptime_ms)" "\$VIDEO" > "\$STATE"
+    ;;
+  step)
+    [ -n "\\\${1:-}" ] || fail "step needs a title"
+    load_recording
+    add_chapter "\$1" ""
+    ;;
+  check)
+    [ -n "\\\${1:-}" ] || fail "check needs a title"
+    TITLE="\$1"
+    shift
+    case "\\\${1:-}" in
+      "") fail "check needs what to wait for, e.g. --text 'Saved'" ;;
+      *[!0-9]*) ;;
+      *) fail "a delay is not a check. Wait for something on the page, e.g. --text 'Saved'" ;;
+    esac
+    load_recording
+    if agent-browser wait --timeout 5000 "\$@"; then
+      add_chapter "\$TITLE" passed
+    else
+      add_chapter "\$TITLE" failed
+      exit 1
+    fi
+    ;;
+  stop)
+    rm -f "\$STATE"
+    agent-browser record stop
+    ;;
+  *)
+    fail "use start, step, check or stop"
+    ;;
+esac
+\`;
+function installRecordingHelper() {
+  try {
+    rmSync(RECORDING_HELPER_PATH, { force: true });
+    writeFileSync13(RECORDING_HELPER_PATH, RECORDING_HELPER_SCRIPT);
+    chmodSync(RECORDING_HELPER_PATH, 493);
+  } catch (err) {
+    log(\`[recording-helper] install failed: \${String(err)}\`);
+  }
+}
+
 // packages/backend/callback-src/runtime/systemSkills.ts
 import {
   existsSync as existsSync8,
   mkdirSync as mkdirSync8,
   readdirSync as readdirSync5,
   readFileSync as readFileSync11,
-  rmSync,
-  writeFileSync as writeFileSync13
+  rmSync as rmSync2,
+  writeFileSync as writeFileSync14
 } from "fs";
 var SYSTEM_SKILLS_STATE_FILE = "/tmp/eva-system-skills.json";
 var SYSTEM_SKILL_MARKER = "<!-- eva:system-skill -->";
@@ -14011,7 +14130,7 @@ function writeStub(skill) {
   }
   for (const directory of directories) {
     mkdirSync8(directory, { recursive: true });
-    writeFileSync13(\`\${directory}/SKILL.md\`, skill.stub);
+    writeFileSync14(\`\${directory}/SKILL.md\`, skill.stub);
   }
   return true;
 }
@@ -14024,7 +14143,7 @@ function pruneStaleStubs(keep) {
       const directory = \`\${root}/\${entry.name}\`;
       if (!isEvaStub(directory)) continue;
       try {
-        rmSync(directory, { recursive: true, force: true });
+        rmSync2(directory, { recursive: true, force: true });
         log(\`[system-skills] pruned \${directory}\`);
       } catch (err) {
         log(\`[system-skills] prune failed for \${directory}: \${String(err)}\`);
@@ -14041,7 +14160,7 @@ function updateGitExclude(names) {
   const next = renderExcludeContent(existing, names);
   if (next === existing) return;
   mkdirSync8(infoDir, { recursive: true });
-  writeFileSync13(excludeFile, next);
+  writeFileSync14(excludeFile, next);
 }
 function reconcileSystemSkills(skills) {
   const written = [];
@@ -14086,9 +14205,9 @@ import {
   mkdirSync as mkdirSync9,
   openSync,
   readFileSync as readFileSync12,
-  rmSync as rmSync2,
+  rmSync as rmSync3,
   statSync as statSync6,
-  writeFileSync as writeFileSync14
+  writeFileSync as writeFileSync15
 } from "fs";
 var SERVER_STATE_FILE = OPENCODE_RUNTIME_HOME_DIR + "/server.json";
 var SERVER_LOCK_DIR = OPENCODE_RUNTIME_HOME_DIR + "/server.lock";
@@ -14163,7 +14282,7 @@ function spawnServer() {
     child.unref();
     const pid = child.pid ?? 0;
     writeOomScoreAdj(pid, "300");
-    writeFileSync14(
+    writeFileSync15(
       SERVER_STATE_FILE,
       JSON.stringify({ pid, port: OPENCODE_SERVER_PORT })
     );
@@ -14195,7 +14314,7 @@ function acquireStartupLock() {
     try {
       const ageMs = Date.now() - statSync6(SERVER_LOCK_DIR).mtimeMs;
       if (ageMs > LOCK_STALE_MS) {
-        rmSync2(SERVER_LOCK_DIR, { recursive: true, force: true });
+        rmSync3(SERVER_LOCK_DIR, { recursive: true, force: true });
         mkdirSync9(SERVER_LOCK_DIR);
         log("opencode server startup lock was stale \\u2014 reclaimed");
         return true;
@@ -14207,7 +14326,7 @@ function acquireStartupLock() {
 }
 function releaseStartupLock() {
   try {
-    rmSync2(SERVER_LOCK_DIR, { recursive: true, force: true });
+    rmSync3(SERVER_LOCK_DIR, { recursive: true, force: true });
   } catch {
   }
 }
@@ -14755,6 +14874,7 @@ writeOomScoreAdj("self", "-600");
 startMemoryGuard();
 callbackState.lastStepType = "thinking";
 materializeSystemSkills();
+installRecordingHelper();
 startBranchWatcher();
 if (CLAIM_MUTATION) {
   if (PROVIDER === "claude") {

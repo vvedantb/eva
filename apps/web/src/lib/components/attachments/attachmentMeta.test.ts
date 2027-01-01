@@ -68,6 +68,11 @@ describe("message attachments and agent media", () => {
       splitAgentMedia([
         { url: "https://a.test/r.mp4", contentType: "video/mp4" },
         {
+          url: "https://a.test/c.webm",
+          contentType: "video/webm",
+          chapters: [{ at: 1.5, title: "Warning shows", result: "passed" }],
+        },
+        {
           url: "https://a.test/s.png",
           contentType: "image/png",
           name: "empty-box_page.png",
@@ -76,7 +81,14 @@ describe("message attachments and agent media", () => {
         { url: "https://a.test/u", contentType: null, name: ".png" },
       ]),
     ).toEqual({
-      videos: [{ url: "https://a.test/r.mp4", caption: null }],
+      videos: [
+        { url: "https://a.test/r.mp4", caption: null, chapters: [] },
+        {
+          url: "https://a.test/c.webm",
+          caption: null,
+          chapters: [{ at: 1.5, title: "Warning shows", result: "passed" }],
+        },
+      ],
       images: [
         { url: "https://a.test/s.png", caption: "Empty box page" },
         { url: "https://a.test/u", caption: null },
