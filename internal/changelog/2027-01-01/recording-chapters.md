@@ -18,5 +18,4 @@
 - A failed check stays in the recording with a red cross, so a real failure is visible.
 
 ## Follow-ups
-- Play the still parts of a recording faster.
 - The phone player is type-checked but has not been run on a device.

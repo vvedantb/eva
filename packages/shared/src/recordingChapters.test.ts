@@ -3,6 +3,7 @@ import {
   activeChapterIndex,
   chapterTally,
   formatPlayerTime,
+  playbackRateAt,
   timelineSegments,
   type RecordingChapter,
 } from "./recordingChapters";
@@ -17,6 +18,16 @@ test("the active chapter is the last one reached, also when a seek lands just sh
   expect(activeChapterIndex(chapters, 0.5)).toBe(-1);
   expect(activeChapterIndex(chapters, 3.97)).toBe(1);
   expect(activeChapterIndex(chapters, 60)).toBe(2);
+});
+
+test("a still part plays fast, but not at its start or just before the next change", () => {
+  const recording: RecordingChapter[] = [
+    { at: 0, title: "Wait for the page", still: [{ from: 2, to: 8 }] },
+    { at: 8, title: "The page shows" },
+  ];
+  const rates = [1, 2.5, 3, 7.4, 7.5, 8, 9].map((time) => playbackRateAt(recording, time));
+  expect(rates).toEqual([1, 1, 4, 4, 1, 1, 1]);
+  expect(playbackRateAt([], 5)).toBe(1);
 });
 
 test("the timeline is cut at each chapter and covers the whole video", () => {

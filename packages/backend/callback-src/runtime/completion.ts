@@ -45,6 +45,7 @@ import {
 import { redactSecrets } from "@eva/shared/redactSecrets";
 import type { RecordingChapter } from "@eva/shared/recordingChapters";
 import { chaptersFileName, parseRecordingChapters } from "./recordingChapters.js";
+import { findStillParts, withStillParts } from "./recordingStills.js";
 import {
   existsSync,
   lstatSync,
@@ -684,6 +685,16 @@ function archivePostedFile(dir: string, file: string): void {
   renameSync(dir + "/" + file, postedDir + "/" + file);
 }
 
+async function readChapters(
+  chaptersPath: string,
+  videoPath: string,
+): Promise<RecordingChapter[]> {
+  const chapters = parseRecordingChapters(readFileSync(chaptersPath, "utf8"));
+  return chapters.length > 0
+    ? withStillParts(chapters, await findStillParts(videoPath))
+    : chapters;
+}
+
 export async function uploadAndAttachSandboxMedia(
   target: MediaTarget,
 ): Promise<void> {
@@ -711,14 +722,11 @@ export async function uploadAndAttachSandboxMedia(
       const chaptersPath = harvestableFile(recDir, chaptersFile);
       try {
         if (!isDuplicate(fp)) {
-          const storageId = await uploadMediaFile(fp, mimeType);
-          uploaded.push({
-            storageId,
-            fileName: file,
-            chapters: chaptersPath
-              ? parseRecordingChapters(readFileSync(chaptersPath, "utf8"))
-              : undefined,
-          });
+          const [storageId, chapters] = await Promise.all([
+            uploadMediaFile(fp, mimeType),
+            chaptersPath ? readChapters(chaptersPath, fp) : undefined,
+          ]);
+          uploaded.push({ storageId, fileName: file, chapters });
         }
         archivePostedFile(recDir, file);
         if (chaptersPath) archivePostedFile(recDir, chaptersFile);
