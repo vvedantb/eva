@@ -88,6 +88,42 @@ afterEach(() => {
 });
 
 describe("backfillSessionChats", () => {
+  test("only an identical, settled copy of a main chat roster can be compacted", async () => {
+    const { t, lightSessionId: sessionId } = await fixture();
+    const agents = [{ toolUseId: "a", status: "completed", startedAt: 1, settledAt: 2 }];
+    const compact = () => t.mutation(internal._migrations.backfillSessionChats.compactSessionRoster, { sessionId });
+    const sessionAgents = async () => (await t.run(({ db }) => db.get(sessionId)))?.backgroundAgents;
+    await t.run(({ db }) => db.patch(sessionId, { backgroundAgents: agents }));
+    expect(await compact()).toBe(false);
+    const chat = await t.run(async ctx => {
+      const session = await ctx.db.get(sessionId);
+      if (!session) throw new Error("Missing session");
+      return ensureMainChat(ctx, session);
+    });
+    expect(chat.backgroundAgents).toEqual(agents);
+    expect(await sessionAgents()).toBeUndefined();
+    await t.run(({ db }) => db.patch(sessionId, { backgroundAgents: [] }));
+    expect(await compact()).toBe(false);
+    expect(await sessionAgents()).toEqual([]);
+    const running = [{ toolUseId: "b", status: "running", startedAt: 3 }];
+    await t.run(async ({ db }) => {
+      await db.patch(chat._id, { backgroundAgents: running });
+      await db.patch(sessionId, { backgroundAgents: running });
+    });
+    expect(await compact()).toBe(false);
+    expect(await sessionAgents()).toEqual(running);
+    const agentRosterId = await t.run(async ({ db }) => {
+      const id = await db.insert("chatAgentRosters", { agents });
+      await db.patch(chat._id, { backgroundAgents: undefined, agentRosterId: id });
+      await db.patch(sessionId, { backgroundAgents: agents });
+      return id;
+    });
+    expect(await compact()).toBe(true);
+    expect(await compact()).toBe(false);
+    expect(await sessionAgents()).toBeUndefined();
+    expect((await t.run(({ db }) => db.get(agentRosterId)))?.agents).toEqual(agents);
+  });
+
   test(
     "one step moves a bounded page of a heavy transcript",
     async () => {

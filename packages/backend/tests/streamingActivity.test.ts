@@ -1,6 +1,6 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
-import { internal } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import { joinActivity } from "@eva/shared/liveActivity";
 import {
   STEPS_PER_CHUNK,
@@ -157,6 +157,19 @@ describe("live output rows", () => {
     expect((await stream.rows()).chunks).toEqual([]);
   });
 
+  test("a text-only answer can gain and lose tool activity without corrupting the text", async () => {
+    const stream = streamFixture();
+    const prefix = "a".repeat(511) + "🚀" + "b".repeat(130);
+    await stream.beat([], prefix);
+    expect((await stream.rows()).row?.currentContent).toBe(prefix);
+    await stream.beat(steps(STEPS_PER_CHUNK), prefix);
+    expect((await stream.rows()).row?.contentChunks).toHaveLength(1);
+    expect((await stream.live())?.currentContent).toBe(prefix);
+    await stream.beat([], prefix);
+    expect((await stream.rows()).chunks).toEqual([]);
+    expect((await stream.live())?.currentContent).toBe(prefix);
+  });
+
   test("finishing an eight-step group keeps earlier large outputs in their original chunks", async () => {
     const stream = streamFixture();
     const list = steps(8).map(step => ({ ...step, output: "x".repeat(2500) }));
@@ -208,6 +221,22 @@ describe("live output rows", () => {
     expect((await beat(JSON.stringify([...list, ...steps(1)]))).status).toBe("renewed");
     const row = await t.run(({ db }) => db.query("streamingActivity").unique());
     expect(row?.currentActivity).toBe(JSON.stringify(steps(1)));
+  });
+
+  test("a live subscriber skips completed pages and the first half KiB of text", async () => {
+    const t = convexTest({ schema, modules, transactionLimits: { bytesRead: 2500 } });
+    const entityId = await t.run(async ({ db }) => {
+      const userId = await db.insert("users", { clerkId: "viewer" });
+      const repoId = await db.insert("githubRepos", { owner: "test", name: "stream", installationId: 1, connectedBy: userId });
+      return db.insert("sessions", { repoId, userId, title: "Test", status: "active" });
+    });
+    const currentActivity = JSON.stringify(steps(240).map(step => ({ ...step, output: "x".repeat(1200) })));
+    await t.mutation(internal.streaming.internalSet, { entityId, currentActivity, currentContent: "x".repeat(512) + "end" });
+    const head = await t.withIdentity({ subject: "viewer" }).query(api.streaming.live, { entityId });
+    expect(head?.pageIds).toHaveLength(10);
+    expect(head?.chunkIds).toEqual([]);
+    expect(head?.contentChunkIds).toHaveLength(1);
+    expect(head?.currentContent).toBe("end");
   });
 
   test("a beat that changes nothing writes nothing", async () => {

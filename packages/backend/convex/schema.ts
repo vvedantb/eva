@@ -509,6 +509,7 @@ const schema = defineSchema({
   appTabs: defineTable(appTabFields).index("by_repo", ["repoId"]),
   repoSkills: defineTable(repoSkillFields)
     .index("by_repo", ["repoId"])
+    .index("by_repo_available", ["repoId", "available"])
     .index("by_repo_and_source_path", ["repoId", "sourcePath"]),
   repoSkillContents: defineTable(repoSkillContentFields).index("by_skill", [
     "skillId",
@@ -549,6 +550,8 @@ const schema = defineSchema({
   sandboxProviderVars: defineTable({
     ownerId: v.union(v.id("githubRepos"), v.id("teams")),
     hasUsageToken: v.optional(v.boolean()),
+    hasPostgresReplica: v.optional(v.boolean()),
+    hasSupabaseToken: v.optional(v.boolean()),
     entries: v.array(v.object({ key: v.string(), value: v.string() })),
   }).index("by_owner", ["ownerId"]),
   repoSnapshots: defineTable(repoSnapshotFields).index("by_repo", ["repoId"]),
@@ -640,6 +643,7 @@ const schema = defineSchema({
     .index("by_created", ["createdAt"]),
   teamEnvVars: defineTable(teamEnvVarFields).index("by_team", ["teamId"]),
   automations: defineTable(automationFields)
+    .index("by_repo_system_deleted", ["repoId", "systemKey", "deletedAt"])
     .index("by_title", ["title"])
     .index("by_send_email_inbox", ["sendEmail", "inboxEmail"])
     .index("by_repo_deleted_creator_email", ["repoId", "deletedAt", "createdBy", "sendEmail"])

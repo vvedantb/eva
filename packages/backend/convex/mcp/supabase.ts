@@ -7,6 +7,7 @@ import type { ZodTypeAny } from "zod";
 import type { ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { resolveAllEnvVars } from "../envVarResolver";
+import { SUPABASE_TOKEN_ENV_KEY as TOKEN_ENV_KEY } from "../_envVars/documentStore";
 import { isRepoId } from "./routes";
 import { defineTool, type EvaTool } from "./registry";
 import { entityAccess, repoRefArgs } from "./entityRef";
@@ -16,7 +17,6 @@ import {
 } from "./toolShared";
 
 export const SUPABASE_PREFIX = "supabase_";
-const TOKEN_ENV_KEY = "SUPABASE_ACCESS_TOKEN";
 const PROJECT_ENV_KEY = "SUPABASE_PROJECT_ID";
 const URL_ENV_KEYS = ["SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL"];
 const TOOL_CACHE_TTL_MS = 10 * 60 * 1000;

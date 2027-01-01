@@ -203,7 +203,7 @@ export async function upsertStreamingActivity(
   const existing = await findStreamingRow(ctx.db, args.entityId);
   const activity = splitActivityPages(args.currentActivity);
   const stored = await storeActivityChunks(ctx, args.entityId, existing, activity);
-  const content = splitContent(args.currentContent ?? "");
+  const content = splitContent(args.currentContent ?? "", stored.chunks.length > 0 || stored.pages.length > 0);
   const text = await storeChunks(ctx, args.entityId, existing?.contentChunks ?? [], content.chunks);
   const next = {
     entityId: args.entityId,
@@ -332,11 +332,7 @@ export const get = scopedListQuery({
       : null,
 });
 
-/**
- * The part of an entity's live output that changes: read the rest by chunk.
- * Names the chunks, not their pages: a viewer has each chunk already when its page
- * fills, and would download the whole page again under a new id.
- */
+/** Finished pages keep their own subscriptions across updates to the live tail. */
 export const live = scopedListQuery({
   args: { entityId: v.string() },
   returns: v.union(
@@ -344,6 +340,7 @@ export const live = scopedListQuery({
       tail: v.string(),
       currentContent: v.string(),
       pendingQuestion: v.optional(v.string()),
+      pageIds: v.array(v.id("streamingChunkPages")),
       chunkIds: v.array(v.id("streamingActivityChunks")),
       contentChunkIds: v.array(v.id("streamingActivityChunks")),
     }),
@@ -353,14 +350,25 @@ export const live = scopedListQuery({
     if (!(await canReadStream(ctx, args.entityId))) return null;
     const streaming = await findStreamingRow(ctx.db, args.entityId);
     if (!streaming) return null;
-    const chunks = await activityChunkRefs(ctx.db, streaming);
     return {
       tail: streaming.currentActivity,
       currentContent: streaming.currentContent ?? "",
       contentChunkIds: (streaming.contentChunks ?? []).map(chunk => chunk.id),
       pendingQuestion: streaming.pendingQuestion,
-      chunkIds: chunks.map(chunk => chunk.id),
+      pageIds: (streaming.chunkPages ?? []).map(page => page.id),
+      chunkIds: (streaming.chunks ?? []).map(chunk => chunk.id),
     };
+  },
+});
+
+/** A completed page only names chunks so a promotion can reuse their subscriptions. */
+export const pageChunks = scopedListQuery({
+  args: { pageId: v.id("streamingChunkPages") },
+  returns: v.union(v.array(v.id("streamingActivityChunks")), v.null()),
+  handler: async (ctx, { pageId }) => {
+    const page = await ctx.db.get(pageId);
+    if (!page || !(await canReadStream(ctx, page.entityId))) return null;
+    return page.chunks.map(chunk => chunk.id);
   },
 });
 

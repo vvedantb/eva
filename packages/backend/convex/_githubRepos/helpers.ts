@@ -135,8 +135,9 @@ export async function gatherAccessibleRepos(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,
   includeHidden: boolean,
+  scope?: Doc<"inboxScopes"> | null,
 ): Promise<Array<Doc<"githubRepos">>> {
-  const rows = await gatherAppsAndComputers(db, userId, includeHidden);
+  const rows = await gatherAppsAndComputers(db, userId, includeHidden, scope);
   return rows.filter(({ computerId }) => computerId === undefined);
 }
 
@@ -145,7 +146,12 @@ export async function gatherAppsAndComputers(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,
   includeHidden: boolean,
+  scope?: Doc<"inboxScopes"> | null,
 ): Promise<Array<Doc<"githubRepos">>> {
+  if (!includeHidden && scope?.userId === userId) {
+    const repos = await Promise.all(scope.repoIds.map(id => db.get(id)));
+    return repos.filter((repo): repo is Doc<"githubRepos"> => repo !== null && !repo.hidden);
+  }
   const [teamRepoResults, connectedRepos] = await Promise.all([
     readAllPages((cursor) =>
       pagedReader(db)

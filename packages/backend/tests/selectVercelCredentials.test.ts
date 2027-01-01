@@ -76,7 +76,7 @@ test("backfilled sweeps fit a budget smaller than the combined environment", asy
   expect((await sweep()).apps[0]?.settings.entries.map(row => row.value)).toEqual(["team", "web"]);
 });
 
-test("usage checks read only token presence and track team overrides and removal", async () => {
+test("usage and MCP checks read only key presence and track team overrides and removal", async () => {
   const t = convexTest({ schema, modules, transactionLimits: { bytesRead: 60_000 } });
   const key = "CLAUDE_CODE_OAUTH_TOKEN";
   const { userId, repoId, teamId } = await t.run(async ({ db }) => {
@@ -88,11 +88,16 @@ test("usage checks read only token presence and track team overrides and removal
     const extra = { key: "UNRELATED", value: "x".repeat(24_000) };
     await db.insert("teamEnvVars", { teamId, updatedAt: 0, vars: [extra] });
     await db.insert("repoEnvVars", { repoId: first, updatedAt: 0, vars: [extra] });
-    await db.insert("repoEnvVars", { repoId, updatedAt: 0, vars: [extra, { key, value: "repo-token" }] });
+    await db.insert("repoEnvVars", { repoId, updatedAt: 0, vars: [
+      extra, { key, value: "repo-token" }, { key: "POSTGRES_READ_REPLICA_URL", value: "local" },
+    ] });
     return { userId, repoId, teamId };
   });
   const targets = () => t.query(internal.usageLimits.listRefreshTargetsInternal, { userId });
+  const discovery = async (envKey: string) =>
+    (await t.query(internal.mcp.queries.listUserRepos, { userId, envKey })).filter(repo => repo.hasEnvVar);
   await expect(targets()).rejects.toThrow("Read too much data");
+  await expect(discovery("POSTGRES_READ_REPLICA_URL")).rejects.toThrow("Read too much data");
   for (const table of ["teamEnvVars", "repoEnvVars"] as const) {
     await t.mutation(internal.migrations.backfillSandboxProviderVars, { table });
   }
@@ -102,6 +107,13 @@ test("usage checks read only token presence and track team overrides and removal
   const row = await t.run(({ db }) => db.query("sandboxProviderVars")
     .withIndex("by_owner", q => q.eq("ownerId", repoId)).unique());
   expect(row?.entries).toEqual([]);
+  expect((await discovery("POSTGRES_READ_REPLICA_URL")).map(repo => repo.id)).toEqual([repoId]);
+  await owner.mutation(api.repoEnvVars.removeVar, { repoId, key: "POSTGRES_READ_REPLICA_URL" });
+  expect(await discovery("POSTGRES_READ_REPLICA_URL")).toEqual([]);
+  await t.mutation(internal.teamEnvVars.upsertVarInternal, { teamId, key: "SUPABASE_ACCESS_TOKEN", value: "team" });
+  expect(await discovery("SUPABASE_ACCESS_TOKEN")).toHaveLength(2);
+  await owner.mutation(api.teamEnvVars.removeVar, { teamId, key: "SUPABASE_ACCESS_TOKEN" });
+  expect(await discovery("SUPABASE_ACCESS_TOKEN")).toEqual([]);
   await t.mutation(internal.teamEnvVars.upsertVarInternal, { teamId, key, value: "team-token" });
   expect(await targets()).toEqual([{ teamId, accountLabel: "team" }]);
   await owner.mutation(api.teamEnvVars.removeVar, { teamId, key });

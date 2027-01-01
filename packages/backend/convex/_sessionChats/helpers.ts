@@ -265,6 +265,7 @@ export async function insertMainChat(
   });
   const chat = await ctx.db.get(chatId);
   if (!chat) throw new Error("Main chat was not created");
+  if (session.backgroundAgents) await ctx.db.patch(session._id, { backgroundAgents: undefined });
   return chat;
 }
 

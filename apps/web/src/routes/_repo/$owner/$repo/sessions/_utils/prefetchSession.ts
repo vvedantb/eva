@@ -12,6 +12,11 @@ async function prefetchStream(entityId: string): Promise<void> {
   for (const chunkId of [...live.chunkIds, ...live.contentChunkIds]) {
     prewarm(api.streaming.steps, { chunkId });
   }
+  await Promise.all(live.pageIds.map(async pageId => {
+    prewarm(api.streaming.pageChunks, { pageId });
+    const ids = await convex.query(api.streaming.pageChunks, { pageId });
+    for (const chunkId of ids ?? []) prewarm(api.streaming.steps, { chunkId });
+  }));
 }
 
 export async function prefetchSession(params: {

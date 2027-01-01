@@ -1,4 +1,5 @@
-import { v } from "convex/values";
+import { compareValues, v } from "convex/values";
+import { chatAgents } from "../_sessions/backgroundAgents";
 import { internal } from "../_generated/api";
 import {
   internalAction,
@@ -97,6 +98,23 @@ export const nextSession = internalQuery({
       .first();
     if (!session) return null;
     return { sessionId: session._id, creationTime: session._creationTime };
+  },
+});
+
+/** Retire an old session copy only if the main chat still holds the entire settled roster. */
+export const compactSessionRoster = internalMutation({
+  args: { sessionId: v.id("sessions") },
+  returns: v.boolean(),
+  handler: async ({ db }, { sessionId }) => {
+    const session = await db.get(sessionId);
+    const copy = session?.backgroundAgents;
+    if (!copy || copy.some(agent => agent.status === "running")) return false;
+    const main = await findMainChat(db, sessionId);
+    if (!main) return false;
+    const roster = await chatAgents(db, main);
+    if (!roster || compareValues(roster, copy) !== 0) return false;
+    await db.patch(sessionId, { backgroundAgents: undefined });
+    return true;
   },
 });
 

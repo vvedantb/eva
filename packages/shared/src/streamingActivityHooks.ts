@@ -9,22 +9,32 @@ import type {
 import type { FunctionReturnType } from "convex/server";
 import { joinActivity } from "./liveActivity";
 
+type Live = NonNullable<FunctionReturnType<typeof api.streaming.live>>;
 type LiveRow = Omit<
-  NonNullable<FunctionReturnType<typeof api.streaming.live>>,
-  "chunkIds" | "contentChunkIds"
+  Live,
+  "pageIds" | "chunkIds" | "contentChunkIds"
 > & { chunkIds: readonly string[]; contentChunkIds: readonly string[] };
 type ChunkResults = ReturnType<typeof convexUseQueries>;
 type StreamingActivity = FunctionReturnType<typeof api.streaming.get>;
 
-function chunkQueries(
-  chunkIds: NonNullable<FunctionReturnType<typeof api.streaming.live>>["chunkIds"],
-): RequestForQueries {
+function chunkQueries(chunkIds: Live["chunkIds"]): RequestForQueries {
   return Object.fromEntries(
     chunkIds.map((chunkId) => [
       chunkId,
       { query: api.streaming.steps, args: { chunkId } },
     ]),
   );
+}
+
+export function completedChunkIds(pageIds: readonly string[], results: ChunkResults) {
+  const ids: Live["chunkIds"] = [];
+  for (const pageId of pageIds) {
+    const page: FunctionReturnType<typeof api.streaming.pageChunks> | Error | undefined = results[pageId];
+    if (page instanceof Error) throw page;
+    if (!page) return undefined;
+    ids.push(...page);
+  }
+  return ids;
 }
 
 function loadedChunks(ids: readonly string[], results: ChunkResults) {
@@ -70,7 +80,24 @@ export function streamingActivityHooks({
   return function useStreamingActivity(
     entityId: string | undefined,
   ): StreamingActivity | undefined {
-    const live = useQuery(api.streaming.live, entityId ? { entityId } : "skip");
+    const head = useQuery(api.streaming.live, entityId ? { entityId } : "skip");
+    const pageIds = head?.pageIds;
+    const pageQueries = useMemo<RequestForQueries>(() => Object.fromEntries(
+      (pageIds ?? []).map(pageId => [pageId, { query: api.streaming.pageChunks, args: { pageId } }]),
+    ), [pageIds]);
+    const pages = useQueries(pageQueries);
+    const ready = useMemo(() => {
+      if (!head || head.pageIds.length === 0) return head;
+      const prefix = completedChunkIds(head.pageIds, pages);
+      return prefix && { ...head, chunkIds: [...prefix, ...head.chunkIds] };
+    }, [head, pages]);
+    const [shown, setShown] = useState<{
+      entityId: string | undefined;
+      live: typeof ready;
+      results: ChunkResults;
+      activity: StreamingActivity | undefined;
+    }>();
+    const live = head && !ready && shown?.entityId === entityId ? shown?.live : ready;
     const chunkIds = live?.chunkIds;
     const contentIds = live?.contentChunkIds;
     const queries = useMemo(
@@ -78,13 +105,8 @@ export function streamingActivityHooks({
       [chunkIds, contentIds],
     );
     const results = useQueries(queries);
-    const [shown, setShown] = useState(() => ({
-      entityId,
-      live,
-      results,
-      activity: assembleActivity(live, results),
-    }));
     if (
+      shown &&
       shown.entityId === entityId &&
       shown.live === live &&
       shown.results === results
@@ -94,7 +116,7 @@ export function streamingActivityHooks({
     const assembled = assembleActivity(live, results);
     const waitsForChunk = live && assembled === undefined;
     const activity =
-      waitsForChunk && shown.entityId === entityId ? shown.activity : assembled;
+      waitsForChunk && shown?.entityId === entityId ? shown?.activity : assembled;
     setShown({ entityId, live, results, activity });
     return activity;
   };

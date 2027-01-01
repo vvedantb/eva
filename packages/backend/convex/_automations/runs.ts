@@ -114,7 +114,7 @@ export const countUnreadAll = scopedListQuery({
   args: {},
   returns: v.number(),
   handler: async (ctx) => {
-    const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, false);
+    const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, false, ctx.person ? ctx.scope : null);
     const loadedRepoIds = new Set(repos.map((repo) => repo._id));
     const rowsByRepo = new Map<
       Id<"githubRepos">,

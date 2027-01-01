@@ -309,9 +309,17 @@ describe("live agent output follows the entity's read rule", () => {
           text.push(await f.mate.query(api.streaming.steps, { chunkId }));
         }
         expect(text.join("") + live.currentContent).toBe(secretOutput);
-        expect(live?.chunkIds.length).toBe(4);
+        expect(live.pageIds.length).toBeGreaterThan(0);
+        const pageIds = await Promise.all(live.pageIds.map(async pageId => {
+          expect(await f.stranger.query(api.streaming.pageChunks, { pageId })).toBeNull();
+          const ids = await f.mate.query(api.streaming.pageChunks, { pageId });
+          if (!ids) throw new Error("Missing page");
+          return ids;
+        }));
+        const chunkIds = [...pageIds.flat(), ...live.chunkIds];
+        expect(chunkIds).toHaveLength(4);
         const steps: string[] = [];
-        for (const chunkId of live?.chunkIds ?? []) {
+        for (const chunkId of chunkIds) {
           expect(await f.stranger.query(api.streaming.steps, { chunkId })).toBeNull();
           const chunk = await f.mate.query(api.streaming.steps, { chunkId });
           if (!chunk) throw new Error("Missing live output");

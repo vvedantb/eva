@@ -1,7 +1,7 @@
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
-import { authQuery, hasRepoAccess } from "./functions";
+import { authQuery, hasRepoAccess, scopedListQuery } from "./functions";
 import { resolveCanonicalRepoId } from "./_githubRepos/helpers";
 import { upsertRepoSkillContent } from "./_repoSkills/content";
 import {
@@ -83,21 +83,20 @@ export const listByRepo = authQuery({
 });
 
 /** Skills for the "/" menu. Its search matches the whole description, so do not shorten it here. */
-export const listForPicker = authQuery({
+export const listForPicker = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(pickerSkillValidator),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
+    if (!(await ctx.canAccessRepo(args.repoId))) {
       return [];
     }
     const canonicalId = await resolveCanonicalRepoId(ctx.db, args.repoId);
     const skills = await ctx.db
       .query("repoSkills")
-      .withIndex("by_repo", (q) => q.eq("repoId", canonicalId))
+      .withIndex("by_repo_available", (q) => q.eq("repoId", canonicalId).eq("available", true))
       .take(LIST_LIMIT);
 
     return skills
-      .filter((skill) => skill.available === true)
       .map((skill) => ({
         _id: skill._id,
         title: skill.title,

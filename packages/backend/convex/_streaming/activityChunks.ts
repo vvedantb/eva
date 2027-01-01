@@ -55,13 +55,16 @@ export function splitActivityPages(activity: string) {
 }
 
 const TEXT_CHUNK_LENGTH = 2048;
-const SHORT_CHUNK_LENGTH = 1024;
+const TEXT_PREFIX = [1024, 1024, 1024, 1024];
+const ACTIVITY_PREFIX = [512, 1024, 1280, 1280];
 
-export function splitContent(content: string) {
+/** Move repeated tool narration off the live row earlier. Both layouts align at 4 KiB of ASCII text. */
+export function splitContent(content: string, hasActivity: boolean) {
+  const prefix = hasActivity ? ACTIVITY_PREFIX : TEXT_PREFIX;
   const chunks: string[] = [];
   let start = 0;
   while (start < content.length) {
-    const length = chunks.length < 4 ? SHORT_CHUNK_LENGTH : TEXT_CHUNK_LENGTH;
+    const length = prefix[chunks.length] ?? TEXT_CHUNK_LENGTH;
     if (content.length - start < length) break;
     let end = start + length;
     const last = content.charCodeAt(end - 1);

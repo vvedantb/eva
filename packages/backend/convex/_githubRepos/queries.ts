@@ -44,7 +44,7 @@ async function attachLogoUrls(
   );
 }
 
-export const list = authQuery({
+export const list = scopedListQuery({
   args: {
     includeHidden: v.optional(v.boolean()),
   },
@@ -54,17 +54,18 @@ export const list = authQuery({
       ctx.db,
       ctx.userId,
       args.includeHidden === true,
+      ctx.person ? ctx.scope : null,
     );
     return await attachLogoUrls(ctx.storage, repos);
   },
 });
 
 /** `list`, and the user's own computers, for everything that shows or starts chats. */
-export const listWithComputers = authQuery({
+export const listWithComputers = scopedListQuery({
   args: {},
   returns: v.array(githubRepoWithLogoValidator),
   handler: async (ctx) =>
-    await attachLogoUrls(ctx.storage, await gatherAppsAndComputers(ctx.db, ctx.userId, false)),
+    await attachLogoUrls(ctx.storage, await gatherAppsAndComputers(ctx.db, ctx.userId, false, ctx.person ? ctx.scope : null)),
 });
 
 export const listActiveSessionStarters = scopedListQuery({

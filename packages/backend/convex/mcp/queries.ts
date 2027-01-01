@@ -2,8 +2,9 @@ import { WORK_STATUSES, type TaskStatus } from "@eva/shared/taskMeta";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import { findRepoEnvVarDoc, findTeamEnvVarDoc } from "../_envVars/documentStore";
+import { hasEnvKey } from "../_envVars/documentStore";
 import { gatherAccessibleRepos } from "../_githubRepos/helpers";
+import { inboxScopeFor } from "../_inboxScope";
 import {
   hasRepoAccess,
   isPrivateSession,
@@ -93,13 +94,11 @@ async function reposWithEnvVar(ctx: QueryCtx, repos: Doc<"githubRepos">[], key: 
   const teams = new Map<Id<"teams">, Promise<boolean>>();
   const matches = await Promise.all(repos.map(async ({ _id, teamId }) => {
     if (teamId) {
-      const shared = teams.get(teamId) ?? findTeamEnvVarDoc(ctx.db, teamId)
-        .then(doc => doc?.vars.some(entry => entry.key === key) ?? false);
+      const shared = teams.get(teamId) ?? hasEnvKey(ctx.db, teamId, key);
       teams.set(teamId, shared);
       if (await shared) return _id;
     }
-    const local = await findRepoEnvVarDoc(ctx.db, _id);
-    return local?.vars.some(entry => entry.key === key) ? _id : null;
+    return await hasEnvKey(ctx.db, _id, key) ? _id : null;
   }));
   return new Set(matches);
 }
@@ -124,7 +123,9 @@ export const listUserRepos = internalQuery({
   handler: async (ctx, args) => {
     const userId = ctx.db.normalizeId("users", args.userId);
     if (!userId) return [];
-    const repos = await gatherAccessibleRepos(ctx.db, userId, args.includeHidden ?? true);
+    const includeHidden = args.includeHidden ?? true;
+    const scope = includeHidden ? null : await inboxScopeFor(ctx.db, userId);
+    const repos = await gatherAccessibleRepos(ctx.db, userId, includeHidden, scope);
     const matches = args.envKey === undefined ? null : await reposWithEnvVar(ctx, repos, args.envKey);
     return repos.map((repo) => ({
       id: repo._id,

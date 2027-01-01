@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { assembleActivity } from "./streamingActivityHooks";
+import { assembleActivity, completedChunkIds } from "./streamingActivityHooks";
 
 const live = {
   tail: '[{"n":3}]',
@@ -10,6 +10,14 @@ const live = {
 };
 
 describe("assembleActivity", () => {
+  test("waits for promoted pages and keeps their chunk order across edits", () => {
+    const ids = ["first", "second"];
+    expect(completedChunkIds(ids, { second: ["c"] })).toBeUndefined();
+    expect(completedChunkIds(ids, { second: ["c"], first: ["a", "b"] })).toEqual(["a", "b", "c"]);
+    expect(completedChunkIds(ids, { first: ["a"], second: ["c"] })).toEqual(["a", "c"]);
+    expect(() => completedChunkIds(ids, { first: new Error("no access") })).toThrow("no access");
+  });
+
   test("joins the loaded chunks and the tail in order", () => {
     const results = { b: '[{"n":2}]', a: '[{"n":1}]' };
     expect(assembleActivity(live, results)).toEqual({

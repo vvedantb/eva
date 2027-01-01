@@ -4,28 +4,21 @@ import { mergedStream, stream } from "convex-helpers/server/stream";
 import schema from "./schema";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { DatabaseReader } from "./_generated/server";
-import { authMutation, authQuery, hasRepoAccess } from "./functions";
-import { filterActiveEntities } from "./numId";
+import { authMutation, hasRepoAccess, scopedListQuery } from "./functions";
 import { DAILY_STANDUP_KEY } from "./_automationEvents/labels";
-import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 
 const ENTRY_LIMIT = 31;
 const PAGE_LIMIT = 20;
 const MAX_REPOS = 100;
 
-async function findStandupAutomation(
+function findStandupAutomation(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
 ): Promise<Doc<"automations"> | null> {
-  const rows = filterActiveEntities(
-    await readAllPages((cursor) =>
-      pagedReader(db)
-        .query("automations")
-        .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    ),
-  );
-  return rows.find((row) => row.systemKey === DAILY_STANDUP_KEY) ?? null;
+  return db.query("automations")
+    .withIndex("by_repo_system_deleted", q =>
+      q.eq("repoId", repoId).eq("systemKey", DAILY_STANDUP_KEY).eq("deletedAt", undefined))
+    .first();
 }
 
 type StandupEntry = {
@@ -90,7 +83,7 @@ function getStandupRead(
  * has not opened Today since it landed, else null. A paused standup is never
  * unread, as its tab is hidden.
  */
-export const standupStatus = authQuery({
+export const standupStatus = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.object({
     enabled: v.boolean(),
@@ -98,7 +91,7 @@ export const standupStatus = authQuery({
   }),
   handler: async (ctx, args) => {
     const off = { enabled: false, unreadAt: null };
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return off;
+    if (!(await ctx.canAccessRepo(args.repoId))) return off;
     const automation = await findStandupAutomation(ctx.db, args.repoId);
     if (automation?.enabled !== true) return off;
     const [latest, read] = await Promise.all([
@@ -137,7 +130,7 @@ export const markStandupsRead = authMutation({
  * Deliberately ignores `enabled` — pausing the automation hides the tab but
  * keeps the history reachable by URL.
  */
-export const listStandups = authQuery({
+export const listStandups = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(
     v.object({
@@ -147,7 +140,7 @@ export const listStandups = authQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
+    if (!(await ctx.canAccessRepo(args.repoId))) {
       return [];
     }
     const automation = await findStandupAutomation(ctx.db, args.repoId);
@@ -162,7 +155,7 @@ export const listStandups = authQuery({
  * the Today page's "Load older". "All apps" passes every app; the merge
  * orders posts across them. Ignores `enabled`, as `listStandups` does.
  */
-export const listStandupPage = authQuery({
+export const listStandupPage = scopedListQuery({
   args: {
     repoIds: v.array(v.id("githubRepos")),
     paginationOpts: paginationOptsValidator,
@@ -179,7 +172,7 @@ export const listStandupPage = authQuery({
     const repoIds = [...new Set(args.repoIds)].slice(0, MAX_REPOS);
     const automations = await Promise.all(
       repoIds.map(async (repoId) =>
-        (await hasRepoAccess(ctx.db, repoId, ctx.userId))
+        (await ctx.canAccessRepo(repoId))
           ? await findStandupAutomation(ctx.db, repoId)
           : null,
       ),

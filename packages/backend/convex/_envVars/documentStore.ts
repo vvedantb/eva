@@ -50,21 +50,26 @@ function providerRow(db: GenericDatabaseReader<DataModel>, ownerId: SandboxOwner
   return db.query("sandboxProviderVars").withIndex("by_owner", q => q.eq("ownerId", ownerId)).unique();
 }
 
-function includesUsageToken(vars: EnvVarEntry[]) {
-  const tokenKey = PROVIDER_PRIMARY_AUTH_KEY[usageLimitProviderValidator.value];
-  return vars.some(entry => entry.key === tokenKey);
-}
+const USAGE_TOKEN_KEY = PROVIDER_PRIMARY_AUTH_KEY[usageLimitProviderValidator.value];
+export const POSTGRES_REPLICA_ENV_KEY = "POSTGRES_READ_REPLICA_URL";
+export const SUPABASE_TOKEN_ENV_KEY = "SUPABASE_ACCESS_TOKEN";
 
-/** Keep the sandbox provider ciphertext and only a presence bit for usage limits. */
+/** Keep provider ciphertext and only presence flags for usage and MCP discovery. */
 export async function syncProviderVars(db: DatabaseWriter, ownerId: SandboxOwner, vars: EnvVarEntry[]) {
   const row = await providerRow(db, ownerId);
   const entries = providerEntries(vars);
-  const hasUsageToken = includesUsageToken(vars);
+  const keys = new Set(vars.map(entry => entry.key));
+  const flags = {
+    hasUsageToken: keys.has(USAGE_TOKEN_KEY),
+    hasPostgresReplica: keys.has(POSTGRES_REPLICA_ENV_KEY),
+    hasSupabaseToken: keys.has(SUPABASE_TOKEN_ENV_KEY),
+  };
   if (!row) {
-    await db.insert("sandboxProviderVars", { ownerId, entries, hasUsageToken });
-  } else if (hasUsageToken !== row.hasUsageToken || entries.length !== row.entries.length ||
+    await db.insert("sandboxProviderVars", { ownerId, entries, ...flags });
+  } else if (flags.hasUsageToken !== row.hasUsageToken || flags.hasPostgresReplica !== row.hasPostgresReplica ||
+    flags.hasSupabaseToken !== row.hasSupabaseToken || entries.length !== row.entries.length ||
     entries.some(({ key, value }, i) => row.entries[i].key !== key || row.entries[i].value !== value)) {
-    await db.patch(row._id, { entries, hasUsageToken });
+    await db.patch(row._id, { entries, ...flags });
   }
 }
 
@@ -80,9 +85,19 @@ async function originalVars(db: GenericDatabaseReader<DataModel>, ownerId: Sandb
   return doc?.vars ?? [];
 }
 
-export async function hasUsageToken(db: GenericDatabaseReader<DataModel>, ownerId: SandboxOwner) {
-  const row = await providerRow(db, ownerId);
-  return row?.hasUsageToken ?? includesUsageToken(await originalVars(db, ownerId));
+export async function hasEnvKey(db: GenericDatabaseReader<DataModel>, ownerId: SandboxOwner, key: string) {
+  const flag = key === USAGE_TOKEN_KEY ? "hasUsageToken"
+    : key === POSTGRES_REPLICA_ENV_KEY ? "hasPostgresReplica"
+    : key === SUPABASE_TOKEN_ENV_KEY ? "hasSupabaseToken" : null;
+  if (flag) {
+    const present = (await providerRow(db, ownerId))?.[flag];
+    if (present !== undefined) return present;
+  }
+  return (await originalVars(db, ownerId)).some(entry => entry.key === key);
+}
+
+export function hasUsageToken(db: GenericDatabaseReader<DataModel>, ownerId: SandboxOwner) {
+  return hasEnvKey(db, ownerId, USAGE_TOKEN_KEY);
 }
 
 /** Pre-backfill environments use the original document, with identical key selection. */
